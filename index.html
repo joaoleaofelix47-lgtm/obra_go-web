@@ -712,7 +712,7 @@ try{await api("mensagens",{m:"POST",b:{pedido:o.rid,autor,texto},prefer:"return=
 carregarChat()}
 setInterval(()=>{if(CHATPED.n&&(view==="orders"||view==="a_ped"))carregarChat()},6000);
 function conta(){return `<section><h2>Meus dados</h2><input placeholder="Nome" value="${D.cli.nome}" oninput="D.cli.nome=this.value;save()"><input placeholder="WhatsApp" value="${D.cli.tel}" oninput="D.cli.tel=this.value;save()" onchange="fidBuscar(true);credBuscar(true)"><div class="safe">Salvamos seus dados neste aparelho para o próximo pedido ser mais rápido.</div>${temaCard()}${fonteCard()}${enderecosConta()}${listasConta()}
-${avisosConta()}${fidConta()}${credConta()}<div class="card" style="margin-top:14px"><b>🏪 Sobre a loja</b><p style="font-size:calc(13px*var(--fs,1));color:var(--mut);margin-top:4px">${lojaStatus().aberta?"🟢":"🔴"} ${lojaStatus().txt}<br>🕐 ${horarioTxt()}<br>Endereço da loja: (a definir)</p><a class="cta w" target="_blank" rel="noopener" href="https://wa.me/${ZAP}">💬 Chamar no WhatsApp</a></div>
+${avisosConta()}${fidConta()}${credConta()}${anivConta()}<div class="card" style="margin-top:14px"><b>🏪 Sobre a loja</b><p style="font-size:calc(13px*var(--fs,1));color:var(--mut);margin-top:4px">${lojaStatus().aberta?"🟢":"🔴"} ${lojaStatus().txt}<br>🕐 ${horarioTxt()}<br>Endereço da loja: (a definir)</p><a class="cta w" target="_blank" rel="noopener" href="https://wa.me/${ZAP}">💬 Chamar no WhatsApp</a></div>
 ${adminCard()}</section>`}
 function a_ped(){const B=o=>["Aceitar e separar",o.modo==="entrega"?"Saiu para entrega":"Pronto para retirada",o.modo==="entrega"?"Marcar entregue":"Marcar retirado"];
 return `<section><h2>Pedidos recebidos</h2>${alertaEstoque()}${D.orders.map(o=>`<div class="card"><div class="row"><b>#${o.n} · ${o.cli}</b><b>${R(o.total)}</b></div><p style="font-size:calc(12px*var(--fs,1));color:var(--mut)">${o.it.map(x=>x.q+"× "+x.n).join(", ")}<br>${o.modo==="entrega"?"🚚 "+(o.end||"-"):"🏪 Retirada"} · ${o.tel}</p><span class="tag">${SEQ[o.modo][o.st]}</span>${o.ag?` <span class="tag">🗓️ ${o.ag}</span>`:""}${o.modo==="entrega"&&o.frete!=null?` <span class="tag">🚚 Frete ${o.frete?R(o.frete):"grátis"}${o.km!=null?" · "+fmtKm(o.km):""}</span>`:""} <span class="tag ${o.pay==="pix"&&(!SB.on||o.pago)?"ok":""}">${o.pay==="pix"?((!SB.on||o.pago)?"Pix pago":"⏳ Pix pendente"):o.pay==="card"?"Cartão":"Receber no local"}</span>${o.relDesc?` <span class="tag bad">⚡ Relâmpago −${R(o.relDesc)}</span>`:""}${o.fidUsados?` <span class="tag ok">🏆 −${R(o.fidDesc||0)} (${o.fidUsados} pts)</span>`:""}${o.credUsado?` <span class="tag ok">💳 Crédito −${R(o.credUsado)}</span>`:""}${o.fidGanhos?` <span class="tag">⭐ +${o.fidGanhos} pts ao entregar</span>`:""}${o.st<3?`<button class="cta s" onclick="adv(${o.n})">${B(o)[o.st]}</button>`:""}${SB.on&&o.modo==="entrega"&&o.st===2?`<button class="cta" onclick="gpsToggle(${o.n})">${GPSO.n===o.n?"🛑 Parar de compartilhar localização":"📡 Compartilhar minha localização (entregador)"}</button><a class="cta s" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent((o.end||"")+", Manaus, AM")}">🧭 Navegar até o cliente</a>`:""}${o.st<3?`<button class="cta" onclick="abrirSep(${o.n})">${sepBtn(o)}</button>`:""}<button class="cta s" onclick="abrirRecibo(${o.n},'a_ped')">🧾 Recibo do pedido</button><a class="cta w" target="_blank" rel="noopener" href="https://wa.me/55${o.tel.replace(/\D/g,"")}?text=${encodeURIComponent("Olá "+o.cli+", sobre seu pedido #"+o.n+": "+SEQ[o.modo][o.st])}">💬 Avisar cliente</a>${SB.on&&o.rid?chatUI(o,"loja"):""}</div>`).join("")||'<div class="empty">Nenhum pedido</div>'}</section>`}
@@ -729,7 +729,7 @@ const _st=lojaStatus(),op=document.getElementById("op");if(op)op.textContent=(_s
 document.getElementById("app").innerHTML=({home,prod:prodV,cart:cartV,checkout,pix:pixV,orders:ordersV,conta,a_ped,a_prod,a_vend:a_vend2,a_cfg,a_ui,ia:iaV,pixr,track:trackV,recibo:reciboV,repetir:repetirV,lista:listaV,a_etq:etiquetasV,orcamento:orcamentoV,comparar:compararV,a_sep:sepV})[view]();const _ch2=document.querySelector(".chips");if(_ch2)_ch2.scrollLeft=_sl;if(view==="track")initMap();
 const T=admin?[["a_ped","🧾","Pedidos"],["a_prod","📦","Produtos"],["a_vend","📈","Vendas"],["a_ui","🎨","Visual"],["a_cfg","⚙️","Ajustes"],["sair","🚪","Sair"]]:[["home","🏠","Loja"],["cart","🛒","Carrinho"],["orders","📦","Pedidos"],["conta","👤","Conta"]];
 const cur=view==="checkout"||view==="pix"?"cart":view==="ia"||view==="prod"||view==="comparar"?"home":view==="track"||view==="repetir"?"orders":view==="lista"?"conta":view==="recibo"||view==="a_sep"?(admin?"a_ped":"orders"):view==="a_etq"?"a_prod":view==="orcamento"?"cart":view;
-document.getElementById("nv").innerHTML=T.map(t=>`<button class="${t[0]===cur?"on":""}" onclick="go('${t[0]}')"><span>${t[1]}</span>${t[2]}${t[0]==="cart"&&n?`<em class="bd">${n}</em>`:""}${t[0]==="a_ped"&&np?`<em class="bd">${np}</em>`:""}${t[0]==="a_prod"&&listaReposicao().length?`<em class="bd">${listaReposicao().length}</em>`:""}</button>`).join("")}
+document.getElementById("nv").innerHTML=T.map(t=>`<button class="${t[0]===cur?"on":""}" onclick="go('${t[0]}')"><span>${t[1]}</span>${t[2]}${t[0]==="cart"&&n?`<em class="bd">${n}</em>`:""}${t[0]==="a_ped"&&np?`<em class="bd">${np}</em>`:""}${t[0]==="a_prod"&&listaReposicao().length?`<em class="bd">${listaReposicao().length}</em>`:""}${t[0]==="a_vend"&&admin&&anivHoje().length?`<em class="bd">${anivHoje().length}</em>`:""}</button>`).join("")}
 const orcWa=()=>"https://wa.me/?text="+encodeURIComponent("🧱 Orçamento Obra Go\n"+items().map(p=>cart[p.id]+"x "+p.n+" ("+R(preco(p)*cart[p.id])+")").join("\n")+"\nSubtotal: "+R(sub())+(relDescTotal()>0?"\n⚡ Promoção relâmpago: -"+R(relDescTotal())+" (já no subtotal)":"")+(cupom&&CUP[cupom]?"\nCupom "+cupom+": "+(CUP[cupom]*100)+"% de desconto":"")+"\nFrete grátis acima de "+R(GRATIS));
 const wa=o=>"https://wa.me/"+ZAP+"?text="+encodeURIComponent("Olá! Novo pedido #"+o.n+"\n"+o.it.map(x=>x.q+"x "+x.n+" ("+R(x.p*x.q)+")").join("\n")+(o.modo==="entrega"&&o.frete!=null?"\nFrete: "+(o.frete?R(o.frete):"grátis")+(o.km!=null?" ("+fmtKm(o.km)+" da loja)":""):"")+(o.relDesc?"\n⚡ Promoção relâmpago: -"+R(o.relDesc)+" (já nos preços)":"")+(o.fidUsados?"\nFidelidade: usou "+o.fidUsados+" pontos (-"+R(o.fidDesc||0)+")":"")+(o.credUsado?"\nCrédito da loja usado: -"+R(o.credUsado):"")+"\nTotal: "+R(o.total)+(o.fidGanhos?"\nPontos desta compra: +"+o.fidGanhos+" (entram na entrega)":"")+"\n"+(o.modo==="entrega"?"Entrega: "+o.end:"Retirada na loja")+(o.ag?"\nQuando: "+o.ag:"")+"\nPagamento: "+({pix:"Pix",card:"Cartão",cash:"Na entrega/retirada"})[o.pay]+"\nCliente: "+o.cli+" "+o.tel);
 let REC={n:null,voltar:"orders"};
@@ -1539,6 +1539,156 @@ ${c.abertos?`<div class="row" style="margin-top:8px"><span>📦 Ainda em andamen
 <a class="cta w" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(caixaTxt(c))}">📤 Mandar fechamento no WhatsApp</a>
 <button class="cta s" onclick="copiarCaixa(this)">📋 Copiar fechamento</button>
 <button class="cta s" onclick="exportCSVcaixa()">📥 Planilha do fechamento (CSV)</button></div>`}
+const persistD=()=>{try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}};
+const MESES=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
+const anivValido=(dia,mes)=>{dia=+dia;mes=+mes;if(!(mes>=1&&mes<=12&&dia>=1))return false;
+return dia<=[31,29,31,30,31,30,31,31,30,31,30,31][mes-1]};
+const primeiroNome=n=>String(n||"").trim().split(/\s+/)[0]||"";
+let ANIV_LOJA=[],ANIV_CARREGADO=false,ANIV_MSG_DONO="",ANIV_MSG_CLI="",ANIV_BUSCADO_TEL="";
+let CLI_DIAS=[15,30,45,60,90].includes(+D.cliDias)?+D.cliDias:30,CLI_CUPOM=D.cliCupom||"",CLI_TODOS=false;
+async function loadAniversarios(){if(!SB.on||!SB.tok)return;ANIV_CARREGADO=true;
+try{ANIV_LOJA=await api("clientes_aniversario?select=*&order=mes.asc,dia.asc&limit=500")||[]}catch(e){}
+const editando=/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||"");
+if(view==="a_vend"&&!editando)render()}
+function clientesStats(){const m=new Map();
+[...D.orders].sort((a,b)=>(a.t||0)-(b.t||0)).forEach(o=>{const tel=fidTel(o.tel);
+if(tel.length<10||!(o.t>0))return;
+const c=m.get(tel)||{tel,nome:"",pedidos:0,total:0,ultima:0,ultimaQualquer:0};
+if(o.cli)c.nome=o.cli;c.ultimaQualquer=Math.max(c.ultimaQualquer,o.t);
+if(vendaOk(o)){c.pedidos++;c.total+=+o.total||0;c.ultima=Math.max(c.ultima,o.t)}
+m.set(tel,c)});
+return m}
+const diaInicio=t=>{const d=new Date(t);d.setHours(0,0,0,0);return d.getTime()};
+function aniversariantes(agora){agora=agora||Date.now();const hoje=new Date(agora),stats=clientesStats();
+return ANIV_LOJA.map(a=>{const tel=fidTel(a.tel),st=stats.get(tel);
+let ano=hoje.getFullYear(),data=new Date(ano,+a.mes-1,+a.dia);
+if(+a.mes===2&&+a.dia===29&&data.getMonth()!==1)data=new Date(ano,1,28);
+const diasAte=Math.round((diaInicio(data.getTime())-diaInicio(agora))/864e5);
+return{tel,nome:a.nome||(st&&st.nome)||"Cliente",dia:+a.dia,mes:+a.mes,diasAte,
+stats:st||null,doMes:+a.mes===hoje.getMonth()+1}})
+.filter(x=>x.doMes||(x.diasAte>=0&&x.diasAte<=7))
+.sort((a,b)=>(a.diasAte<0?100-a.diasAte:a.diasAte)-(b.diasAte<0?100-b.diasAte:b.diasAte)||a.dia-b.dia)}
+const anivHoje=()=>aniversariantes().filter(x=>x.diasAte===0&&!contatoFeito("a",x.tel));
+function clientesSumidos(dias,agora){dias=dias||CLI_DIAS;agora=agora||Date.now();
+const base=diaInicio(agora);
+return[...clientesStats().values()].filter(c=>c.pedidos>0&&c.ultima>0)
+.map(c=>Object.assign({},c,{diasSem:Math.round((base-diaInicio(c.ultima))/864e5),
+diasQualquer:Math.round((base-diaInicio(c.ultimaQualquer))/864e5)}))
+.filter(c=>c.diasSem>=dias&&c.diasQualquer>=dias)
+.sort((a,b)=>b.total-a.total||b.diasSem-a.diasSem)}
+function contatoChave(tipo,tel){const d=new Date();
+return tipo==="a"?"a:"+tel+":"+d.getFullYear()+"-"+(d.getMonth()+1):"s:"+tel}
+function contatoFeito(tipo,tel){const ts=(D.cliContato||{})[contatoChave(tipo,tel)];
+if(!ts)return false;return tipo==="a"?true:Date.now()-ts<30*864e5}
+function marcarContato(tipo,tel,desfazer){D.cliContato=D.cliContato||{};
+const k=contatoChave(tipo,tel);if(desfazer)delete D.cliContato[k];else D.cliContato[k]=Date.now();
+const ks=Object.keys(D.cliContato);if(ks.length>500)ks.slice(0,ks.length-500).forEach(x=>delete D.cliContato[x]);
+persistD();render()}
+const ofertaTxt=()=>CLI_CUPOM&&CUP[CLI_CUPOM]?"separamos uma oferta pra você: cupom *"+CLI_CUPOM+"* com "+Math.round(CUP[CLI_CUPOM]*100)+"% de desconto no app, é só usar no fechamento do pedido 🎁":"passa aqui ou chama no WhatsApp que a gente capricha no seu atendimento 🤝";
+function msgAniv(x){const loja=(ui().n1+" "+ui().n2).trim(),nome=primeiroNome(x.nome);
+const quando=x.diasAte===0?"Parabéns pelo seu aniversário! 🎉":x.diasAte>0?"Seu aniversário é dia "+x.dia+"/"+String(x.mes).padStart(2,"0")+" e a gente já quer te parabenizar! 🎉":"Parabéns atrasado pelo seu aniversário, que foi dia "+x.dia+"/"+String(x.mes).padStart(2,"0")+"! 🎉";
+return "Olá"+(nome?" "+nome:"")+"! 🎂 "+quando+" A equipe da "+loja+" te deseja tudo de bom. Pra comemorar, "+ofertaTxt()+" Precisando de material pra obra, conta com a gente! 🧱"}
+function msgSumido(x){const loja=(ui().n1+" "+ui().n2).trim(),nome=primeiroNome(x.nome);
+return "Olá"+(nome?" "+nome:"")+"! 👋 Aqui é da "+loja+". Faz "+x.diasSem+" dias que você não compra com a gente e sentimos sua falta! Pra te receber de volta, "+ofertaTxt()+" Precisando de material pra obra, chama aqui que a gente separa pra você. 🚚"}
+function cliLinha(tipo,x,detalhe,msg){const feito=contatoFeito(tipo,x.tel);
+return `<div class="row" style="align-items:flex-start;${feito?"opacity:.55":""}"><span>${esc(x.nome)}<br><small style="color:var(--mut)">${esc(x.tel)} · ${detalhe}</small>${feito?` <span class="tag ok">✅ já chamei</span>`:""}</span><span style="display:flex;gap:6px;align-items:center;flex-shrink:0"><a class="add" style="width:auto;padding:0 12px;font-size:calc(12.5px*var(--fs,1));text-decoration:none;display:inline-flex;align-items:center;background:var(--ok)" target="_blank" rel="noopener" onclick="marcarContato('${tipo}','${x.tel}')" href="https://wa.me/55${x.tel}?text=${encodeURIComponent(msg)}">💬 WhatsApp</a><button class="tag" style="border:0;cursor:pointer" onclick="marcarContato('${tipo}','${x.tel}',${feito?"true":"false"})">${feito?"desfazer":"já chamei"}</button></span></div>`}
+function clientesTxt(){const an=aniversariantes(),su=clientesSumidos();
+return["🎂 *Aniversários e clientes sumidos — Obra Go*","",
+"🎂 Aniversários de "+MESES[new Date().getMonth()]+": "+an.filter(x=>x.doMes).length,
+...an.map(x=>"• "+x.nome+" — "+x.dia+"/"+String(x.mes).padStart(2,"0")+(x.diasAte===0?" (HOJE 🎉)":x.diasAte>0?" (em "+x.diasAte+" dia(s))":" (já foi)")+" · "+x.tel),
+"", "👋 Sumidos há "+CLI_DIAS+"+ dias: "+su.length,
+...su.map(x=>"• "+x.nome+" — "+x.diasSem+" dias sem comprar · "+x.pedidos+" pedido(s) · "+R(x.total)+" no total · "+x.tel)].join("\n")}
+async function copiarClientes(b){try{await navigator.clipboard.writeText(clientesTxt());b.textContent="Lista copiada ✓"}catch(e){b.textContent="Não consegui copiar — usa o botão do WhatsApp"}}
+function exportCSVclientes(){const esc2=v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"',
+lin=[["tipo","nome","telefone","aniversario","ultima_compra","dias_sem_comprar","pedidos","total_gasto"].join(";")];
+aniversariantes().forEach(x=>lin.push(["aniversario",esc2(x.nome),esc2(x.tel),x.dia+"/"+String(x.mes).padStart(2,"0"),
+x.stats&&x.stats.ultima?esc2(new Date(x.stats.ultima).toLocaleDateString("pt-BR")):"","",
+x.stats?x.stats.pedidos:0,String(x.stats?Math.round(x.stats.total*100)/100:0).replace(".",",")].join(";")));
+clientesSumidos().forEach(x=>lin.push(["sumido",esc2(x.nome),esc2(x.tel),"",
+esc2(new Date(x.ultima).toLocaleDateString("pt-BR")),x.diasSem,x.pedidos,
+String(Math.round(x.total*100)/100).replace(".",",")].join(";")));
+const blob=new Blob(["\ufeff"+lin.join("\n")],{type:"text/csv;charset=utf-8"}),a=document.createElement("a");
+a.href=URL.createObjectURL(blob);a.download="clientes-aniversario-sumidos.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+async function salvarAnivDono(){const nome=((document.getElementById("anivNome")||{}).value||"").trim(),
+tel=fidTel((document.getElementById("anivTel")||{}).value||""),
+dia=parseInt((document.getElementById("anivDia")||{}).value)||0,
+mes=parseInt((document.getElementById("anivMes")||{}).value)||0;
+if(tel.length<10){ANIV_MSG_DONO="⚠️ Digite o WhatsApp do cliente com DDD.";render();return}
+if(!anivValido(dia,mes)){ANIV_MSG_DONO="⚠️ Confira o dia e o mês do aniversário (ex.: 15 de março).";render();return}
+try{await api("clientes_aniversario",{m:"POST",b:{tel,nome:nome||null,dia,mes,atualizado:new Date().toISOString()},
+prefer:"resolution=merge-duplicates,return=minimal"});
+ANIV_MSG_DONO="✅ Aniversário de "+(nome||tel)+" salvo: "+dia+" de "+MESES[mes-1]+". Ele aparece aqui no mês dele.";
+await loadAniversarios();render()}
+catch(e){ANIV_MSG_DONO="⚠️ Não consegui salvar. Confira a internet e tenta de novo.";render()}}
+async function removerAnivDono(tel,nome){if(!confirm("Remover o aniversário de "+nome+"?"))return;
+try{await api("clientes_aniversario?tel=eq."+tel,{m:"DELETE",prefer:"return=minimal"});
+ANIV_LOJA=ANIV_LOJA.filter(a=>fidTel(a.tel)!==tel);ANIV_MSG_DONO="Aniversário de "+nome+" removido.";render()}
+catch(e){ANIV_MSG_DONO="⚠️ Não consegui remover agora. Tenta de novo.";render()}}
+function clientesCard(){if(SB.on&&SB.tok&&!ANIV_CARREGADO)loadAniversarios();
+if(CLI_CUPOM&&!CUP[CLI_CUPOM])CLI_CUPOM="";
+const an=aniversariantes(),su=clientesSumidos(),hoje=an.filter(x=>x.diasAte===0),
+mesAtual=MESES[new Date().getMonth()],suMostra=CLI_TODOS?su:su.slice(0,20);
+const detAn=x=>(x.diasAte===0?"🎉 HOJE!":x.diasAte>0?"dia "+x.dia+"/"+String(x.mes).padStart(2,"0")+" · em "+x.diasAte+" dia(s)":"foi dia "+x.dia+"/"+String(x.mes).padStart(2,"0"))
++(x.stats&&x.stats.pedidos?" · "+x.stats.pedidos+" pedido(s) · "+R(x.stats.total)+" no total":" · ainda sem compra no app");
+const detSu=x=>x.diasSem+" dias sem comprar · última em "+new Date(x.ultima).toLocaleDateString("pt-BR")+" · "+x.pedidos+" pedido(s) · "+R(x.total)+" no total";
+return `<div class="card" style="border-color:var(--pri)"><b>🎂 Aniversário e cliente sumido</b>
+<p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:4px 0 6px">Quem faz aniversário em ${mesAtual} (e nos próximos 7 dias) e quem não compra há um tempo, pra você chamar no WhatsApp com uma oferta. O aniversário o cliente deixa na aba Conta dele — ou você cadastra aqui embaixo. Pix ainda não pago não conta como compra.</p>
+${hoje.length?`<p style="font-size:calc(13.5px*var(--fs,1));color:var(--ok);font-weight:800">🎉 Aniversário HOJE: ${hoje.map(x=>esc(x.nome)).join(", ")} — chama no WhatsApp!</p>`:""}
+<div class="row"><span>🎂 Aniversários em ${mesAtual}</span><b>${an.filter(x=>x.doMes).length}</b></div>
+<div class="row"><span>👋 Sumidos há ${CLI_DIAS}+ dias</span><b>${su.length}</b></div>
+<label style="display:block;font-size:calc(11px*var(--fs,1));color:var(--mut);margin-top:8px">Oferta da mensagem (cupom que já existe em Ajustes)<select onchange="CLI_CUPOM=this.value;D.cliCupom=this.value;persistD();render()" style="margin:4px 0 0"><option value="" ${!CLI_CUPOM?"selected":""}>Sem cupom — só a mensagem</option>${Object.entries(CUP).map(([cod,pct])=>`<option value="${esc(cod)}" ${CLI_CUPOM===cod?"selected":""}>Cupom ${esc(cod)} · ${Math.round(pct*100)}% de desconto</option>`).join("")}</select></label>
+<p style="font-size:calc(11.5px*var(--fs,1));color:var(--mut);margin-top:4px">Quer um cupom só pra isso? Crie em Ajustes &gt; Outros cupons (ex.: ANIVERSARIO10) e escolha aqui. A mensagem já sai pronta com o cupom.</p>
+<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:12px 0 2px">🎂 Aniversariantes</p>
+${an.map(x=>cliLinha("a",x,detAn(x),msgAniv(x))+`<div style="text-align:right;margin:-2px 0 4px"><button class="tag bad" style="border:0;cursor:pointer" onclick="removerAnivDono('${x.tel}','${esc(x.nome).replace(/'/g,"")}')">remover aniversário</button></div>`).join("")||`<p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut)">${SB.on?"Nenhum aniversário em "+mesAtual+" ainda. O cliente cadastra na aba Conta dele, ou você cadastra aqui embaixo.":"Com o servidor ligado, os aniversários dos clientes aparecem aqui."}</p>`}
+<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:12px 0 2px">👋 Cliente sumido</p>
+<div class="chips">${[15,30,45,60,90].map(d=>`<button class="chip ${CLI_DIAS===d?"on":""}" onclick="CLI_DIAS=${d};D.cliDias=${d};CLI_TODOS=false;persistD();render()">${d}+ dias</button>`).join("")}</div>
+${suMostra.map(x=>cliLinha("s",x,detSu(x),msgSumido(x))).join("")||`<p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut)">Ninguém sumido há ${CLI_DIAS}+ dias 🎉 Todo mundo que já comprou voltou há pouco tempo.</p>`}
+${su.length>20&&!CLI_TODOS?`<button class="cta s" onclick="CLI_TODOS=true;render()">Ver todos os ${su.length} sumidos</button>`:""}
+${D.orders.length>=500?'<p style="font-size:calc(11.5px*var(--fs,1));color:var(--mut);margin-top:6px">⚠️ Conta feita com os 500 pedidos mais recentes carregados no app.</p>':""}
+${ANIV_MSG_DONO?`<div class="safe" style="margin-top:8px">${esc(ANIV_MSG_DONO)}</div>`:""}
+<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:12px 0 2px">➕ Cadastrar aniversário de cliente</p>
+<input id="anivNome" placeholder="Nome do cliente"><input id="anivTel" placeholder="WhatsApp do cliente (92) 99999-0000" inputmode="tel">
+<div style="display:flex;gap:8px"><input id="anivDia" type="number" min="1" max="31" placeholder="Dia" style="margin:0;width:90px"><select id="anivMes" style="margin:0">${MESES.map((m,i)=>`<option value="${i+1}">${m}</option>`).join("")}</select></div>
+<button class="cta s" onclick="salvarAnivDono()">🎂 Salvar aniversário</button>
+<a class="cta w" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(clientesTxt())}">📤 Mandar lista no WhatsApp</a>
+<button class="cta s" onclick="copiarClientes(this)">📋 Copiar lista</button>
+<button class="cta s" onclick="exportCSVclientes()">📥 Planilha de clientes (CSV)</button></div>`}
+async function buscarAnivCliente(){if(!SB.on)return;const tel=fidTel(D.cli.tel);
+if(tel.length<10||ANIV_BUSCADO_TEL===tel)return;ANIV_BUSCADO_TEL=tel;
+try{const r=await fetch(SB.url+"/rest/v1/rpc/meu_aniversario",{method:"POST",
+headers:{apikey:SB.key,"Content-Type":"application/json"},body:JSON.stringify({p_tel:tel})});
+const j=await r.json();
+if(r.ok&&Array.isArray(j)&&j[0]){D.aniv={tel,dia:+j[0].dia,mes:+j[0].mes};persistD();
+if(view==="conta")render()}}catch(e){}}
+async function salvarAnivCliente(){const tel=fidTel(D.cli.tel),nome=(D.cli.nome||"").trim(),
+dia=parseInt((document.getElementById("cliAnivDia")||{}).value)||0,
+mes=parseInt((document.getElementById("cliAnivMes")||{}).value)||0;
+if(tel.length<10){ANIV_MSG_CLI="⚠️ Preencha seu WhatsApp aqui em cima primeiro.";render();return}
+if(!anivValido(dia,mes)){ANIV_MSG_CLI="⚠️ Confira o dia e o mês (ex.: 15 de março).";render();return}
+try{const r=await fetch(SB.url+"/rest/v1/rpc/salvar_aniversario",{method:"POST",
+headers:{apikey:SB.key,"Content-Type":"application/json"},
+body:JSON.stringify({p_tel:tel,p_nome:nome,p_dia:dia,p_mes:mes})});
+const j=await r.json().catch(()=>null);
+if(!r.ok||j!=="ok")throw new Error("aniv");
+D.aniv={tel,dia,mes};ANIV_BUSCADO_TEL=tel;persistD();
+ANIV_MSG_CLI="✅ Aniversário salvo: "+dia+" de "+MESES[mes-1]+"! No seu mês a loja te manda parabéns com uma oferta no WhatsApp 🎂";render()}
+catch(e){ANIV_MSG_CLI="⚠️ Não consegui salvar agora. Confira a internet e tenta de novo.";render()}}
+async function apagarAnivCliente(){const tel=fidTel(D.cli.tel);if(tel.length<10)return;
+if(!confirm("Apagar seu aniversário da loja?"))return;
+try{const r=await fetch(SB.url+"/rest/v1/rpc/apagar_aniversario",{method:"POST",
+headers:{apikey:SB.key,"Content-Type":"application/json"},body:JSON.stringify({p_tel:tel})});
+if(!r.ok)throw new Error("aniv");
+delete D.aniv;persistD();ANIV_MSG_CLI="Seu aniversário foi apagado. Pode cadastrar de novo quando quiser.";render()}
+catch(e){ANIV_MSG_CLI="⚠️ Não consegui apagar agora. Tenta de novo.";render()}}
+function anivConta(){if(!SB.on)return "";buscarAnivCliente();
+const tel=fidTel(D.cli.tel),salvo=D.aniv&&D.aniv.tel===tel?D.aniv:null;
+return `<div class="card" style="margin-top:14px"><b>🎂 Meu aniversário</b>
+<p style="font-size:calc(13px*var(--fs,1));color:var(--mut);margin:4px 0">Deixe só o dia e o mês (sem ano): no seu mês, a loja te manda parabéns com uma oferta no WhatsApp. Só a loja vê, e dá pra apagar quando quiser.</p>
+${salvo?`<p style="font-size:calc(15px*var(--fs,1));font-weight:800;color:var(--ok)">🎂 ${salvo.dia} de ${MESES[salvo.mes-1]}</p>`:""}
+<div style="display:flex;gap:8px;margin-top:6px"><input id="cliAnivDia" type="number" min="1" max="31" placeholder="Dia" value="${salvo?salvo.dia:""}" style="margin:0;width:90px"><select id="cliAnivMes" style="margin:0">${MESES.map((m,i)=>`<option value="${i+1}" ${salvo&&salvo.mes===i+1?"selected":""}>${m}</option>`).join("")}</select></div>
+<button class="cta s" onclick="salvarAnivCliente()">${salvo?"💾 Atualizar meu aniversário":"🎂 Salvar meu aniversário"}</button>
+${salvo?`<button class="cta" style="background:var(--card);color:var(--bad);border:1.5px solid var(--bd);box-shadow:none" onclick="apagarAnivCliente()">Apagar meu aniversário</button>`:""}
+${ANIV_MSG_CLI?`<div class="safe" style="margin-top:8px">${esc(ANIV_MSG_CLI)}</div>`:""}</div>`}
 let vp="7";
 function a_vend2(){const lim=vp==="1"?new Date().setHours(0,0,0,0):Date.now()-(+vp||0)*864e5,
 ok=vendaOk,
@@ -1547,7 +1697,7 @@ v.forEach(o=>{pm[o.pay]+=o.total;md[o.modo]++;o.it.forEach(x=>{q[x.n]=(q[x.n]||0
 const top=Object.entries(rv).sort((a,b)=>b[1]-a[1]).slice(0,5),
 dias=[...Array(7)].map((_,i)=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-6+i);const a=d.getTime(),b=a+864e5;return{l:["D","S","T","Q","Q","S","S"][d.getDay()],s:D.orders.filter(o=>o.t>=a&&o.t<b&&ok(o)).reduce((x,o)=>x+o.total,0)}}),mx=Math.max(1,...dias.map(d=>d.s)),
 txt="Resumo de vendas: "+R(t)+" em "+v.length+" pedidos";
-return `<section><h2>Vendas</h2>${caixaCard()}${metaCard()}${relSemanalCard()}
+return `<section><h2>Vendas</h2>${caixaCard()}${metaCard()}${relSemanalCard()}${clientesCard()}
 <div class="chips">${[["1","Hoje"],["7","7 dias"],["30","30 dias"],["all","Tudo"]].map(x=>`<button class="chip ${vp===x[0]?"on":""}" onclick="vp='${x[0]}';render()">${x[1]}</button>`).join("")}</div>
 <div class="promo">Total vendido<br><span style="font-size:calc(28px*var(--fs,1));font-weight:900">${R(t)}</span><small>${v.length} pedidos · ticket médio ${R(v.length?t/v.length:0)}</small></div>
 <div class="card"><b>Últimos 7 dias</b><div style="display:flex;gap:6px;align-items:flex-end;height:90px;margin-top:10px">${dias.map(d=>`<div style="flex:1;text-align:center;font-size:calc(10px*var(--fs,1));color:var(--mut)"><div style="background:var(--pri);border-radius:6px 6px 0 0;height:${Math.round(d.s/mx*64)}px;min-height:2px"></div>${d.l}</div>`).join("")}</div></div>
@@ -1587,7 +1737,7 @@ api("pedidos?id=eq."+o.rid,{m:"PATCH",b:{entregador_lat:+p.coords.latitude.toFix
 async function adv(n){const o=D.orders.find(x=>x.n===n);o.st++;if(!SB.on&&o.st>=3&&!o.fidCreditado){o.fidCreditado=1;D.fidPontos=(D.fidPontos||0)+(o.fidGanhos||0)}o.stT=Date.now();if(o.st>=3)o.concT=Date.now();if(o.st>=3&&GPSO.n===n)gpsParar();save();render();if(SB.on&&o.rid){try{await api("pedidos?id=eq."+o.rid,{m:"PATCH",b:{status:o.st},prefer:"return=minimal"})}catch(e){o.st--;render()}}}
 function adminCard(){if(!SB.on)return `<div class="card"><b>🔐 Área da loja</b><p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:4px 0 8px">Para o dono e a equipe. Senha inicial: 1234 (troque em Ajustes).</p><input id="pin" type="password" inputmode="numeric" placeholder="Senha"><button class="cta s" onclick="if(document.getElementById('pin').value===(D.cfg.pin||PIN)){admin=true;EST_SEEN=null;checkEstoque(true);go('a_ped')}else{this.textContent='Senha incorreta'}">Entrar</button></div>`;
 return `<div class="card"><b>🔐 Área da loja</b><p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:4px 0 8px">Entre com o e-mail e a senha do dono.</p><input id="em" type="email" placeholder="E-mail"><input id="pw" type="password" placeholder="Senha"><button class="cta s" onclick="adminLogin(this)">Entrar</button></div>`}
-async function adminLogin(b){b.textContent="Entrando…";try{const r=await fetch(SB.url+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:SB.key,"Content-Type":"application/json"},body:JSON.stringify({email:document.getElementById("em").value.trim(),password:document.getElementById("pw").value})});const j=await r.json();if(!r.ok)throw new Error("login");SB.tok=j.access_token;admin=true;await loadAdmin();await loadPub(true);await loadMeta();await loadAvisos();await loadCreditos();checkMeta();EST_SEEN=null;const _baixo=checkEstoque(true),_crit=listaPrevisao().filter(x=>x.nivel==="critico"&&!estBaixo(x.p));checkNew();askNotif();if(_baixo.length||_crit.length)setTimeout(()=>notif("⚠️ Estoque na Obra Go",[..._baixo.map(p=>p.n+": "+p.est+" un. (mínimo "+estMin(p)+")"),..._crit.map(x=>x.p.n+": "+prevTxt(x))].join("\n")),600);go("a_ped")}catch(e){b.textContent="E-mail ou senha incorretos. Tentar de novo"}}
+async function adminLogin(b){b.textContent="Entrando…";try{const r=await fetch(SB.url+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:SB.key,"Content-Type":"application/json"},body:JSON.stringify({email:document.getElementById("em").value.trim(),password:document.getElementById("pw").value})});const j=await r.json();if(!r.ok)throw new Error("login");SB.tok=j.access_token;admin=true;await loadAdmin();await loadPub(true);await loadMeta();await loadAvisos();await loadCreditos();await loadAniversarios();checkMeta();EST_SEEN=null;const _baixo=checkEstoque(true),_crit=listaPrevisao().filter(x=>x.nivel==="critico"&&!estBaixo(x.p));checkNew();askNotif();const _anivH=anivHoje();if(_anivH.length)setTimeout(()=>notif("🎂 Aniversário hoje na Obra Go",_anivH.map(x=>x.nome).join(", ")+" — chama no WhatsApp com uma oferta! (Área da loja > Vendas)"),900);if(_baixo.length||_crit.length)setTimeout(()=>notif("⚠️ Estoque na Obra Go",[..._baixo.map(p=>p.n+": "+p.est+" un. (mínimo "+estMin(p)+")"),..._crit.map(x=>x.p.n+": "+prevTxt(x))].join("\n")),600);go("a_ped")}catch(e){b.textContent="E-mail ou senha incorretos. Tentar de novo"}}
 async function pollMine(){let ch=false;for(const o of D.orders.filter(o=>o.mine&&o.rid&&o.st<3)){try{const r=await fetch(SB.url+"/rest/v1/rpc/pedido_status",{method:"POST",headers:{apikey:SB.key,"Content-Type":"application/json"},body:JSON.stringify({p_id:o.rid})});const j=await r.json();if(j[0]){if(j[0].entregador_lat!=null){o.dlat=j[0].entregador_lat;o.dlng=j[0].entregador_lng;o.dem=Date.parse(j[0].entregador_em)||Date.now()}if(j[0].status!==o.st||j[0].numero!==o.n||!!j[0].pago!==!!o.pago){const mudou=j[0].status!==o.st,pagou=!o.pago&&j[0].pago;o.st=j[0].status;o.n=j[0].numero;o.pago=!!j[0].pago;ch=true;
 if(o.mine&&o.st>=3)fidBuscar(true);if(o.mine&&mudou)notif("Pedido #"+o.n,SEQ[o.modo][o.st]);else if(o.mine&&pagou)notif("Pedido #"+o.n,"Pix confirmado ✅")}}}catch(e){}}
 if(ch){save();if(view==="orders"||view==="pixr"||view==="track")render()}}
@@ -1621,7 +1771,7 @@ if(SEEN===null){SEEN=new Set(ready.map(o=>o.n));return}
 const nu=ready.filter(o=>!SEEN.has(o.n));nu.forEach(o=>SEEN.add(o.n));
 if(nu.length)notif("🛒 Novo pedido"+(nu.length>1?"s":""),nu.map(o=>"#"+o.n+" · "+o.cli+" · "+R(o.total)).join("\n"))}
 if(SB.on){loadPub();setInterval(pollMine,15000);
-setInterval(()=>{if(admin&&SB.tok)Promise.all([loadAdmin(),loadPub(true),loadAvisos()]).then(()=>{checkNew();checkMeta();const editando=/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||"");if(view==="a_ped"||((view==="a_vend"||view==="a_prod")&&!editando))render()}).catch(()=>{})},20000);setInterval(()=>{if(view==="home"&&!admin)loadPub()},60000);
+setInterval(()=>{if(admin&&SB.tok)Promise.all([loadAdmin(),loadPub(true),loadAvisos(),loadAniversarios()]).then(()=>{checkNew();checkMeta();const editando=/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||"");if(view==="a_ped"||((view==="a_vend"||view==="a_prod")&&!editando))render()}).catch(()=>{})},20000);setInterval(()=>{if(view==="home"&&!admin)loadPub()},60000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)loadPub()})}
 let TRK=null,MAP=null,TRKI=null;
 function trackV(){const o=D.orders.find(x=>x.n===TRK);if(!o)return '<div class="empty"><div class="ei">📦</div>Pedido não encontrado</div>';
@@ -1673,7 +1823,7 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",
 const fmt=s=>esc(s).replace(/\*\*([^*]+)\*\*/g,"<b>$1</b>");
 const iaKey=()=>{try{return localStorage.getItem("obrago-ia-key")||""}catch(e){return ""}};
 function ctxLoja(){const cat=D.prods.filter(p=>p.on&&p.est>0).map(p=>p.id+" | "+p.n+" | "+p.c+" | "+R(preco(p))+(emPromo(p)?" (promoção relâmpago, era "+R(p.p)+")":"")+" | estoque "+p.est+(p.d?" | "+p.d:"")).join("\n");
-return (relAtiva()?"⚡ Promoção relâmpago ativa: "+promoProd().n+" com "+relCfg().pct+"% de desconto (de "+R(promoProd().p)+" por "+R(preco(promoProd()))+"), termina em "+fmtCd(relCfg().fim-Date.now())+".\n":"")+(fidCfg().ativo?"Fidelidade: cada "+R(fidCfg().ganho)+" em compra = 1 ponto (creditado na entrega/retirada); "+fidCfg().resgate+" pontos = "+R(fidCfg().valor)+" de desconto, um resgate por pedido, saldo na aba Conta pelo WhatsApp.\n":"")+"Crédito da loja: devolução, troca ou troco podem virar saldo no WhatsApp do cliente; ele vê o saldo e o extrato na aba Conta e usa tudo ou uma parte no fechamento do pedido (o servidor confere).\nComprar de novo: na tela inicial e na aba Pedidos dá pra repetir um pedido anterior; o app confere preço e estoque atuais antes de montar o carrinho.\nFavoritos com aviso de preço: o cliente marca ❤️ num produto e o app guarda o último preço visto naquele aparelho; se o preço cair, avisa com cartão na tela inicial, selo 📉 no produto e notificação. Fica só no aparelho dele.\nListas da obra: o cliente salva listas nomeadas (ex.: Fundação, Banheiro) a partir do carrinho, de um pedido ou na aba Conta, adiciona produtos na página do produto ou na própria lista e monta o carrinho em 1 toque conferindo preço e estoque de hoje (somar ou substituir o carrinho). Ficam só no aparelho dele.\nOrçamento em PDF: no carrinho, o botão Orçamento em PDF gera um documento com a cara da loja (número, validade, itens, frete por bairro ou retirada, total e total no Pix) pra imprimir/salvar em PDF, compartilhar, mandar no WhatsApp ou baixar; não reserva estoque e preço/estoque são confirmados no fechamento.\nComparar produtos: o cliente toca em ⚖️ Comparar em até 3 produtos (no cartão ou na página do produto) e vê preço, preço no Pix, categoria, estoque e descrição lado a lado, com selo de mais barato; dá pra adicionar ao carrinho dali e mandar a comparação no WhatsApp. Fica só no aparelho dele.\nEsgotado no momento (cliente pode tocar em Avise-me quando voltar na pagina do produto): "+(D.prods.filter(p=>p.on&&p.est<=0).map(p=>p.n).join(", ")||"nenhum")+"\nHorário: "+horarioTxt()+". Agora a loja está "+lojaStatus().txt.toLowerCase()+".\nPagamento: Pix com 5% de desconto; cartão ou dinheiro na entrega/retirada.\nFrete grátis acima de "+R(GRATIS)+". "+(fdCfg().ativo?"Frete por distância: "+R(+fdCfg().base||0)+" + "+R(+fdCfg().porKm||0)+" por km da loja até a obra (mínimo "+R(+fdCfg().min||0)+"), calculado no fechamento pelo endereço ou GPS; sem calcular vale o frete por bairro. ":"")+"Fretes por bairro: "+D.cfg.bairros.map(b=>b.n+" "+R(b.v)).join("; ")+".\n"+(Object.keys(CUP).length?"Cupons ativos: "+Object.entries(CUP).map(([k,v])=>k+" = "+Math.round(v*100)+"%").join("; ")+".\n":"")+"Catálogo (id | produto | categoria | preço | estoque | descrição):\n"+cat}
+return (relAtiva()?"⚡ Promoção relâmpago ativa: "+promoProd().n+" com "+relCfg().pct+"% de desconto (de "+R(promoProd().p)+" por "+R(preco(promoProd()))+"), termina em "+fmtCd(relCfg().fim-Date.now())+".\n":"")+(fidCfg().ativo?"Fidelidade: cada "+R(fidCfg().ganho)+" em compra = 1 ponto (creditado na entrega/retirada); "+fidCfg().resgate+" pontos = "+R(fidCfg().valor)+" de desconto, um resgate por pedido, saldo na aba Conta pelo WhatsApp.\n":"")+"Crédito da loja: devolução, troca ou troco podem virar saldo no WhatsApp do cliente; ele vê o saldo e o extrato na aba Conta e usa tudo ou uma parte no fechamento do pedido (o servidor confere).\nAniversário e cliente sumido: o cliente deixa dia/mês do aniversário na aba Conta (sem ano, só a loja vê, pode apagar) e o dono, em Área da loja > Vendas, vê aniversariantes do mês e quem não compra há 15/30/45/60/90 dias, com botão de WhatsApp com mensagem pronta e cupom de oferta se ele escolher um; ele também cadastra aniversário de cliente na mão e marca quem já chamou.\nComprar de novo: na tela inicial e na aba Pedidos dá pra repetir um pedido anterior; o app confere preço e estoque atuais antes de montar o carrinho.\nFavoritos com aviso de preço: o cliente marca ❤️ num produto e o app guarda o último preço visto naquele aparelho; se o preço cair, avisa com cartão na tela inicial, selo 📉 no produto e notificação. Fica só no aparelho dele.\nListas da obra: o cliente salva listas nomeadas (ex.: Fundação, Banheiro) a partir do carrinho, de um pedido ou na aba Conta, adiciona produtos na página do produto ou na própria lista e monta o carrinho em 1 toque conferindo preço e estoque de hoje (somar ou substituir o carrinho). Ficam só no aparelho dele.\nOrçamento em PDF: no carrinho, o botão Orçamento em PDF gera um documento com a cara da loja (número, validade, itens, frete por bairro ou retirada, total e total no Pix) pra imprimir/salvar em PDF, compartilhar, mandar no WhatsApp ou baixar; não reserva estoque e preço/estoque são confirmados no fechamento.\nComparar produtos: o cliente toca em ⚖️ Comparar em até 3 produtos (no cartão ou na página do produto) e vê preço, preço no Pix, categoria, estoque e descrição lado a lado, com selo de mais barato; dá pra adicionar ao carrinho dali e mandar a comparação no WhatsApp. Fica só no aparelho dele.\nEsgotado no momento (cliente pode tocar em Avise-me quando voltar na pagina do produto): "+(D.prods.filter(p=>p.on&&p.est<=0).map(p=>p.n).join(", ")||"nenhum")+"\nHorário: "+horarioTxt()+". Agora a loja está "+lojaStatus().txt.toLowerCase()+".\nPagamento: Pix com 5% de desconto; cartão ou dinheiro na entrega/retirada.\nFrete grátis acima de "+R(GRATIS)+". "+(fdCfg().ativo?"Frete por distância: "+R(+fdCfg().base||0)+" + "+R(+fdCfg().porKm||0)+" por km da loja até a obra (mínimo "+R(+fdCfg().min||0)+"), calculado no fechamento pelo endereço ou GPS; sem calcular vale o frete por bairro. ":"")+"Fretes por bairro: "+D.cfg.bairros.map(b=>b.n+" "+R(b.v)).join("; ")+".\n"+(Object.keys(CUP).length?"Cupons ativos: "+Object.entries(CUP).map(([k,v])=>k+" = "+Math.round(v*100)+"%").join("; ")+".\n":"")+"Catálogo (id | produto | categoria | preço | estoque | descrição):\n"+cat}
 function sysIA(){return "Você é o assistente virtual da Obra Go, loja de material de construção com entrega em Manaus.\nResponda em português, de forma curta, amigável e direta, como um atendente experiente de loja de material.\nVocê ajuda a calcular material de obra (muro, piso, pintura, laje, reboco, telhado etc.) e tira dúvidas sobre produtos, entrega e pagamento.\nConsumos de referência por m² (use nas estimativas): laje maciça de 10cm: 0,65 saco de cimento, 0,06 m³ de areia e 0,09 m³ de brita (ferragem e escoramento à parte); reboco de 2cm: 0,14 saco de cimento, 0,03 m³ de areia e 0,1 saco de cal hidratada; telhado de telha cerâmica: 18 telhas já com sobra, 2,5 m de madeira de caibro/ripa e 0,1 kg de pregos; parede de tijolo: 25 tijolos, 0,12 saco de cimento e 0,015 m³ de areia; piso: caixa de porcelanato rende 2,2 m² com 10% de sobra e argamassa 5 kg/m²; pintura: tinta rende 10 m²/L por demão, 2 demãos.\nRegras:\n- Só recomende produtos do catálogo abaixo, usando o id exato. Nunca invente produto nem preço.\n- Ao estimar quantidades, explique a conta de forma simples e inclua margem de sobra (ex.: 10% para cortes).\n- Se faltar informação (medidas, tipo de serviço), pergunte antes de calcular.\n- Quando montar uma lista de compra, termine a resposta com um bloco JSON exatamente neste formato, sem texto depois dele: {\"itens\":[{\"id\":1,\"q\":10}]}\n- Se for só dúvida, responda sem o bloco JSON.\n- Não prometa prazo nem desconto além dos informados. Para casos complexos, indique falar com a loja no WhatsApp.\nInformações da loja:\n"+ctxLoja()}
 function parseItens(t){const m=t.match(/\{[\s\S]*"itens"[\s\S]*\}/);if(!m)return{t,itens:null};
 try{const j=JSON.parse(m[0]);const itens=(j.itens||[]).map(x=>({id:+x.id,q:Math.max(1,Math.round(+x.q)||1)})).filter(x=>D.prods.some(p=>p.id===x.id&&p.on&&p.est>0)).map(x=>{const p=D.prods.find(q=>q.id===x.id);return{id:x.id,q:Math.min(x.q,p.est)}});

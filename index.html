@@ -1312,6 +1312,73 @@ ${m.batida?`<div class="row"><span>🎉 Passou da meta em</span><b>${R(m.total-m
 ${m.antTotal>0?`<div class="row"><span>📅 Mês passado inteiro</span><b>${R(m.antTotal)}</b></div>`:""}
 ${META_MSG}${inp}
 <button class="cta" style="background:var(--card);color:var(--bad);border:1.5px solid var(--bd);box-shadow:none" onclick="salvarMeta(0)">Apagar meta</button>${aviso500}</div>`}
+let CAIXA_DIA=0;
+const caixaForma=o=>o.pay==="pix"?"💠 Pix":o.pay==="card"?"💳 Cartão":"💵 Dinheiro/local";
+const numBR=v=>{const t=String(v==null?"":v).trim();if(!t)return null;const n=parseFloat(t.includes(",")?t.replace(/\./g,"").replace(",","."):t);return isNaN(n)||n<0?null:n};
+function fechamentoCaixa(dia,agora){dia=dia==null?CAIXA_DIA:dia;agora=agora||Date.now();
+const d=new Date(agora);d.setHours(0,0,0,0);d.setDate(d.getDate()+dia);
+const ini=d.getTime(),fim=ini+864e5,concT=o=>o.concT||((o.st||0)>=3?(o.t||0):0),
+lista=D.orders.filter(o=>(o.st||0)>=3&&concT(o)>=ini&&concT(o)<fim).sort((a,b)=>concT(a)-concT(b)),
+pm={pix:{v:0,n:0},card:{v:0,n:0},cash:{v:0,n:0}};let cred=0,credN=0,frete=0;const pixPend={v:0,n:0};
+lista.forEach(o=>{const v=+o.total||0,c=+o.credUsado||0;cred+=c;if(c>0)credN++;frete+=+o.frete||0;
+if(o.pay==="pix"&&SB.on&&!o.pago){pixPend.v+=v;pixPend.n++}
+else if(pm[o.pay]){pm[o.pay].v+=v;pm[o.pay].n++}else{pm.cash.v+=v;pm.cash.n++}});
+const recebido=pm.pix.v+pm.card.v+pm.cash.v,abertos=D.orders.filter(o=>(o.st||0)<3);
+return{dia,ini,lista,pm,cred,credN,pixPend,frete,recebido,total:recebido+cred,
+abertos:abertos.length,
+aReceber:abertos.filter(o=>o.pay!=="pix").reduce((a,o)=>a+(+o.total||0),0),
+pixAberto:abertos.filter(o=>o.pay==="pix"&&SB.on&&!o.pago).reduce((a,o)=>a+(+o.total||0),0),
+dataTxt:d.toLocaleDateString("pt-BR",{weekday:"long",day:"2-digit",month:"2-digit"})}}
+const caixaChave=c=>{const d=new Date(c.ini);return d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate()};
+function caixaConfSet(campo,valor){const c=fechamentoCaixa(),k=caixaChave(c);
+D.caixaConf=D.caixaConf||{};D.caixaConf[k]=D.caixaConf[k]||{};D.caixaConf[k][campo]=valor;
+try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}
+const e=document.getElementById("caixaDif");if(e)e.innerHTML=caixaDifHtml(c)}
+function caixaDifHtml(c){const conf=(D.caixaConf||{})[caixaChave(c)]||{},
+linha=(rot,contado,esperado)=>{if(contado==null)return"";const dif=Math.round((contado-esperado)*100)/100;
+return `<div class="row"><span>${rot}</span><b style="color:${Math.abs(dif)<0.01?"var(--ok)":"var(--bad)"}">${Math.abs(dif)<0.01?"bateu certinho ✅":(dif>0?"sobrou ":"faltou ")+R(Math.abs(dif))}</b></div>`},
+h=linha("💵 Gaveta × dinheiro do dia",numBR(conf.gaveta),c.pm.cash.v)+linha("💳 Maquininha × cartão do dia",numBR(conf.maq),c.pm.card.v);
+return h||'<p style="font-size:calc(12px*var(--fs,1));color:var(--mut)">Conte o dinheiro da gaveta (sem o fundo de troco) e o total da maquininha, digite aqui e veja se bate com o dia.</p>'}
+function caixaTxt(c){c=c||fechamentoCaixa();return["🧾 *Fechamento de caixa Obra Go*","🗓️ "+c.dataTxt,"",
+"✅ Pedidos concluídos: "+c.lista.length,
+"💠 Pix recebido: "+R(c.pm.pix.v)+" ("+c.pm.pix.n+" pedido(s))",
+"💳 Cartão (maquininha): "+R(c.pm.card.v)+" ("+c.pm.card.n+" pedido(s))",
+"💵 Dinheiro/local: "+R(c.pm.cash.v)+" ("+c.pm.cash.n+" pedido(s))",
+c.cred>0?"🎟️ Crédito da loja usado: "+R(c.cred)+" ("+c.credN+" pedido(s)) — não entra no caixa":null,
+"💰 *Total recebido no dia: "+R(c.recebido)+"*",
+c.pixPend.n?"⏳ Concluído mas Pix ainda não pago: "+R(c.pixPend.v)+" ("+c.pixPend.n+") — fora da conta":null,
+c.abertos?"📦 Ainda em andamento: "+c.abertos+" pedido(s) · a receber na entrega/retirada "+R(c.aReceber)+(c.pixAberto>0?" · Pix aguardando "+R(c.pixAberto):""):null]
+.filter(x=>x!=null).join("\n")}
+async function copiarCaixa(b){try{await navigator.clipboard.writeText(caixaTxt());b.textContent="Fechamento copiado ✓"}catch(e){b.textContent="Não consegui copiar — usa o botão do WhatsApp"}}
+function exportCSVcaixa(){const c=fechamentoCaixa(),esc=v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"',
+lin=[["numero","cliente","concluido","forma_pagamento","recebido","credito_loja","frete","status"].join(";")];
+c.lista.forEach(o=>{const t=o.concT||o.t||0;
+lin.push([o.n,esc(o.cli),esc(t?new Date(t).toLocaleString("pt-BR"):""),esc(caixaForma(o).replace(/^\S+\s/,"")),String(+o.total||0).replace(".",","),String(+o.credUsado||0).replace(".",","),String(+o.frete||0).replace(".",","),esc(SEQ[o.modo][o.st])].join(";"))});
+const blob=new Blob(["\ufeff"+lin.join("\n")],{type:"text/csv;charset=utf-8"}),a=document.createElement("a");
+a.href=URL.createObjectURL(blob);a.download="fechamento-caixa-"+caixaChave(c)+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+function caixaCard(){const c=fechamentoCaixa(),conf=(D.caixaConf||{})[caixaChave(c)]||{},
+hora=o=>{const t=o.concT||o.t||0;return t?new Date(t).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}):""};
+return `<div class="card" style="border-color:var(--pri)"><b>🧾 Fechamento de caixa</b> <span class="tag">${c.dataTxt}</span>
+<div class="chips" style="margin-top:8px">${[[0,"Hoje"],[-1,"Ontem"]].map(x=>`<button class="chip ${CAIXA_DIA===x[0]?"on":""}" onclick="CAIXA_DIA=${x[0]};render()">${x[1]}</button>`).join("")}</div>
+<p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:2px 0 6px">Conta os pedidos <b>concluídos</b> (entregues ou retirados) ${c.dia===0?"hoje":"ontem"}, pelo dia em que foram concluídos. Crédito da loja não é dinheiro no caixa, então fica separado. "Dinheiro/local" é o pagar na entrega/retirada — se algum desses foi pago na maquininha, some ele na conferência da maquininha.</p>
+${c.lista.length?`<div class="row"><span>💠 Pix recebido · ${c.pm.pix.n} pedido(s)</span><b>${R(c.pm.pix.v)}</b></div>
+<div class="row"><span>💳 Cartão (maquininha) · ${c.pm.card.n} pedido(s)</span><b>${R(c.pm.card.v)}</b></div>
+<div class="row"><span>💵 Dinheiro/local · ${c.pm.cash.n} pedido(s)</span><b>${R(c.pm.cash.v)}</b></div>
+${c.cred>0?`<div class="row"><span>🎟️ Crédito da loja usado · ${c.credN} pedido(s)</span><b>${R(c.cred)}</b></div>`:""}
+<div class="row" style="border-top:1.5px solid var(--bd);margin-top:4px;padding-top:8px"><span>💰 <b>Total recebido</b> · ${c.lista.length} concluído(s)</span><b style="color:var(--pri)">${R(c.recebido)}</b></div>
+${c.frete>0?`<div class="row"><span>🚚 Desse total, frete</span><b>${R(c.frete)}</b></div>`:""}
+${c.pixPend.n?`<div class="row"><span>⏳ Concluído mas Pix ainda não pago (fora da conta)</span><b style="color:var(--bad)">${R(c.pixPend.v)}</b></div>`:""}
+<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:10px 0 2px">Pedidos do fechamento</p>
+${c.lista.map(o=>`<div class="row"><span>#${o.n} · ${esc(o.cli)}<br><small style="color:var(--mut)">${hora(o)} · ${caixaForma(o)}${o.credUsado?" · 🎟️ crédito −"+R(o.credUsado):""}</small></span><b>${R(o.total)}</b></div>`).join("")}`
+:'<p style="font-size:calc(13px*var(--fs,1));color:var(--mut)">Nenhum pedido concluído '+(c.dia===0?"hoje":"ontem")+' ainda. Assim que você marcar um pedido como entregue ou retirado, ele entra aqui.</p>'}
+${c.abertos?`<div class="row" style="margin-top:8px"><span>📦 Ainda em andamento · ${c.abertos} pedido(s)</span><b>a receber ${R(c.aReceber)}${c.pixAberto>0?" · Pix ⏳ "+R(c.pixAberto):""}</b></div>`:""}
+<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:12px 0 2px">🔎 Conferir com a gaveta e a maquininha</p>
+<label style="font-size:calc(11px*var(--fs,1));color:var(--mut)">Dinheiro contado na gaveta, sem o fundo de troco (R$)<input type="text" inputmode="decimal" placeholder="Ex.: 350,00" value="${esc(conf.gaveta||"")}" oninput="caixaConfSet('gaveta',this.value)" style="margin:4px 0 6px"></label>
+<label style="font-size:calc(11px*var(--fs,1));color:var(--mut)">Total da maquininha no dia (R$)<input type="text" inputmode="decimal" placeholder="Ex.: 820,50" value="${esc(conf.maq||"")}" oninput="caixaConfSet('maq',this.value)" style="margin:4px 0 6px"></label>
+<div id="caixaDif">${caixaDifHtml(c)}</div>
+<a class="cta w" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(caixaTxt(c))}">📤 Mandar fechamento no WhatsApp</a>
+<button class="cta s" onclick="copiarCaixa(this)">📋 Copiar fechamento</button>
+<button class="cta s" onclick="exportCSVcaixa()">📥 Planilha do fechamento (CSV)</button></div>`}
 let vp="7";
 function a_vend2(){const lim=vp==="1"?new Date().setHours(0,0,0,0):Date.now()-(+vp||0)*864e5,
 ok=vendaOk,
@@ -1320,7 +1387,7 @@ v.forEach(o=>{pm[o.pay]+=o.total;md[o.modo]++;o.it.forEach(x=>{q[x.n]=(q[x.n]||0
 const top=Object.entries(rv).sort((a,b)=>b[1]-a[1]).slice(0,5),
 dias=[...Array(7)].map((_,i)=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-6+i);const a=d.getTime(),b=a+864e5;return{l:["D","S","T","Q","Q","S","S"][d.getDay()],s:D.orders.filter(o=>o.t>=a&&o.t<b&&ok(o)).reduce((x,o)=>x+o.total,0)}}),mx=Math.max(1,...dias.map(d=>d.s)),
 txt="Resumo de vendas: "+R(t)+" em "+v.length+" pedidos";
-return `<section><h2>Vendas</h2>${metaCard()}${relSemanalCard()}
+return `<section><h2>Vendas</h2>${caixaCard()}${metaCard()}${relSemanalCard()}
 <div class="chips">${[["1","Hoje"],["7","7 dias"],["30","30 dias"],["all","Tudo"]].map(x=>`<button class="chip ${vp===x[0]?"on":""}" onclick="vp='${x[0]}';render()">${x[1]}</button>`).join("")}</div>
 <div class="promo">Total vendido<br><span style="font-size:calc(28px*var(--fs,1));font-weight:900">${R(t)}</span><small>${v.length} pedidos · ticket médio ${R(v.length?t/v.length:0)}</small></div>
 <div class="card"><b>Últimos 7 dias</b><div style="display:flex;gap:6px;align-items:flex-end;height:90px;margin-top:10px">${dias.map(d=>`<div style="flex:1;text-align:center;font-size:calc(10px*var(--fs,1));color:var(--mut)"><div style="background:var(--pri);border-radius:6px 6px 0 0;height:${Math.round(d.s/mx*64)}px;min-height:2px"></div>${d.l}</div>`).join("")}</div></div>
@@ -1344,7 +1411,7 @@ D.prods=p.map(x=>({id:x.id,n:x.nome,c:x.categoria,p:+x.preco,est:x.estoque,min:x
 if(c[0]&&c[0].dados)Object.assign(D.cfg,c[0].dados);sync();checkEstoque(false);checkVoltou();checkFavPreco();syncAvisos();try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}if(!silencioso)render();return true}catch(e){return false}}
 async function loadAdmin(){const mine=new Set(D.orders.filter(o=>o.mine&&o.rid).map(o=>o.rid));
 const r=await api("pedidos?select=*&order=criado.desc&limit=500");
-D.orders=r.map(x=>({n:x.numero,rid:x.id,cli:x.cliente,tel:x.tel,end:x.endereco||"",it:(x.itens||[]).map(i=>({id:i.id,n:i.n,q:i.q,p:i.p})),modo:x.modo,pay:x.pagamento,ag:x.agendamento||"",cup:x.cupom||"",fidUsados:x.pontos_usados||0,fidDesc:x.desconto_fidelidade!=null?+x.desconto_fidelidade:0,fidGanhos:x.pontos_ganhos||0,relDesc:x.desconto_relampago!=null?+x.desconto_relampago:0,credUsado:x.credito_usado!=null?+x.credito_usado:0,total:+x.total,frete:x.frete!=null?+x.frete:null,km:x.distancia_km!=null?+x.distancia_km:null,st:x.status,pago:!!x.pago,mine:mine.has(x.id)?1:0,dlat:x.entregador_lat,dlng:x.entregador_lng,dem:x.entregador_em?Date.parse(x.entregador_em):0,t:new Date(x.criado).getTime(),d:new Date(x.criado).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}))}
+D.orders=r.map(x=>({n:x.numero,rid:x.id,cli:x.cliente,tel:x.tel,end:x.endereco||"",it:(x.itens||[]).map(i=>({id:i.id,n:i.n,q:i.q,p:i.p})),modo:x.modo,pay:x.pagamento,ag:x.agendamento||"",cup:x.cupom||"",fidUsados:x.pontos_usados||0,fidDesc:x.desconto_fidelidade!=null?+x.desconto_fidelidade:0,fidGanhos:x.pontos_ganhos||0,relDesc:x.desconto_relampago!=null?+x.desconto_relampago:0,credUsado:x.credito_usado!=null?+x.credito_usado:0,total:+x.total,frete:x.frete!=null?+x.frete:null,km:x.distancia_km!=null?+x.distancia_km:null,st:x.status,pago:!!x.pago,concT:x.concluido_em?Date.parse(x.concluido_em):0,mine:mine.has(x.id)?1:0,dlat:x.entregador_lat,dlng:x.entregador_lng,dem:x.entregador_em?Date.parse(x.entregador_em):0,t:new Date(x.criado).getTime(),d:new Date(x.criado).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}))}
 function pushCfg(){api("config?id=eq.1",{m:"PATCH",b:{dados:{zap:D.cfg.zap,gratis:D.cfg.gratis,cupom:D.cfg.cupom,cupons:D.cfg.cupons||[],bairros:D.cfg.bairros,loja:D.cfg.loja,freteDist:D.cfg.freteDist,fidelidade:D.cfg.fidelidade,relampago:D.cfg.relampago,estoqueMin:D.cfg.estoqueMin,ui:D.cfg.ui,horario:D.cfg.horario}},prefer:"return=minimal"}).catch(()=>{})}
 let GPSO={n:null,wid:null,last:0};
 function gpsParar(){if(GPSO.wid!==null&&navigator.geolocation)navigator.geolocation.clearWatch(GPSO.wid);GPSO={n:null,wid:null,last:0}}
@@ -1357,7 +1424,7 @@ GPSO.wid=navigator.geolocation.watchPosition(p=>{const now=Date.now();if(now-GPS
 api("pedidos?id=eq."+o.rid,{m:"PATCH",b:{entregador_lat:+p.coords.latitude.toFixed(6),entregador_lng:+p.coords.longitude.toFixed(6),entregador_em:new Date().toISOString()},prefer:"return=minimal"}).catch(()=>{})},
 ()=>{alert("Não consegui pegar a localização. Ative o GPS do celular e permita o acesso no app.");gpsParar();render()},
 {enableHighAccuracy:true,maximumAge:5000,timeout:20000})}
-async function adv(n){const o=D.orders.find(x=>x.n===n);o.st++;if(!SB.on&&o.st>=3&&!o.fidCreditado){o.fidCreditado=1;D.fidPontos=(D.fidPontos||0)+(o.fidGanhos||0)}o.stT=Date.now();if(o.st>=3&&GPSO.n===n)gpsParar();save();render();if(SB.on&&o.rid){try{await api("pedidos?id=eq."+o.rid,{m:"PATCH",b:{status:o.st},prefer:"return=minimal"})}catch(e){o.st--;render()}}}
+async function adv(n){const o=D.orders.find(x=>x.n===n);o.st++;if(!SB.on&&o.st>=3&&!o.fidCreditado){o.fidCreditado=1;D.fidPontos=(D.fidPontos||0)+(o.fidGanhos||0)}o.stT=Date.now();if(o.st>=3)o.concT=Date.now();if(o.st>=3&&GPSO.n===n)gpsParar();save();render();if(SB.on&&o.rid){try{await api("pedidos?id=eq."+o.rid,{m:"PATCH",b:{status:o.st},prefer:"return=minimal"})}catch(e){o.st--;render()}}}
 function adminCard(){if(!SB.on)return `<div class="card"><b>🔐 Área da loja</b><p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:4px 0 8px">Para o dono e a equipe. Senha inicial: 1234 (troque em Ajustes).</p><input id="pin" type="password" inputmode="numeric" placeholder="Senha"><button class="cta s" onclick="if(document.getElementById('pin').value===(D.cfg.pin||PIN)){admin=true;EST_SEEN=null;checkEstoque(true);go('a_ped')}else{this.textContent='Senha incorreta'}">Entrar</button></div>`;
 return `<div class="card"><b>🔐 Área da loja</b><p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:4px 0 8px">Entre com o e-mail e a senha do dono.</p><input id="em" type="email" placeholder="E-mail"><input id="pw" type="password" placeholder="Senha"><button class="cta s" onclick="adminLogin(this)">Entrar</button></div>`}
 async function adminLogin(b){b.textContent="Entrando…";try{const r=await fetch(SB.url+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:SB.key,"Content-Type":"application/json"},body:JSON.stringify({email:document.getElementById("em").value.trim(),password:document.getElementById("pw").value})});const j=await r.json();if(!r.ok)throw new Error("login");SB.tok=j.access_token;admin=true;await loadAdmin();await loadPub(true);await loadMeta();await loadAvisos();await loadCreditos();checkMeta();EST_SEEN=null;const _baixo=checkEstoque(true);checkNew();askNotif();if(_baixo.length)setTimeout(()=>notif("⚠️ Estoque baixo na Obra Go",_baixo.map(p=>p.n+": "+p.est+" un. (mínimo "+estMin(p)+")").join("\n")),600);go("a_ped")}catch(e){b.textContent="E-mail ou senha incorretos. Tentar de novo"}}

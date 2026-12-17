@@ -1054,7 +1054,7 @@ const uso=credDesc(),max=credMax();
 return `<div class="card" style="margin-top:8px;border-color:var(--ok)"><b>💳 Crédito da loja: ${R(sal)}</b><p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut);margin:4px 0">Saldo no seu WhatsApp, de devolução/troca/troco. Use tudo ou só uma parte — o servidor confere e baixa na hora do pedido.</p><label style="display:flex;gap:8px;align-items:center;font-size:calc(14px*var(--fs,1));font-weight:750"><input type="checkbox" ${CRED.usar?"checked":""} onchange="CRED.usar=this.checked;render()" style="width:auto;margin:0">Usar meu crédito neste pedido</label>${CRED.usar?`<label style="display:block;font-size:calc(11px*var(--fs,1));color:var(--mut);margin-top:8px">Quanto usar (máximo ${R(max)})<input type="number" step="0.01" min="0" max="${max}" value="${CRED.valor===""?max.toFixed(2):CRED.valor}" onchange="CRED.valor=this.value;render()" style="margin:4px 0 0"></label><p style="font-size:calc(12.5px*var(--fs,1));color:var(--ok);font-weight:750;margin-top:6px">Usando ${R(uso)} de crédito${total()<=0?" · pedido zerado 🎉":" · falta pagar "+R(total())} · sobra ${R(sal-uso)} de saldo</p>`:""}</div>`}
 function credConta(){if(!SB.on)return "";credBuscar();const sal=credSaldo();
 return `<div class="card" style="margin-top:14px"><b>💳 Meu crédito na loja</b><p style="font-size:calc(13px*var(--fs,1));color:var(--mut);margin:4px 0">Saldo de devolução, troca ou troco, guardado no seu WhatsApp. No fechamento do pedido você escolhe quanto usar.</p>${sal==null?`<p style="font-size:calc(13px*var(--fs,1))">Preencha seu WhatsApp acima pra ver o saldo.</p>`:`<p style="font-size:calc(22px*var(--fs,1));font-weight:900">${R(sal)}</p>${sal>0?`<button class="cta s" onclick="go('home')">🛒 Usar no próximo pedido</button>`:`<p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut)">Sem saldo agora. Devolveu ou trocou um material? Pede pra loja deixar o valor como crédito aqui.</p>`}${CRED.extrato.length?`<p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin-top:10px"><b>Últimos movimentos</b></p>${CRED.extrato.map(m=>`<div class="row"><span style="font-size:calc(12.5px*var(--fs,1))">${m.tipo==="uso"?"🛒 Usado no pedido"+(m.numero?" #"+m.numero:""):m.tipo==="devolucao"?"↩️ "+(m.motivo&&m.motivo.indexOf("Devolução do pedido")===0?"Devolução de item":"Devolução do cancelamento")+(m.numero?" do pedido #"+m.numero:""):m.tipo==="ajuste"?"✏️ Ajuste da loja":"💳 Crédito lançado"}${m.motivo&&m.tipo!=="uso"?" · "+esc(m.motivo):""}<br><small style="color:var(--mut)">${new Date(m.criado).toLocaleDateString("pt-BR")}</small></span><b style="color:${+m.valor>=0?"var(--ok)":"var(--bad)"}">${+m.valor>=0?"+":"−"} ${R(Math.abs(+m.valor))}</b></div>`).join("")}`:""}`}</div>`}
-const go=v=>{if(v!=="a_ped"&&typeof CANC!=="undefined"&&!CANC.n)CANC.msg="";if(v!=="orders"&&typeof SOLDEV_MSG!=="undefined")SOLDEV_MSG="";if(v==="sair"){admin=false;try{simLimpar()}catch(e){}EST_SEEN=null;PARADO_SEEN=null;SOLDEV_SEEN=null;if(typeof SB!=="undefined"&&SB.on){D.custos={};try{CUSTO_CARREGADO=false}catch(e){}try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}}v="home"}if(v!=="a_vend"&&typeof META_MSG!=="undefined")META_MSG="";view=v;render();scrollTo(0,0)};
+const go=v=>{if(v!=="a_ped"&&typeof CANC!=="undefined"&&!CANC.n)CANC.msg="";if(v!=="orders"&&typeof SOLDEV_MSG!=="undefined")SOLDEV_MSG="";if(v==="sair"){admin=false;try{simLimpar()}catch(e){}try{fornLimpar()}catch(e){}EST_SEEN=null;PARADO_SEEN=null;SOLDEV_SEEN=null;if(typeof SB!=="undefined"&&SB.on){D.custos={};try{CUSTO_CARREGADO=false}catch(e){}try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}}v="home"}if(v!=="a_vend"&&typeof META_MSG!=="undefined")META_MSG="";view=v;render();scrollTo(0,0)};
 function chg(id,d){const p=D.prods.find(x=>x.id===id),q=(cart[id]||0)+d;if(q<=0)delete cart[id];else if(q<=p.est)cart[id]=q;render()}
 const step=p=>{const q=cart[p.id]||0;return q?`<div class="st"><button onclick="chg(${p.id},-1)">−</button><b>${q}</b><button onclick="chg(${p.id},1)">+</button></div>`:`<button class="add" onclick="chg(${p.id},1)">+</button>`};
 const isFav=id=>(D.fav||[]).includes(id);
@@ -2673,6 +2673,168 @@ ${D.orders.length>=500?'<p style="font-size:calc(11.5px*var(--fs,1));color:var(-
 <button class="cta s" onclick="copiarProdutoParado(this)">📋 Copiar lista de parados</button>
 <button class="cta s" onclick="exportCSVprodutoParado()">📥 Planilha de produto parado (CSV)</button></div>`}
 // PRODUTO_PARADO_FIM
+// LISTA_FORNECEDOR_INICIO
+// Lista de compra pro fornecedor em Vendas: junta numa lista so a
+// reposicao (estoque no minimo), a previsao de ruptura (ritmo dos
+// ultimos 14 dias, acaba em ate 7 dias) e o produto parado (sem vender
+// ha 30+ dias com estoque: esse NAO entra pra comprar, vai pra secao
+// "nao comprar agora" -- mesmo se estiver abaixo do minimo, vende o
+// que tem primeiro; esgotado e sem venda ha 30+ dias tambem fica fora).
+// Quantidade sugerida mira segurar a cobertura escolhida (7/14/30 dias
+// pelo ritmo de venda), com piso de 2x o estoque minimo. O dono pode
+// ajustar a quantidade de cada item, tirar/voltar item e adicionar
+// produto na mao (so nesta sessao da area da loja; sair limpa). O custo
+// estimado usa o custo privado ja cadastrado (produtos_custo): item
+// sem custo fica fora do total e avisado. O texto do WhatsApp pro
+// fornecedor leva SO produto e quantidade (sem custo, estoque nem
+// ritmo -- isso e interno); copiar/CSV sao a versao interna completa.
+// Usa produtos/pedidos ja carregados; sem mudanca no banco.
+let FORN={cob:14,qtd:{},fora:{},manual:{}};
+function fornLimpar(){FORN={cob:14,qtd:{},fora:{},manual:{}}}
+const fornRd=v=>Math.round((+v||0)*100)/100;
+const FORN_URG={ja:0,semana:1,repor:2};
+function listaFornecedor(cob,agora){cob=[7,14,30].includes(+cob)?+cob:FORN.cob;
+agora=agora||Date.now();
+const pv=previsoes(agora),par=produtoParado(30,agora);
+const itens=D.prods.map(p=>{const x=pv.mapa.get(p.id)||{vendido:0,ritmo:0,dias:Infinity,nivel:"semvenda"},
+pd=par.mapa.get(p.id)||{parado:false,ultima:0,diasSem:null,idade:null,valor:0},
+est=Math.max(0,+p.est||0),min=estMin(p),custo=custoDe(p),
+manual=+FORN.manual[p.id]>0,
+precisa=!!p.on&&(estBaixo(p)||x.nivel==="critico"||x.nivel==="atencao"||(est<=0&&x.vendido>0)),
+paradoBloqueia=!!(pd.parado&&est>0),
+morto=!!(p.on&&est<=0&&x.vendido<=0&&((pd.ultima&&pd.diasSem>=30)||(!pd.ultima&&pd.idade!=null&&pd.idade>=30))),
+auto=precisa&&!paradoBloqueia&&!morto,
+incluido=manual||auto,fora=!!FORN.fora[p.id];
+let sugerido;
+if(manual&&!auto)sugerido=Math.min(9999,Math.max(1,Math.round(+FORN.manual[p.id])));
+else{const alvo=Math.max(min*2,x.ritmo>0?Math.ceil(x.ritmo*cob):0,est+1);
+sugerido=Math.min(9999,Math.max(1,alvo-est))}
+const qtd=FORN.qtd[p.id]!=null?Math.min(9999,Math.max(1,Math.round(+FORN.qtd[p.id])||sugerido)):sugerido,
+urgencia=(est<=0&&x.vendido>0)||x.nivel==="critico"?"ja":x.nivel==="atencao"?"semana":"repor",
+motivos=[];
+if(manual&&!auto)motivos.push("adicionado na mão por você");
+if(est<=0&&x.vendido>0)motivos.push("esgotado e vendendo ~"+fmtN1(x.ritmo)+"/dia");
+else if(x.nivel==="critico")motivos.push("acaba em "+fmtDiasPrev(x.dias)+" no ritmo atual");
+else if(x.nivel==="atencao")motivos.push("acaba em "+fmtDiasPrev(x.dias)+" no ritmo atual");
+if(estBaixo(p))motivos.push("estoque "+est+" un. no mínimo de "+min);
+if(x.vendido>0&&est>0)motivos.push("vendeu "+x.vendido+" un. em "+PREV_DIAS+" dias (~"+fmtN1(x.ritmo)+"/dia)");
+if(!x.vendido&&auto)motivos.push("sem venda nos últimos "+PREV_DIAS+" dias: sugestão só pelo estoque mínimo");
+if(paradoBloqueia)motivos.push("parado há "+(pd.diasSem==null?"muito tempo":pd.diasSem+" dias")+" com "+est+" un.: vender o que tem antes de repor");
+if(morto)motivos.push(pd.ultima?"esgotado e sem vender há "+pd.diasSem+" dias":"esgotado e nunca vendeu");
+if(!p.on)motivos.push("produto pausado: reativar antes de comprar");
+return{p,x,pd,est,min,custo,manual,precisa,paradoBloqueia,morto,auto,incluido,fora,
+sugerido,qtd,editado:FORN.qtd[p.id]!=null&&qtd!==sugerido,urgencia,motivos,
+custoTotal:custo==null?null:fornRd(custo*qtd),
+vendaTotal:fornRd(Math.max(0,+p.p||0)*qtd),
+depois:est+qtd,duraDepois:x.ritmo>0?(est+qtd)/x.ritmo:null}});
+const comprar=itens.filter(i=>i.incluido&&!i.fora)
+.sort((a,b)=>FORN_URG[a.urgencia]-FORN_URG[b.urgencia]||a.x.dias-b.x.dias||b.x.ritmo-a.x.ritmo||String(a.p.n).localeCompare(String(b.p.n),"pt-BR")),
+tirados=itens.filter(i=>i.incluido&&i.fora),
+naoComprar=itens.filter(i=>i.paradoBloqueia&&!i.manual)
+.sort((a,b)=>b.pd.valor-a.pd.valor),
+mortos=itens.filter(i=>i.morto&&!i.manual),
+comCusto=comprar.filter(i=>i.custo!=null),semCusto=comprar.filter(i=>i.custo==null),
+cats={};comprar.forEach(i=>{const c=i.p.c||"Sem categoria",
+e=cats[c]||(cats[c]={c,n:0,unidades:0,custo:0,semCusto:0});e.n++;e.unidades+=i.qtd;
+if(i.custoTotal!=null)e.custo=fornRd(e.custo+i.custoTotal);else e.semCusto++});
+const custoEstimado=fornRd(comCusto.reduce((a,i)=>a+i.custoTotal,0)),
+vendaComCusto=fornRd(comCusto.reduce((a,i)=>a+i.vendaTotal,0));
+return{cob,itens,comprar,tirados,naoComprar,mortos,comCusto,semCusto,
+categorias:Object.values(cats).sort((a,b)=>b.custo-a.custo||b.unidades-a.unidades),
+n:comprar.length,unidades:comprar.reduce((a,i)=>a+i.qtd,0),
+urgentes:comprar.filter(i=>i.urgencia==="ja").length,
+custoEstimado,vendaComCusto,lucroPotencial:fornRd(vendaComCusto-custoEstimado),
+vendaPotencial:fornRd(comprar.reduce((a,i)=>a+i.vendaTotal,0)),
+valorParado:fornRd(naoComprar.reduce((a,i)=>a+i.pd.valor,0)),
+editados:comprar.filter(i=>i.editado).length,
+temEdicao:Object.keys(FORN.qtd).length>0||tirados.length>0||Object.keys(FORN.manual).length>0,
+base:pv.base,pedidosPrev:pv.pedidos}}
+function fornecedorTxtForn(r){r=r||listaFornecedor();
+if(!r.n)return"Olá! No momento não preciso de reposição. Obrigado!";
+return["Olá! Quero fazer um pedido de reposição pra Obra Go:","",
+...r.comprar.map(i=>"• "+i.qtd+"× "+i.p.n),
+"","Total: "+r.unidades+" unidade(s) em "+r.n+" produto(s).",
+"Pode me passar o preço e o prazo de entrega? Obrigado!"].join("\n")}
+function fornecedorTxtInterno(r){r=r||listaFornecedor();
+const L=["🛒 *Lista de compra pro fornecedor Obra Go* (interna — tem custo, não manda pro fornecedor 😉)",
+"🎯 Cobertura mirada: segurar ~"+r.cob+" dias pelo ritmo de venda (piso de 2× o estoque mínimo)",""];
+if(!r.n)L.push("✅ Nada pra comprar agora: nenhum produto abaixo do mínimo nem acabando em até 7 dias.");
+else{L.push("🛒 Comprar: "+r.n+" produto(s) · "+r.unidades+" un."+(r.urgentes?" · 🔴 "+r.urgentes+" urgente(s)":""),
+"💰 Custo estimado: "+R(r.custoEstimado)+(r.semCusto.length?" (só dos "+r.comCusto.length+" com custo; "+r.semCusto.length+" sem custo fora da conta)":""),
+"🏷️ Se vender tudo pelo preço de hoje: "+R(r.vendaPotencial)+(r.comCusto.length?" · lucro potencial da parte com custo: "+R(r.lucroPotencial):""),"");
+[["ja","🔴 Comprar já"],["semana","🟠 Comprar esta semana"],["repor","🟡 Repor (sem pressa)"]].forEach(([u,rot])=>{
+const g=r.comprar.filter(i=>i.urgencia===u);if(!g.length)return;
+L.push(rot+":");
+g.forEach(i=>L.push("• "+i.qtd+"× "+i.p.n+" — tem "+i.est+" un. (mínimo "+i.min+") · "+i.motivos.join(" · ")+
+(i.custo!=null?" · custo "+R(i.custo)+"/un. = "+R(i.custoTotal):" · ⚠️ sem custo cadastrado")+
+(i.editado?" · quantidade ajustada por você (sugestão era "+i.sugerido+")":"")))});
+if(r.categorias.length>1){L.push("","🏷️ Por categoria:");
+r.categorias.forEach(c=>L.push("• "+c.c+": "+c.unidades+" un."+(c.custo?" · custo estimado "+R(c.custo):"")+(c.semCusto?" · "+c.semCusto+" sem custo":"")))}}
+if(r.tirados.length)L.push("","✋ Tirados da lista por você: "+r.tirados.map(i=>i.p.n).join(", "));
+if(r.naoComprar.length){L.push("","🕸️ *Não comprar agora* (parado há 30+ dias, valor preso de "+R(r.valorParado)+"):");
+r.naoComprar.slice(0,10).forEach(i=>L.push("• "+i.p.n+" — "+i.est+" un. na prateleira ("+R(i.pd.valor)+") · última venda: "+(i.pd.ultima?paradoData(i.pd.ultima)+" (há "+i.pd.diasSem+" dias)":"nunca")+(estBaixo(i.p)?" · mesmo abaixo do mínimo, vende o que tem primeiro":"")));
+if(r.naoComprar.length>10)L.push("…e mais "+(r.naoComprar.length-10)+" na planilha.")}
+if(r.mortos.length)L.push("","💀 Esgotado e sem vender há 30+ dias (fora da lista): "+r.mortos.map(i=>i.p.n).join(", "));
+L.push("","ℹ️ Ritmo dos últimos "+PREV_DIAS+" dias; cancelado, Pix não pago e devolvido fora. Custo é o cadastrado hoje em Produtos.");
+return L.join("\n")}
+async function copiarFornecedor(b){try{await navigator.clipboard.writeText(fornecedorTxtInterno());
+b.textContent="Lista interna copiada ✓"}catch(e){b.textContent="Não consegui copiar — usa o botão do WhatsApp"}}
+function exportCSVfornecedor(){const r=listaFornecedor(),
+esc2=v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"',
+num=v=>v==null||!isFinite(v)?"":String(fornRd(v)).replace(".",","),
+situacao=i=>i.incluido&&!i.fora?"comprar":i.incluido?"tirado pelo dono":
+i.paradoBloqueia?"nao comprar (parado)":i.morto?"nao comprar (esgotado sem venda)":
+!i.p.on?"pausado":"ok",
+ordem=i=>i.incluido&&!i.fora?0:i.incluido?1:i.paradoBloqueia?2:i.morto?3:4,
+lin=[["situacao","urgencia","produto","categoria","estoque","estoque_minimo",
+"vendido_14_dias","ritmo_por_dia","dias_restantes","ultima_venda","dias_sem_vender",
+"qtd_sugerida","qtd_final","custo_unidade","custo_estimado","preco_venda",
+"valor_venda_potencial","estoque_depois","motivo"].join(";")];
+[...r.itens].sort((a,b)=>ordem(a)-ordem(b)||FORN_URG[a.urgencia]-FORN_URG[b.urgencia]||a.x.dias-b.x.dias)
+.forEach(i=>lin.push([esc2(situacao(i)),i.incluido?i.urgencia:"",esc2(i.p.n),esc2(i.p.c),
+i.est,i.min,i.x.vendido,num(i.x.ritmo),isFinite(i.x.dias)?num(i.x.dias):"",
+i.pd.ultima?esc2(paradoData(i.pd.ultima)):"nunca",i.pd.diasSem==null?"":i.pd.diasSem,
+i.incluido?i.sugerido:"",i.incluido&&!i.fora?i.qtd:"",num(i.custo),
+i.incluido&&!i.fora?num(i.custoTotal):"",num(i.p.p),
+i.incluido&&!i.fora?num(i.vendaTotal):"",i.incluido&&!i.fora?i.depois:"",
+esc2(i.motivos.join(" · "))].join(";")));
+const blob=new Blob(["\ufeff"+lin.join("\n")],{type:"text/csv;charset=utf-8"}),
+a=document.createElement("a");a.href=URL.createObjectURL(blob);
+a.download="lista-compra-fornecedor-"+r.cob+"-dias.csv";a.click();
+setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+function fornQtd(id,v){const n=Math.round(parseFloat(String(v).replace(",",".")));
+if(isFinite(n)&&n>=1)FORN.qtd[id]=Math.min(9999,n);else delete FORN.qtd[id];render()}
+function fornTirar(id){FORN.fora[id]=1;render()}
+function fornVoltar(id){delete FORN.fora[id];render()}
+function fornAdd(){const s=document.getElementById("fornAddSel"),q=document.getElementById("fornAddQtd");
+if(!s||!s.value)return;const id=+s.value,n=Math.round(parseFloat(String(q?q.value:"1").replace(",",".")));
+FORN.manual[id]=isFinite(n)&&n>=1?Math.min(9999,n):1;FORN.qtd[id]=FORN.manual[id];
+delete FORN.fora[id];render()}
+function fornReset(){FORN.qtd={};FORN.fora={};FORN.manual={};render()}
+function fornecedorCard(){const r=listaFornecedor(),txtForn=fornecedorTxtForn(r),
+naLista=new Set(r.comprar.map(i=>i.p.id)),
+foraDaLista=D.prods.filter(p=>!naLista.has(p.id));
+const itemHtml=i=>`<div class="row" style="align-items:flex-start"><span style="flex:1">${i.p.e} <b>${esc(i.p.n)}</b>${i.manual&&!i.auto?' <span class="tag">na mão</span>':""}${i.editado?' <span class="tag">ajustado</span>':""}<br><small style="color:var(--mut)">tem ${i.est} un. · mínimo ${i.min} · ${esc(i.motivos.join(" · "))}<br>depois da compra: ${i.depois} un.${i.duraDepois!=null?" (dura "+fmtDiasPrev(i.duraDepois)+" no ritmo atual)":""} · ${i.custo!=null?"custo "+R(i.custo)+"/un. = <b>"+R(i.custoTotal)+"</b>":"⚠️ sem custo cadastrado (fora do total)"}</small></span><span style="display:flex;gap:6px;align-items:center;flex-shrink:0"><input type="number" min="1" max="9999" value="${i.qtd}" onchange="fornQtd(${i.p.id},this.value)" style="width:74px;margin:0" aria-label="Quantidade de ${esc(i.p.n)}"><button class="chip" onclick="fornTirar(${i.p.id})">tirar</button></span></div>`;
+return `<div class="card" style="border-color:${r.urgentes?"var(--bad)":r.n?"var(--pri)":"var(--bd)"}"><b>🛒 Lista de compra pro fornecedor</b> <span class="tag">segurar ~${r.cob} dias</span>
+<div class="chips" style="margin-top:8px">${[7,14,30].map(d=>`<button class="chip ${FORN.cob===d?"on":""}" onclick="FORN.cob=${d};render()">${d} dias</button>`).join("")}</div>
+<p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:2px 0 6px">Junta <b>reposição</b> (estoque no mínimo), <b>previsão de ruptura</b> (acabando em até 7 dias pelo ritmo dos últimos ${PREV_DIAS} dias) e <b>produto parado</b> numa lista só. A quantidade sugerida mira segurar <b>${r.cob} dias</b> de venda, com piso de 2× o estoque mínimo — você pode <b>ajustar a quantidade</b>, tirar item ou adicionar produto na mão. O <b>custo estimado</b> usa o custo que você cadastra em Produtos; o WhatsApp pro fornecedor leva <b>só produto e quantidade</b> (custo e estoque ficam aqui).</p>
+${r.n?`<div class="row"><span>🛒 <b>Comprar</b> · unidades${r.urgentes?" · 🔴 urgentes":""}</span><b>${r.n} produto(s) · ${r.unidades} un.${r.urgentes?" · "+r.urgentes:""}</b></div>
+<div class="row"><span>💰 <b>Custo estimado</b>${r.semCusto.length?' <small style="color:var(--mut)">(só dos '+r.comCusto.length+' com custo)</small>':""}</span><b style="color:var(--pri)">${R(r.custoEstimado)}</b></div>
+<div class="row"><span>🏷️ Se vender tudo pelo preço de hoje</span><b>${R(r.vendaPotencial)}${r.comCusto.length?' <small style="color:var(--mut)">· lucro potencial '+R(r.lucroPotencial)+"</small>":""}</b></div>
+${r.semCusto.length?`<p style="font-size:calc(12.5px*var(--fs,1));color:var(--bad);margin-top:6px">⚠️ Sem custo cadastrado (fora do custo estimado): ${r.semCusto.map(i=>esc(i.p.n)).join(", ")}. Cadastra o custo em Produtos pra lista fechar o valor.</p><button class="cta s" onclick="go('a_prod')">📦 Cadastrar custos em Produtos</button>`:""}
+${[["ja","🔴 Comprar já (esgotado vendendo ou acaba em até 3 dias)"],["semana","🟠 Comprar esta semana (acaba em até 7 dias)"],["repor","🟡 Repor sem pressa (no mínimo ou adicionado na mão)"]].map(([u,rot])=>{const g=r.comprar.filter(i=>i.urgencia===u);return g.length?`<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:10px 0 2px">${rot}</p>`+g.map(itemHtml).join(""):""}).join("")}
+${r.categorias.length>1?`<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:10px 0 2px">🏷️ Por categoria</p>${r.categorias.map(c=>`<div class="row"><span>${esc(c.c)}<br><small style="color:var(--mut)">${c.n} produto(s)${c.semCusto?" · "+c.semCusto+" sem custo":""}</small></span><b>${c.unidades} un.${c.custo?" · "+R(c.custo):""}</b></div>`).join("")}`:""}`
+:`<p style="font-size:calc(13px*var(--fs,1));color:var(--mut)">✅ Nada pra comprar agora: nenhum produto abaixo do mínimo nem acabando em até 7 dias pelo ritmo de venda. Conforme a loja vende, a lista monta sozinha aqui.</p>`}
+${r.tirados.length?`<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:10px 0 2px">✋ Tirados por você</p>${r.tirados.map(i=>`<div class="row"><span>${i.p.e} <b>${esc(i.p.n)}</b> <small style="color:var(--mut)">sugerido ${i.sugerido} un.</small></span><button class="chip" onclick="fornVoltar(${i.p.id})">voltar</button></div>`).join("")}`:""}
+${foraDaLista.length?`<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:10px 0 2px">➕ Adicionar produto na mão</p><div style="display:flex;gap:8px"><select id="fornAddSel" style="flex:1;margin:0">${foraDaLista.map(p=>`<option value="${p.id}">${esc(p.e||"📦")} ${esc(p.n)} — tem ${Math.max(0,+p.est||0)} un.${p.on?"":" · pausado"}</option>`).join("")}</select><input id="fornAddQtd" type="number" min="1" max="9999" value="1" style="width:74px;margin:0" aria-label="Quantidade pra adicionar"><button class="chip" onclick="fornAdd()">adicionar</button></div>`:""}
+${r.naoComprar.length?`<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:10px 0 2px">🕸️ Não comprar agora — parado há 30+ dias (${R(r.valorParado)} presos)</p>${r.naoComprar.slice(0,8).map(i=>`<div class="row" style="align-items:flex-start"><span>${i.p.e} <b>${esc(i.p.n)}</b><br><small style="color:var(--mut)">${i.est} un. na prateleira · última venda: ${i.pd.ultima?paradoData(i.pd.ultima)+" (há "+i.pd.diasSem+" dias)":"nunca"}${estBaixo(i.p)?" · mesmo abaixo do mínimo, vende o que tem primeiro":""} · 💡 ${esc(i.pd.sugestao||"promoção ou destaque pra girar")}</small></span><b style="flex-shrink:0;margin-left:8px">${R(i.pd.valor)}</b></div>`).join("")}${r.naoComprar.length>8?`<p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin-top:6px">Mostrando os 8 de maior valor parado — a planilha tem todos.</p>`:""}`:""}
+${r.mortos.length?`<p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut);margin-top:6px">💀 Esgotado e sem vender há 30+ dias (fora da lista pra não empatar dinheiro): ${r.mortos.map(i=>esc(i.p.n)).join(", ")}. Se quiser voltar com algum, adiciona na mão aí em cima.</p>`:""}
+${r.temEdicao?`<p style="font-size:calc(11.5px*var(--fs,1));color:var(--mut);margin-top:6px">✏️ Você ajustou a lista (quantidade, item tirado ou adicionado na mão) — o ajuste vale só nesta sessão da área da loja e fica mesmo trocando a cobertura.</p><button class="cta s" onclick="fornReset()">↩️ Voltar às sugestões</button>`:""}
+${D.orders.length>=500?'<p style="font-size:calc(11.5px*var(--fs,1));color:var(--mut);margin-top:6px">⚠️ Conta feita com os 500 pedidos mais recentes carregados no app.</p>':""}
+${r.n?`<a class="cta w" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(txtForn)}">📤 Mandar pedido no WhatsApp do fornecedor</a>`:""}
+<button class="cta s" onclick="copiarFornecedor(this)">📋 Copiar lista interna (com custo)</button>
+<button class="cta s" onclick="exportCSVfornecedor()">📥 Planilha da lista de compra (CSV)</button></div>`}
+// LISTA_FORNECEDOR_FIM
 // HORARIO_PICO_INICIO
 // Horario de pico das vendas em Vendas: pedidos e faturamento (liquido,
 // sem cancelado nem Pix nao pago) pela hora em que o cliente pediu
@@ -4044,7 +4206,7 @@ v.forEach(o=>{pm[o.pay]+=vendaLiquida(o);md[o.modo]++;o.it.forEach(x=>{const liq
 const top=Object.entries(rv).sort((a,b)=>b[1]-a[1]).slice(0,5),
 dias=[...Array(7)].map((_,i)=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-6+i);const a=d.getTime(),b=a+864e5;return{l:["D","S","T","Q","Q","S","S"][d.getDay()],s:D.orders.filter(o=>o.t>=a&&o.t<b&&ok(o)).reduce((x,o)=>x+vendaLiquida(o),0)}}),mx=Math.max(1,...dias.map(d=>d.s)),
 txt="Resumo de vendas: "+R(t)+" em "+v.length+" pedidos";
-return `<section><h2>Vendas</h2>${caixaCard()}${metaCard()}${margemCard()}${simCard()}${abcCard()}${juntosCard()}${relSemanalCard()}${horarioPicoCard()}${vendasBairroCard()}${tempoEntregaCard()}${produtoParadoCard()}${devAlertaCard()}${devResumoCard()}${clientesCard()}
+return `<section><h2>Vendas</h2>${caixaCard()}${metaCard()}${margemCard()}${simCard()}${abcCard()}${juntosCard()}${relSemanalCard()}${horarioPicoCard()}${vendasBairroCard()}${tempoEntregaCard()}${produtoParadoCard()}${fornecedorCard()}${devAlertaCard()}${devResumoCard()}${clientesCard()}
 <div class="chips">${[["1","Hoje"],["7","7 dias"],["30","30 dias"],["all","Tudo"]].map(x=>`<button class="chip ${vp===x[0]?"on":""}" onclick="vp='${x[0]}';render()">${x[1]}</button>`).join("")}</div>
 <div class="promo">Total vendido<br><span style="font-size:calc(28px*var(--fs,1));font-weight:900">${R(t)}</span><small>${v.length} pedidos · ticket médio ${R(v.length?t/v.length:0)}</small></div>
 <div class="card"><b>Últimos 7 dias</b><div style="display:flex;gap:6px;align-items:flex-end;height:90px;margin-top:10px">${dias.map(d=>`<div style="flex:1;text-align:center;font-size:calc(10px*var(--fs,1));color:var(--mut)"><div style="background:var(--pri);border-radius:6px 6px 0 0;height:${Math.round(d.s/mx*64)}px;min-height:2px"></div>${d.l}</div>`).join("")}</div></div>
@@ -4236,6 +4398,7 @@ if(/comprovante|quem recebeu|recebeu meu pedido|foto da entrega/.test(tl)){const
 if(/rota de entrega|rota do entregador|paradas/.test(tl))return "A rota de entregas fica na área da loja 🗺️ Pedidos > Rota de entregas do dia: paradas de hoje e atrasadas na ordem, botão pra abrir a rota completa no mapa com todas as paradas, compartilhar/imprimir pro entregador e marcar entregue da lista.";
 if(/m[ií]nimo|valor m[ií]nimo|pedido m[ií]nimo/.test(tl))return minimoEntrega()>0?"Pra entregar, o pedido precisa ter pelo menos "+R(minimoEntrega())+" de mercadoria 🚚 (sem contar o frete). No carrinho eu mostro quanto falta. Retirada na loja não tem mínimo 🏪":"Não tem valor mínimo pra entrega agora 🚚 Qualquer valor a gente entrega (com o frete do bairro/distância), e retirada na loja é sem frete.";
 if(/vendas por bairro|bairro que mais (compra|vende|fatura)|ticket por bairro|faturamento por bairro/.test(tl))return "📍 O ranking de vendas por bairro fica na área da loja: Vendas > Vendas por bairro — lá o dono vê, por período, pedidos, faturamento, ticket e frete médio de cada bairro, bairro sem entrega e a variação contra o período anterior, pra ajustar frete e divulgação. Os fretes por bairro pra você são: "+D.cfg.bairros.map(b=>b.n+" "+R(b.v)).join(", ")+(minimoEntrega()>0?". Entrega a partir de "+R(minimoEntrega())+" de mercadoria":"")+".";
+if(/lista de compra|comprar do fornecedor|fornecedor|o que (preciso|tenho que) comprar|repor (o )?estoque|reposi[çc][ãa]o/.test(tl))return "🛒 A lista de compra pro fornecedor fica na área da loja: Vendas > Lista de compra pro fornecedor — lá o dono vê o que repor (estoque no mínimo e o que está acabando pelo ritmo de venda), a quantidade sugerida pra segurar 7, 14 ou 30 dias, o custo estimado e o que NÃO comprar porque está parado, e manda o pedido no WhatsApp do fornecedor só com produto e quantidade.";
 if(/entrega|frete/.test(tl))return "Entregamos em Manaus 🚚 "+(minimoEntrega()>0?"Entrega a partir de "+R(minimoEntrega())+" de mercadoria (retirada sem mínimo). ":"")+"Frete grátis acima de "+R(GRATIS)+". "+(fdCfg().ativo?"O frete é por distância: "+R(+fdCfg().base||0)+" + "+R(+fdCfg().porKm||0)+" por km (mínimo "+R(+fdCfg().min||0)+") — no fechamento você calcula pelo endereço da obra ou pelo GPS. Sem calcular, vale o frete por bairro: ":"Fretes por bairro: ")+D.cfg.bairros.map(b=>b.n+" "+R(b.v)).join(", ")+". Você também pode retirar na loja sem frete.";
 if(/endere[çc]o salvo|meus endere/.test(tl))return "Você pode salvar até 6 endereços de obra 📍 No fechamento do pedido, digite o endereço e toque em 💾 Salvar (dá pra dar um nome, tipo \"Obra do Jorge\"), ou cadastre na aba Conta > Meus endereços. Depois é só tocar no endereço salvo que ele preenche tudo, inclusive o bairro do frete. O ⭐ principal já vem selecionado. Fica só no seu aparelho.";
 if(/modo escuro|tema escuro|modo claro|tema claro|tema do app|apar[êe]ncia/.test(tl))return "Pra mudar a aparência 🌙 vai na aba Conta > Aparência do app e escolhe Claro, Escuro ou Automático (segue o tema do celular). Vale na hora e fica salvo no seu aparelho. Agora está no "+temaAtual().n.toLowerCase()+" ("+temaEfetivo()+").";

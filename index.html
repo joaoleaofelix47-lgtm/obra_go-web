@@ -307,7 +307,7 @@ function compFotoUrl(o){if(!o)return "";if(o.compFoto)return o.compFoto;const p=
 const c=COMP_URL[p];if(c&&Date.now()-c.t<3000000)return c.u;buscarCompFoto(p);return c?c.u:""}
 async function buscarCompFoto(p){if(COMP_BUSC[p]||!SB.on||!SB.tok)return;COMP_BUSC[p]=1;
 try{const r=await fetch(SB.url+"/storage/v1/object/sign/entregas/"+p.split("/").map(encodeURIComponent).join("/"),{method:"POST",headers:{apikey:SB.key,Authorization:"Bearer "+SB.tok,"Content-Type":"application/json"},body:JSON.stringify({expiresIn:3600})});
-const j=await r.json();if(r.ok&&j.signedURL){COMP_URL[p]={u:SB.url+"/storage/v1"+j.signedURL,t:Date.now()};if(view==="a_ped"||view==="a_sep")render()}}catch(e){}
+const j=await r.json();if(r.ok&&j.signedURL){COMP_URL[p]={u:SB.url+"/storage/v1"+j.signedURL,t:Date.now()};if(view==="a_ped"||view==="a_sep"||view==="recibo")render()}}catch(e){}
 delete COMP_BUSC[p]}
 function compBox(o,quem){if(!o||cancelado(o)||o.st<3||!temComp(o))return "";
 const url=quem==="loja"?compFotoUrl(o):"";
@@ -383,10 +383,10 @@ if(view==="a_ped")render()}
 // voltou (parcial ou tudo, mais de uma vez); o servidor devolve o estoque,
 // gera o crédito proporcional ao pago e ajusta os pontos. O cliente vê o
 // histórico no pedido dele e recebe aviso.
-let DEV={n:null,sel:{},motivo:"",volta:1,credito:1,msg:"",busy:false};
+let DEV={n:null,sel:{},motivo:"",volta:1,credito:1,msg:"",busy:false,foto:"",path:"",blob:null};
 let DEV_MSG="";
 const DEV_MOTIVOS=["Sobrou na obra","Comprou errado","Produto com defeito","Troca por outro produto"];
-const devNorm=l=>(Array.isArray(l)?l:[]).map(d=>({em:typeof d.em==="number"?d.em:Date.parse(d.em)||0,motivo:String(d.motivo||"").slice(0,200),itens:(Array.isArray(d.itens)?d.itens:[]).map(x=>({id:+x.id,n:String(x.n||"Produto").slice(0,80),q:Math.max(0,Math.round(+x.q||0)),p:Math.max(0,+x.p||0)})).filter(x=>x.id&&x.q),valor:Math.max(0,+d.valor||0),credito:Math.max(0,+d.credito||0),volta:d.volta_estoque==null?(d.volta==null?1:d.volta?1:0):d.volta_estoque?1:0,pontos:Math.max(0,Math.round(+(d.pontos_retirados!=null?d.pontos_retirados:d.pontos)||0))})).filter(d=>d.itens.length);
+const devNorm=l=>(Array.isArray(l)?l:[]).map(d=>({id:String(d.id||""),foto:typeof d.foto==="string"?d.foto:"",temFoto:!!(d.tem_foto||d.temFoto||d.foto),em:typeof d.em==="number"?d.em:Date.parse(d.em)||0,motivo:String(d.motivo||"").slice(0,200),itens:(Array.isArray(d.itens)?d.itens:[]).map(x=>({id:+x.id,n:String(x.n||"Produto").slice(0,80),q:Math.max(0,Math.round(+x.q||0)),p:Math.max(0,+x.p||0)})).filter(x=>x.id&&x.q),valor:Math.max(0,+d.valor||0),credito:Math.max(0,+d.credito||0),volta:d.volta_estoque==null?(d.volta==null?1:d.volta?1:0):d.volta_estoque?1:0,pontos:Math.max(0,Math.round(+(d.pontos_retirados!=null?d.pontos_retirados:d.pontos)||0))})).filter(d=>d.itens.length);
 const devLista=o=>devNorm(o&&o.devolucoes);
 const devTotal=o=>Math.round(devLista(o).reduce((a,d)=>a+d.valor,0)*100)/100;
 const devSemCredito=o=>Math.round(devLista(o).reduce((a,d)=>a+Math.max(0,d.valor-d.credito),0)*100)/100;
@@ -402,10 +402,76 @@ ja=devTotal(o);
 let valor=0;
 if(sub>0&&bruto>0)valor=brutoJa+bruto>=sub-0.005?Math.max(0,pagoMerc-ja):Math.min(Math.round(bruto/sub*pagoMerc*100)/100,Math.max(0,pagoMerc-ja));
 return{valor:Math.round(Math.max(0,valor)*100)/100,bruto,pagoMerc,ja}}
+// Foto do material devolvido: o dono anexa ao registrar a devolucao na
+// mao ou ao aprovar o pedido do cliente (e pode adicionar/trocar/remover
+// depois, no historico). A foto vai pro mesmo bucket privado "entregas"
+// do comprovante (caminho <pedido>/devolucao-...jpg, so a loja ve, por
+// link assinado); o cliente so ve que a foto esta guardada com a loja.
+// No modo teste (sem servidor) a foto fica no aparelho, junto do pedido.
+let DEVFOTO={n:null,idx:-1,foto:"",path:"",blob:null,msg:"",busy:false};
+function devFotoUrl(d){if(!d||!d.foto)return "";if(d.foto.startsWith("data:"))return d.foto;
+const c=COMP_URL[d.foto];if(c&&Date.now()-c.t<3000000)return c.u;buscarCompFoto(d.foto);return c?c.u:""}
+function devFotoAlvo(alvo,id){return alvo==="dev"?DEV:alvo==="resp"?respDevDe(id):DEVFOTO}
+function fotoDev(inp,alvo,id){const f=inp.files[0];if(!f)return;const st=devFotoAlvo(alvo,id),r=new FileReader();
+r.onload=()=>{const im=new Image();im.onload=()=>{const mx=SB.on?1000:700,sc=Math.min(1,mx/Math.max(im.width,im.height)),c=document.createElement("canvas");
+c.width=Math.max(1,Math.round(im.width*sc));c.height=Math.max(1,Math.round(im.height*sc));
+c.getContext("2d").drawImage(im,0,0,c.width,c.height);
+if(st.path)apagarCompFoto(st.path);
+st.foto=c.toDataURL("image/jpeg",0.82);st.path="";st.blob=null;st.msg="";
+if(c.toBlob)c.toBlob(b=>{st.blob=b;render()},"image/jpeg",0.82);else render()};
+im.onerror=()=>{st.msg="Não consegui abrir essa foto. Tenta outra.";render()};im.src=r.result};
+r.readAsDataURL(f)}
+function removerFotoDev(alvo,id){const st=devFotoAlvo(alvo,id);
+if(st.path)apagarCompFoto(st.path);
+st.foto="";st.path="";st.blob=null;st.msg="";render()}
+async function subirFotoDev(o,st){if(st.path||!st.blob)return st.path;
+const path=o.rid+"/devolucao-"+Date.now()+".jpg";
+const resp=await fetch(SB.url+"/storage/v1/object/entregas/"+path,{method:"POST",headers:{apikey:SB.key,Authorization:"Bearer "+SB.tok,"Content-Type":"image/jpeg","x-upsert":"false"},body:st.blob});
+if(!resp.ok)throw new Error(resp.status);st.path=path;st.blob=null;return path}
+function devFotoCampo(st,alvo,id,rotulo){return `${st.foto?`<img src="${st.foto}" alt="Foto do material devolvido" style="width:100%;max-height:220px;object-fit:cover;border-radius:14px;margin-top:10px"><button class="cta s" onclick="removerFotoDev('${alvo}'${id?`,'${id}'`:""})">🗑️ Remover foto</button>`:""}
+<label class="cta s" style="display:block;text-align:center;cursor:pointer">📷 ${st.foto?"Trocar foto":rotulo}<input type="file" accept="image/*" capture="environment" style="display:none" onchange="fotoDev(this,'${alvo}'${id?`,'${id}'`:""})"></label>
+<p style="font-size:calc(11.5px*var(--fs,1));color:var(--mut);margin-top:4px">Foto opcional, pra conferência: fica guardada só pra loja — não é pública e o cliente não abre ela.</p>`}
+function fecharDev(){if(DEV.path)apagarCompFoto(DEV.path);
+DEV={n:null,sel:{},motivo:"",volta:1,credito:1,msg:"",busy:false,foto:"",path:"",blob:null};render()}
+function abrirDevFoto(n,idx){const o=D.orders.find(x=>x.n===n),d=o&&devLista(o)[idx];if(!o||!d)return;
+DEVFOTO={n,idx,foto:"",path:"",blob:null,msg:"",busy:false};DEV_MSG="";render();
+setTimeout(()=>{const e=document.getElementById("devFotoForm");if(e)e.scrollIntoView({behavior:"smooth",block:"center"})},80)}
+function fecharDevFoto(){if(DEVFOTO.path)apagarCompFoto(DEVFOTO.path);
+DEVFOTO={n:null,idx:-1,foto:"",path:"",blob:null,msg:"",busy:false};render()}
+async function salvarDevFoto(n,remover){const o=D.orders.find(x=>x.n===n),d=o&&devLista(o)[DEVFOTO.idx];
+if(!o||!d||DEVFOTO.busy)return;
+if(!remover&&!DEVFOTO.foto&&!DEVFOTO.path&&!DEVFOTO.blob){DEVFOTO.msg="Escolha uma foto primeiro.";render();return}
+if(SB.on&&(!o.rid||!SB.tok)){DEVFOTO.msg="Entre na área da loja com internet pra salvar a foto.";render();return}
+DEVFOTO.busy=true;DEVFOTO.msg="";render();
+let path="";
+try{if(SB.on&&!remover)path=await subirFotoDev(o,DEVFOTO)}
+catch(e){DEVFOTO.busy=false;DEVFOTO.msg="A foto não subiu (internet?). Tenta de novo.";render();return}
+if(SB.on){try{const r=await api("rpc/dono_foto_devolucao",{m:"POST",b:{p_id:o.rid,p_indice:DEVFOTO.idx,p_foto:remover?null:(path||null)}});
+if(!r||!r.ok){DEVFOTO.busy=false;DEVFOTO.msg={nao_encontrada:"Não achei essa devolução no servidor. Atualizei a lista.",ja_cancelado:"Este pedido foi cancelado.",nao_concluido:"Este pedido ainda não foi entregue/retirado.",foto_invalida:"Essa foto não foi aceita pelo servidor. Tenta outra."}[r&&r.erro]||"Não consegui salvar a foto ("+((r&&r.erro)||"erro")+"). Confere e tenta de novo.";try{await loadAdmin()}catch(e){}render();return}
+o.devolucoes=devNorm(r.devolucoes);
+if(r.foto_antiga&&r.foto_antiga!==path)apagarCompFoto(r.foto_antiga)}
+catch(e){DEVFOTO.busy=false;DEVFOTO.msg="Sem internet agora: a foto NÃO foi salva. Tenta de novo quando a conexão voltar.";render();return}}
+else{o.devolucoes=devLista(o).map((x,i)=>i===DEVFOTO.idx?{...x,foto:remover?"":DEVFOTO.foto,temFoto:!remover&&!!DEVFOTO.foto}:x)}
+DEV_MSG=remover?"📷 Foto da devolução do pedido #"+o.n+" removida.":"📷 Foto do material devolvido do pedido #"+o.n+" guardada pra conferência.";
+DEVFOTO={n:null,idx:-1,foto:"",path:"",blob:null,msg:"",busy:false};
+save();render();
+if(SB.on)try{await loadAdmin()}catch(e){}
+if(view==="a_ped")render()}
+function devFotoForm(o){if(DEVFOTO.n!==o.n)return "";const d=devLista(o)[DEVFOTO.idx];if(!d)return "";
+const atual=devFotoUrl(d);
+return `<div class="card" id="devFotoForm" style="margin:10px 0 0;border-color:var(--pri)"><b>📷 Foto do material devolvido · pedido #${o.n}</b>
+<p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut);margin:4px 0 8px">Devolução de ${d.itens.map(x=>x.q+"× "+esc(x.n)).join(", ")}${devData(d)?" · "+devData(d):""}. A foto fica guardada só pra loja, pra conferência.</p>
+${atual&&!DEVFOTO.foto?`<img src="${atual}" alt="Foto atual do material devolvido" style="width:100%;max-height:220px;object-fit:cover;border-radius:14px">`:""}
+${devFotoCampo(DEVFOTO,"edit","","Tirar / escolher foto do material devolvido")}
+${DEVFOTO.msg?`<div class="err">${esc(DEVFOTO.msg)}</div>`:""}
+<button class="cta" ${DEVFOTO.busy?"disabled":""} onclick="salvarDevFoto(${o.n})">${DEVFOTO.busy?"Salvando…":"💾 Salvar foto"}</button>
+${d.temFoto?`<button class="cta" style="background:var(--card);color:var(--bad);border:1.5px solid var(--bad);box-shadow:none" ${DEVFOTO.busy?"disabled":""} onclick="salvarDevFoto(${o.n},true)">🗑️ Remover a foto guardada</button>`:""}
+<button class="back" onclick="fecharDevFoto()">Voltar</button></div>`}
 function devBox(o,quem){const l=devLista(o);if(!l.length||cancelado(o))return "";
-return `<div class="safe" style="margin:8px 0">↩️ <b>Troca/devolução registrada</b> · total ${R(devTotal(o))}${l.map(d=>`<br>• ${d.itens.map(x=>x.q+"× "+esc(x.n)).join(", ")} — <b>${R(d.valor)}</b>${d.credito?` em crédito da loja 💳`:" (acerto direto com a loja)"}${devData(d)?" · "+devData(d):""}${d.motivo?`<br><small>Motivo: ${esc(d.motivo)}${quem==="loja"?(d.volta?" · estoque voltou":" · não voltou pro estoque"):""}${d.pontos?" · −"+d.pontos+" pontos de fidelidade":""}</small>`:""}`).join("")}${quem==="cliente"&&l.some(d=>d.credito)?`<br><small>O crédito fica no seu WhatsApp: veja o saldo na aba Conta e use no próximo pedido.</small>`:""}</div>`}
+return `<div class="safe" style="margin:8px 0">↩️ <b>Troca/devolução registrada</b> · total ${R(devTotal(o))}${l.map((d,idx)=>{const url=quem==="loja"?devFotoUrl(d):"";
+return `<br>• ${d.itens.map(x=>x.q+"× "+esc(x.n)).join(", ")} — <b>${R(d.valor)}</b>${d.credito?` em crédito da loja 💳`:" (acerto direto com a loja)"}${devData(d)?" · "+devData(d):""}${d.motivo?`<br><small>Motivo: ${esc(d.motivo)}${quem==="loja"?(d.volta?" · estoque voltou":" · não voltou pro estoque"):""}${d.pontos?" · −"+d.pontos+" pontos de fidelidade":""}</small>`:""}${url?`<br><a href="${url}" target="_blank" rel="noopener"><img src="${url}" alt="Foto do material devolvido" style="width:100%;max-height:220px;object-fit:cover;border-radius:14px;margin-top:6px"></a><br><small>📷 Foto do material devolvido — toque pra abrir grande. Guardada só pra loja.</small>`:quem==="loja"&&d.foto&&!d.foto.startsWith("data:")?`<br><small>📷 Carregando a foto do material devolvido…</small>`:d.temFoto?`<br><small>📷 Foto do material devolvido guardada com a loja.</small>`:""}${quem==="loja"?`<br><button class="chip" onclick="abrirDevFoto(${o.n},${idx})">📷 ${d.temFoto?"Trocar / remover foto":"Adicionar foto do material"}</button>`:""}`}).join("")}${quem==="cliente"&&l.some(d=>d.credito)?`<br><small>O crédito fica no seu WhatsApp: veja o saldo na aba Conta e use no próximo pedido.</small>`:""}</div>${quem==="loja"?devFotoForm(o):""}`}
 function abrirDev(n){const o=D.orders.find(x=>x.n===n);if(!o)return;
-DEV={n,sel:{},motivo:"",volta:1,credito:1,msg:"",busy:false};DEV_MSG="";render();
+DEV={n,sel:{},motivo:"",volta:1,credito:1,msg:"",busy:false,foto:"",path:"",blob:null};DEV_MSG="";render();
 setTimeout(()=>{const e=document.getElementById("devForm");if(e)e.scrollIntoView({behavior:"smooth",block:"center"})},80)}
 function devQtd(id,d,max){DEV.sel[id]=Math.min(max,Math.max(0,(DEV.sel[id]||0)+d));if(!DEV.sel[id])delete DEV.sel[id];DEV.msg="";render()}
 function devForm(o){if(cancelado(o)||o.st<3)return "";
@@ -421,37 +487,41 @@ ${(o.it||[]).map(x=>{const r=devRestante(o,x),ja=devJa(o,x.id);return `<div clas
 <label style="display:flex;gap:8px;align-items:center;font-size:calc(13px*var(--fs,1));margin-top:10px"><input type="checkbox" ${DEV.volta?"checked":""} onchange="DEV.volta=this.checked?1:0;render()" style="width:auto;margin:0"> Material voltou pro estoque <small style="color:var(--mut)">(desmarque se veio danificado)</small></label>
 <label style="display:flex;gap:8px;align-items:center;font-size:calc(13px*var(--fs,1));margin-top:6px"><input type="checkbox" ${DEV.credito?"checked":""} onchange="DEV.credito=this.checked?1:0;render()" style="width:auto;margin:0"> Gerar crédito da loja pro cliente <small style="color:var(--mut)">(desmarque se já acertou por fora)</small></label>
 ${pixPend&&DEV.credito?`<div class="err">⏳ Pix deste pedido ainda não consta como pago: o servidor não gera crédito. Confirme o pagamento ou desmarque o crédito.</div>`:""}
+${devFotoCampo(DEV,"dev","","Tirar / escolher foto do material devolvido")}
 <div class="row" style="margin-top:10px"><span>${selQ} item(ns) devolvido(s)</span><b style="color:var(--pri)">${R(c.valor)}${DEV.credito?" em crédito 💳":""}</b></div>
 ${DEV.msg?`<div class="err">${esc(DEV.msg)}</div>`:""}
 <button class="cta" ${DEV.busy?"disabled":""} onclick="registrarDev(${o.n})">${DEV.busy?"Registrando…":"↩️ Confirmar devolução"+(selQ?" de "+R(c.valor):"")}</button>
-<button class="back" onclick="DEV={n:null,sel:{},motivo:'',volta:1,credito:1,msg:'',busy:false};render()">Voltar</button></div>`}
+<button class="back" onclick="fecharDev()">Voltar</button></div>`}
 async function registrarDev(n){const o=D.orders.find(x=>x.n===n);if(!o||DEV.busy)return;
 const inp=document.getElementById("devMotivo"),motivo=((inp&&inp.value.trim())||DEV.motivo||"").trim().slice(0,200),
 itens=Object.entries(DEV.sel).map(([id,q])=>({id:+id,q})).filter(x=>x.q>0),
 c=devValorCalc(o,DEV.sel);
 if(!itens.length){DEV.msg="Marque a quantidade de pelo menos um item devolvido.";render();return}
 if(!motivo){DEV.msg="Escolha ou escreva o motivo da devolução.";render();return}
-if(!confirm("Registrar devolução no pedido #"+o.n+" de "+o.cli+"?\n"+itens.map(x=>{const it=o.it.find(y=>y.id===x.id);return x.q+"× "+(it?it.n:"item")}).join("\n")+"\nMotivo: "+motivo+"\nValor: "+R(c.valor)+(DEV.credito?" em crédito da loja no WhatsApp do cliente":" (sem crédito — acerto direto)")+(DEV.volta?"\nO estoque volta sozinho.":"\nNão volta pro estoque.")+"\nNão dá pra desfazer pelo app."))return;
+if(!confirm("Registrar devolução no pedido #"+o.n+" de "+o.cli+"?\n"+itens.map(x=>{const it=o.it.find(y=>y.id===x.id);return x.q+"× "+(it?it.n:"item")}).join("\n")+"\nMotivo: "+motivo+"\nValor: "+R(c.valor)+(DEV.credito?" em crédito da loja no WhatsApp do cliente":" (sem crédito — acerto direto)")+(DEV.volta?"\nO estoque volta sozinho.":"\nNão volta pro estoque.")+(DEV.foto?"\nFoto do material devolvido anexada 📷":"")+"\nNão dá pra desfazer pelo app."))return;
 if(SB.on){
 if(!o.rid||!SB.tok){DEV.msg="Entre na área da loja com internet pra registrar a devolução.";render();return}
 DEV.busy=true;DEV.msg="";render();
-try{const r=await api("rpc/dono_registrar_devolucao",{m:"POST",b:{p_id:o.rid,p_itens:itens,p_motivo:motivo,p_volta_estoque:!!DEV.volta,p_gerar_credito:!!DEV.credito}});
-if(!r||!r.ok){DEV.busy=false;DEV.msg={qtd_excede:"Quantidade maior do que ainda pode devolver. Confira o que já foi devolvido.",nao_concluido:"Este pedido ainda não foi entregue/retirado.",ja_cancelado:"Este pedido foi cancelado.",pix_nao_pago:"Pix ainda não pago: confirme o pagamento ou desmarque gerar crédito.",tel_invalido:"O WhatsApp deste pedido não é válido pra receber crédito. Desmarque gerar crédito e acerte direto, ou lance o crédito em Ajustes no número certo.",sem_itens:"Marque pelo menos um item.",motivo_vazio:"Escolha ou escreva o motivo."}[r&&r.erro]||"Não consegui registrar ("+((r&&r.erro)||"erro")+"). Confere e tenta de novo.";try{await loadAdmin()}catch(e){}render();return}
+let fotoPath=DEV.path||"";
+try{if(DEV.blob)fotoPath=await subirFotoDev(o,DEV)}
+catch(e){DEV.busy=false;DEV.msg="A foto não subiu (internet?). Tenta de novo ou remove a foto pra registrar sem ela.";render();return}
+try{const r=await api("rpc/dono_registrar_devolucao",{m:"POST",b:{p_id:o.rid,p_itens:itens,p_motivo:motivo,p_volta_estoque:!!DEV.volta,p_gerar_credito:!!DEV.credito,p_foto:fotoPath||null}});
+if(!r||!r.ok){DEV.busy=false;DEV.msg={qtd_excede:"Quantidade maior do que ainda pode devolver. Confira o que já foi devolvido.",nao_concluido:"Este pedido ainda não foi entregue/retirado.",ja_cancelado:"Este pedido foi cancelado.",pix_nao_pago:"Pix ainda não pago: confirme o pagamento ou desmarque gerar crédito.",tel_invalido:"O WhatsApp deste pedido não é válido pra receber crédito. Desmarque gerar crédito e acerte direto, ou lance o crédito em Ajustes no número certo.",sem_itens:"Marque pelo menos um item.",motivo_vazio:"Escolha ou escreva o motivo.",foto_invalida:"Essa foto não foi aceita pelo servidor. Remove a foto e tenta de novo."}[r&&r.erro]||"Não consegui registrar ("+((r&&r.erro)||"erro")+"). Confere e tenta de novo.";try{await loadAdmin()}catch(e){}render();return}
 o.devolucoes=devNorm(r.devolucoes);o.devTotal=+r.devolucao_total||devTotal(o);
-DEV_MSG="↩️ Devolução do pedido #"+o.n+" registrada: "+R(+r.valor||0)+(+r.credito?" em crédito pra "+o.cli+" 💳":" (sem crédito)")+(DEV.volta?". Estoque atualizado.":".")+((+r.pontos_retirados)?" Pontos ajustados: −"+r.pontos_retirados+".":"");
-DEV={n:null,sel:{},motivo:"",volta:1,credito:1,msg:"",busy:false};
+DEV_MSG="↩️ Devolução do pedido #"+o.n+" registrada: "+R(+r.valor||0)+(fotoPath?" · foto guardada 📷":"")+(+r.credito?" em crédito pra "+o.cli+" 💳":" (sem crédito)")+(DEV.volta?". Estoque atualizado.":".")+((+r.pontos_retirados)?" Pontos ajustados: −"+r.pontos_retirados+".":"");
+DEV={n:null,sel:{},motivo:"",volta:1,credito:1,msg:"",busy:false,foto:"",path:"",blob:null};
 save();render();
 try{await loadAdmin();await loadPub(true);if(typeof loadCreditos==="function")await loadCreditos()}catch(e){}
 if(view==="a_ped")render();return}
 catch(e){DEV.busy=false;DEV.msg="Sem internet agora: a devolução NÃO foi registrada. Tenta de novo quando a conexão voltar.";render();return}}
 const ptsAlvo=o.fidGanhos&&c.pagoMerc>0?Math.round(o.fidGanhos*Math.min(1,(c.ja+c.valor)/c.pagoMerc)):0,
 ptsJa=devLista(o).reduce((a,d)=>a+d.pontos,0),pts=Math.max(0,ptsAlvo-ptsJa);
-o.devolucoes=devLista(o).concat([{em:Date.now(),motivo,itens:itens.map(x=>{const it=o.it.find(y=>y.id===x.id);return{id:x.id,n:it?it.n:"Produto",q:x.q,p:it?+it.p||0:0}}),valor:c.valor,credito:DEV.credito?c.valor:0,volta:DEV.volta,pontos:pts}]);
+o.devolucoes=devLista(o).concat([{em:Date.now(),motivo,itens:itens.map(x=>{const it=o.it.find(y=>y.id===x.id);return{id:x.id,n:it?it.n:"Produto",q:x.q,p:it?+it.p||0:0}}),valor:c.valor,credito:DEV.credito?c.valor:0,volta:DEV.volta,pontos:pts,foto:DEV.foto||"",temFoto:!!DEV.foto}]);
 o.devTotal=devTotal(o);
 if(DEV.volta)itens.forEach(x=>{const pr=D.prods.find(y=>y.id===x.id);if(pr){if(pr.est<=0)pr.voltou=Date.now();pr.est+=x.q}});
 if(pts)D.fidPontos=Math.max(0,(D.fidPontos||0)-pts);
 DEV_MSG="↩️ Devolução do pedido #"+o.n+" registrada: "+R(c.valor)+(DEV.credito?" em crédito (modo teste, só neste aparelho)":" (sem crédito)")+".";
-DEV={n:null,sel:{},motivo:"",volta:1,credito:1,msg:"",busy:false};
+DEV={n:null,sel:{},motivo:"",volta:1,credito:1,msg:"",busy:false,foto:"",path:"",blob:null};
 save();render()}
 
 // Cliente pede troca/devolução pelo app: no pedido já entregue ele escolhe
@@ -478,7 +548,7 @@ const devPrazoDias=()=>Math.min(365,Math.max(0,Math.round(+D.cfg.devolucaoPrazoD
 const devPrazoInfo=o=>{const dias=devPrazoDias(),base=o?(+o.concT||+o.recebidoEm||+o.t||0):0;if(!dias||!base)return null;const ate=base+dias*86400000;return{dias,base,ate,vencido:Date.now()>ate,restam:Math.max(0,Math.ceil((ate-Date.now())/86400000))}};
 const devPrazoData=t=>new Date(t).toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit",year:"numeric"});
 const devPrazoTxt=o=>{const p=devPrazoInfo(o);if(!p)return "";return p.vencido?"O prazo pra pedir troca/devolução pelo app terminou em "+devPrazoData(p.ate)+" ("+p.dias+(p.dias>1?" dias":" dia")+" depois da entrega).":"Você pode pedir troca/devolução até "+devPrazoData(p.ate)+" ("+(p.restam>1?"faltam "+p.restam+" dias":"termina em menos de 1 dia")+")."};
-const respDevDe=id=>RESPDEV[id]||(RESPDEV[id]={volta:1,credito:1,msg:"",busy:false});
+const respDevDe=id=>RESPDEV[id]||(RESPDEV[id]={volta:1,credito:1,msg:"",busy:false,foto:"",path:"",blob:null});
 function abrirSolDev(n){const o=D.orders.find(x=>x.n===n);if(!o)return;
 SOLDEV={n,sel:{},motivo:"",msg:"",busy:false};SOLDEV_MSG="";render();
 setTimeout(()=>{const e=document.getElementById("solDevForm");if(e)e.scrollIntoView({behavior:"smooth",block:"center"})},80)}
@@ -542,6 +612,7 @@ return `<div class="card" style="margin:10px 0 0;border-color:var(--pri)"><b>↩
 <label style="display:flex;gap:8px;align-items:center;font-size:calc(13px*var(--fs,1));margin-top:10px"><input type="checkbox" ${st.volta?"checked":""} onchange="respDevDe('${pend.id}').volta=this.checked?1:0;render()" style="width:auto;margin:0"> Material volta pro estoque <small style="color:var(--mut)">(desmarque se vier danificado)</small></label>
 <label style="display:flex;gap:8px;align-items:center;font-size:calc(13px*var(--fs,1));margin-top:6px"><input type="checkbox" ${st.credito?"checked":""} onchange="respDevDe('${pend.id}').credito=this.checked?1:0;render()" style="width:auto;margin:0"> Gerar crédito da loja pro cliente <small style="color:var(--mut)">(desmarque se já acertou por fora)</small></label>
 ${pixPend&&st.credito?`<div class="err">⏳ Pix deste pedido ainda não consta como pago: o servidor não gera crédito. Confirme o pagamento ou desmarque o crédito.</div>`:""}
+${devFotoCampo(st,"resp",pend.id,"Tirar / escolher foto do material devolvido")}
 <input id="respDev-${o.n}" maxlength="200" placeholder="Resposta pro cliente (obrigatória se recusar)" style="margin:10px 0 0">
 ${st.msg?`<div class="err">${esc(st.msg)}</div>`:""}
 <button class="cta" ${st.busy?"disabled":""} onclick="responderSolDev(${o.n},true)">${st.busy?"Respondendo…":"✅ Aprovar e registrar devolução"}</button>
@@ -550,17 +621,21 @@ async function responderSolDev(n,aprovar){const o=D.orders.find(x=>x.n===n),pend
 const st=respDevDe(pend.id);if(st.busy)return;
 const inp=document.getElementById("respDev-"+o.n),resposta=((inp&&inp.value.trim())||"").slice(0,200);
 if(!aprovar&&!resposta){st.msg="Escreva o motivo da recusa no campo de resposta — o cliente vê esse texto no app dele.";render();return}
-if(aprovar){if(!confirm("Aprovar a troca/devolução do pedido #"+o.n+" de "+o.cli+"?\n"+pend.itens.map(x=>x.q+"× "+x.n).join("\n")+"\nMotivo: "+pend.motivo+"\nValor estimado: "+R(pend.valorEst)+(st.credito?" em crédito da loja no WhatsApp do cliente":" (sem crédito — acerto direto)")+(st.volta?"\nO estoque volta sozinho.":"\nNão volta pro estoque.")+"\nNão dá pra desfazer pelo app."))return}
+if(aprovar){if(!confirm("Aprovar a troca/devolução do pedido #"+o.n+" de "+o.cli+"?\n"+pend.itens.map(x=>x.q+"× "+x.n).join("\n")+"\nMotivo: "+pend.motivo+"\nValor estimado: "+R(pend.valorEst)+(st.credito?" em crédito da loja no WhatsApp do cliente":" (sem crédito — acerto direto)")+(st.volta?"\nO estoque volta sozinho.":"\nNão volta pro estoque.")+(st.foto?"\nFoto do material devolvido anexada 📷":"")+"\nNão dá pra desfazer pelo app."))return}
 else if(!confirm("Recusar o pedido de troca/devolução do pedido #"+o.n+" de "+o.cli+"?\nMotivo que ele vai ver: "+resposta))return;
 if(SB.on){
 if(!o.rid||!SB.tok){st.msg="Entre na área da loja com internet pra responder.";render();return}
 st.busy=true;st.msg="";render();
-try{const r=await api("rpc/dono_responder_devolucao",{m:"POST",b:{p_id:o.rid,p_solicitacao:pend.id,p_aprovar:!!aprovar,p_resposta:resposta,p_volta_estoque:!!st.volta,p_gerar_credito:!!st.credito}});
-if(!r||!r.ok){st.busy=false;st.msg={resposta_vazia:"Escreva o motivo da recusa — o cliente vê esse texto.",ja_respondida:"Esse pedido já foi respondido ou o cliente desistiu. Atualizei a lista.",nao_encontrada:"Pedido de devolução não encontrado. Atualizei a lista.",qtd_excede:"Quantidade maior do que ainda pode devolver (talvez já devolveu na mão). Recuse com o motivo ou registre o restante na mão.",pix_nao_pago:"Pix ainda não pago: confirme o pagamento ou desmarque gerar crédito.",tel_invalido:"O WhatsApp deste pedido não é válido pra receber crédito. Desmarque gerar crédito e acerte direto.",nao_concluido:"Este pedido ainda não foi entregue/retirado.",ja_cancelado:"Este pedido foi cancelado."}[r&&r.erro]||"Não consegui responder ("+((r&&r.erro)||"erro")+"). Confere e tenta de novo.";try{await loadAdmin()}catch(e){}render();return}
+let fotoPath=aprovar?(st.path||""):"";
+if(aprovar){try{if(st.blob)fotoPath=await subirFotoDev(o,st)}
+catch(e){st.busy=false;st.msg="A foto não subiu (internet?). Tenta de novo ou remove a foto pra aprovar sem ela.";render();return}}
+try{const r=await api("rpc/dono_responder_devolucao",{m:"POST",b:{p_id:o.rid,p_solicitacao:pend.id,p_aprovar:!!aprovar,p_resposta:resposta,p_volta_estoque:!!st.volta,p_gerar_credito:!!st.credito,p_foto:fotoPath||null}});
+if(!r||!r.ok){st.busy=false;st.msg={resposta_vazia:"Escreva o motivo da recusa — o cliente vê esse texto.",ja_respondida:"Esse pedido já foi respondido ou o cliente desistiu. Atualizei a lista.",nao_encontrada:"Pedido de devolução não encontrado. Atualizei a lista.",qtd_excede:"Quantidade maior do que ainda pode devolver (talvez já devolveu na mão). Recuse com o motivo ou registre o restante na mão.",pix_nao_pago:"Pix ainda não pago: confirme o pagamento ou desmarque gerar crédito.",tel_invalido:"O WhatsApp deste pedido não é válido pra receber crédito. Desmarque gerar crédito e acerte direto.",nao_concluido:"Este pedido ainda não foi entregue/retirado.",ja_cancelado:"Este pedido foi cancelado.",foto_invalida:"Essa foto não foi aceita pelo servidor. Remove a foto e tenta de novo."}[r&&r.erro]||"Não consegui responder ("+((r&&r.erro)||"erro")+"). Confere e tenta de novo.";try{await loadAdmin()}catch(e){}render();return}
 o.solDev=solDevNorm(r.solicitacoes);
 if(r.devolucoes)o.devolucoes=devNorm(r.devolucoes);
 if(r.devolucao_total!=null)o.devTotal=+r.devolucao_total;
-DEV_MSG=aprovar?"✅ Pedido de devolução do #"+o.n+" aprovado e registrado: "+R(+r.valor||0)+(+r.credito?" em crédito pra "+o.cli+" 💳":" (sem crédito)")+(st.volta?". Estoque atualizado.":".")+((+r.pontos_retirados)?" Pontos ajustados: −"+r.pontos_retirados+".":"")+(resposta?" Resposta enviada ao cliente.":" Combine a entrega do material com o cliente."):"↩️ Pedido de devolução do #"+o.n+" recusado. "+o.cli+" vê o motivo no app dele.";
+if(!aprovar&&st.path)apagarCompFoto(st.path);
+DEV_MSG=aprovar?"✅ Pedido de devolução do #"+o.n+" aprovado e registrado: "+R(+r.valor||0)+(fotoPath?" · foto guardada 📷":"")+(+r.credito?" em crédito pra "+o.cli+" 💳":" (sem crédito)")+(st.volta?". Estoque atualizado.":".")+((+r.pontos_retirados)?" Pontos ajustados: −"+r.pontos_retirados+".":"")+(resposta?" Resposta enviada ao cliente.":" Combine a entrega do material com o cliente."):"↩️ Pedido de devolução do #"+o.n+" recusado. "+o.cli+" vê o motivo no app dele.";
 delete RESPDEV[pend.id];save();render();
 try{await loadAdmin();await loadPub(true);if(typeof loadCreditos==="function")await loadCreditos()}catch(e){}
 if(view==="a_ped")render();return}
@@ -568,7 +643,7 @@ catch(e){st.busy=false;st.msg="Sem internet agora: a resposta NÃO foi enviada. 
 if(aprovar){const sel={};pend.itens.forEach(x=>sel[x.id]=x.q);const c=devValorCalc(o,sel);
 const ptsAlvo=o.fidGanhos&&c.pagoMerc>0?Math.round(o.fidGanhos*Math.min(1,(c.ja+c.valor)/c.pagoMerc)):0,
 ptsJa=devLista(o).reduce((a,d)=>a+d.pontos,0),pts=Math.max(0,ptsAlvo-ptsJa);
-o.devolucoes=devLista(o).concat([{em:Date.now(),motivo:pend.motivo,itens:pend.itens,valor:c.valor,credito:st.credito?c.valor:0,volta:st.volta,pontos:pts}]);
+o.devolucoes=devLista(o).concat([{em:Date.now(),motivo:pend.motivo,itens:pend.itens,valor:c.valor,credito:st.credito?c.valor:0,volta:st.volta,pontos:pts,foto:st.foto||"",temFoto:!!st.foto}]);
 o.devTotal=devTotal(o);
 if(st.volta)pend.itens.forEach(x=>{const pr=D.prods.find(y=>y.id===x.id);if(pr){if(pr.est<=0)pr.voltou=Date.now();pr.est+=x.q}});
 if(pts)D.fidPontos=Math.max(0,(D.fidPontos||0)-pts);
@@ -1221,7 +1296,7 @@ if(o.ataDesc)L.push("Preço de atacado: -"+R(o.ataDesc)+" (já incluído no desc
 if(o.fidUsados)L.push(cancelado(o)?"Fidelidade: "+o.fidUsados+" pontos devolvidos":"Fidelidade: usou "+o.fidUsados+" pontos (-"+R(o.fidDesc||0)+")");
 if(o.credUsado)L.push(cancelado(o)?"Crédito da loja devolvido: "+R(o.credUsado):"Crédito da loja usado: -"+R(o.credUsado));
 if(o.fidGanhos&&!cancelado(o))L.push("Pontos desta compra: +"+o.fidGanhos+(o.st>=3?" (creditados)":" (entram na entrega/retirada)"));
-devLista(o).forEach(d=>L.push("Troca/devolução"+(devData(d)?" em "+devData(d):"")+": "+d.itens.map(x=>x.q+"x "+x.n).join(", ")+" = "+R(d.valor)+(d.credito?" em crédito da loja":" (acerto direto)")+(d.motivo?" · Motivo: "+d.motivo:"")));
+devLista(o).forEach(d=>L.push("Troca/devolução"+(devData(d)?" em "+devData(d):"")+": "+d.itens.map(x=>x.q+"x "+x.n).join(", ")+" = "+R(d.valor)+(d.credito?" em crédito da loja":" (acerto direto)")+(d.motivo?" · Motivo: "+d.motivo:"")+(d.temFoto?" · foto do material guardada com a loja 📷":"")));
 solDevLista(o).filter(x=>x.status==="pendente"||x.status==="recusada").forEach(x=>L.push((x.status==="pendente"?"Pedido de troca/devolução aguardando a loja: ":"Pedido de troca/devolução não aprovado: ")+x.itens.map(i=>i.q+"x "+i.n).join(", ")+(x.status==="pendente"?" · valor estimado "+R(x.valorEst):x.resposta?" · Motivo da loja: "+x.resposta:"")));
 L.push("------------------------------",
 cancelado(o)?"Pedido cancelado — qualquer dúvida, chama a loja no WhatsApp.":"Obrigado pela compra! 🧱","WhatsApp da loja: +"+ZAP);
@@ -2406,13 +2481,14 @@ pendentes:sols.filter(x=>x.s.status==="pendente").length,
 aprovadas:solPer.filter(x=>x.s.status==="aprovada").length,
 recusadas:solPer.filter(x=>x.s.status==="recusada").length,
 vendas,pctVendas:vendas>0?valor/vendas*100:null,
-semData:todas.filter(x=>!x.d.em).length}}
+semData:todas.filter(x=>!x.d.em).length,comFoto:lista.filter(x=>x.d.temFoto).length}}
 function devResumoTxt(r){r=r||devResumo();
 return["↩️ *Resumo de devoluções Obra Go*","🗓️ "+r.rotulo,"",
 "↩️ Devoluções registradas: "+r.n+" em "+r.pedidos+" pedido(s)",
 "💰 Valor devolvido: "+R(r.valor)+(r.pctVendas!=null?" ("+r.pctVendas.toFixed(1).replace(".",",")+"% do vendido no período)":""),
 "💳 Crédito emitido: "+R(r.credito)+(r.fora>0?" · acerto direto: "+R(r.fora):""),
 r.n?"🎟️ Ticket médio da devolução: "+R(r.ticket)+" · "+r.unidades+" unidade(s)":"Nenhuma devolução no período 🎉",
+r.n?"📷 Com foto do material devolvido: "+r.comFoto+" de "+r.n:null,
 r.prevN!=null?"📅 "+r.prevRotulo+": "+r.prevN+" devolução(ões) · "+R(r.prevValor):null,
 r.produtos.length?"":"",r.produtos.length?"🏅 Produtos que mais voltam:":null,
 ...r.produtos.map((x,i)=>(i+1)+". "+x.n+" — "+x.q+" un. em "+x.vezes+" devolução(ões) · "+R(x.valor)),
@@ -2422,12 +2498,12 @@ r.motivos.length?"":"",r.motivos.length?"📝 Motivos mais comuns:":null,
 .filter(x=>x!=null).join("\n")}
 async function copiarDevResumo(b){try{await navigator.clipboard.writeText(devResumoTxt());b.textContent="Resumo copiado ✓"}catch(e){b.textContent="Não consegui copiar — usa o botão do WhatsApp"}}
 function exportCSVdevResumo(){const r=devResumo(),esc2=v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"',
-lin=[["data","pedido","cliente","telefone","itens","motivo","valor_devolvido","credito_emitido","acerto_direto","voltou_estoque","pontos_retirados"].join(";")];
+lin=[["data","pedido","cliente","telefone","itens","motivo","valor_devolvido","credito_emitido","acerto_direto","voltou_estoque","pontos_retirados","tem_foto"].join(";")];
 r.lista.forEach(({o,d})=>lin.push([esc2(d.em?new Date(d.em).toLocaleString("pt-BR"):""),o.n,esc2(o.cli),esc2(o.tel),
 esc2(d.itens.map(x=>x.q+"x "+x.n).join(", ")),esc2(d.motivo),
 String(d.valor).replace(".",","),String(d.credito).replace(".",","),
 String(devRd(Math.max(0,d.valor-d.credito))).replace(".",","),
-d.volta?"sim":"não",d.pontos||0].join(";")));
+d.volta?"sim":"não",d.pontos||0,d.temFoto?"sim":"não"].join(";")));
 const blob=new Blob(["\ufeff"+lin.join("\n")],{type:"text/csv;charset=utf-8"}),a=document.createElement("a");
 a.href=URL.createObjectURL(blob);a.download="devolucoes-"+DEV_PER+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
 function irPedidoDev(n){go("a_ped");setTimeout(()=>{const e=document.getElementById("ped-"+n);if(e)e.scrollIntoView({behavior:"smooth",block:"center"})},120)}
@@ -2442,6 +2518,7 @@ ${r.prevN!=null?`<div class="row"><span>📅 ${esc(r.prevRotulo)}</span><b>${r.p
 <div class="row"><span>💳 Crédito emitido</span><b>${R(r.credito)}</b></div>
 ${r.fora>0?`<div class="row"><span>🤝 Acerto direto (sem crédito)</span><b>${R(r.fora)}</b></div>`:""}
 <div class="row"><span>🎟️ Ticket médio · unidades devolvidas</span><b>${R(r.ticket)} · ${r.unidades} un.</b></div>
+<div class="row"><span>📷 Com foto do material devolvido</span><b>${r.comFoto} de ${r.n}</b></div>
 <div class="row"><span>📦 Voltou pro estoque</span><b>${r.unVoltaram} un.${r.unNao?" · "+r.unNao+" un. não voltou (dano)":""}</b></div>
 ${r.pontos?`<div class="row"><span>⭐ Pontos de fidelidade retirados</span><b>−${r.pontos}</b></div>`:""}
 <p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:10px 0 2px">🏅 Produtos que mais voltam</p>

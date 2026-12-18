@@ -1056,7 +1056,7 @@ const uso=credDesc(),max=credMax();
 return `<div class="card" style="margin-top:8px;border-color:var(--ok)"><b>💳 Crédito da loja: ${R(sal)}</b><p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut);margin:4px 0">Saldo no seu WhatsApp, de devolução/troca/troco. Use tudo ou só uma parte — o servidor confere e baixa na hora do pedido.</p><label style="display:flex;gap:8px;align-items:center;font-size:calc(14px*var(--fs,1));font-weight:750"><input type="checkbox" ${CRED.usar?"checked":""} onchange="CRED.usar=this.checked;render()" style="width:auto;margin:0">Usar meu crédito neste pedido</label>${CRED.usar?`<label style="display:block;font-size:calc(11px*var(--fs,1));color:var(--mut);margin-top:8px">Quanto usar (máximo ${R(max)})<input type="number" step="0.01" min="0" max="${max}" value="${CRED.valor===""?max.toFixed(2):CRED.valor}" onchange="CRED.valor=this.value;render()" style="margin:4px 0 0"></label><p style="font-size:calc(12.5px*var(--fs,1));color:var(--ok);font-weight:750;margin-top:6px">Usando ${R(uso)} de crédito${total()<=0?" · pedido zerado 🎉":" · falta pagar "+R(total())} · sobra ${R(sal-uso)} de saldo</p>`:""}</div>`}
 function credConta(){if(!SB.on)return "";credBuscar();const sal=credSaldo();
 return `<div class="card" style="margin-top:14px"><b>💳 Meu crédito na loja</b><p style="font-size:calc(13px*var(--fs,1));color:var(--mut);margin:4px 0">Saldo de devolução, troca ou troco, guardado no seu WhatsApp. No fechamento do pedido você escolhe quanto usar.</p>${sal==null?`<p style="font-size:calc(13px*var(--fs,1))">Preencha seu WhatsApp acima pra ver o saldo.</p>`:`<p style="font-size:calc(22px*var(--fs,1));font-weight:900">${R(sal)}</p>${sal>0?`<button class="cta s" onclick="go('home')">🛒 Usar no próximo pedido</button>`:`<p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut)">Sem saldo agora. Devolveu ou trocou um material? Pede pra loja deixar o valor como crédito aqui.</p>`}${CRED.extrato.length?`<p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin-top:10px"><b>Últimos movimentos</b></p>${CRED.extrato.map(m=>`<div class="row"><span style="font-size:calc(12.5px*var(--fs,1))">${m.tipo==="uso"?"🛒 Usado no pedido"+(m.numero?" #"+m.numero:""):m.tipo==="devolucao"?"↩️ "+(m.motivo&&m.motivo.indexOf("Devolução do pedido")===0?"Devolução de item":"Devolução do cancelamento")+(m.numero?" do pedido #"+m.numero:""):m.tipo==="ajuste"?"✏️ Ajuste da loja":"💳 Crédito lançado"}${m.motivo&&m.tipo!=="uso"?" · "+esc(m.motivo):""}<br><small style="color:var(--mut)">${new Date(m.criado).toLocaleDateString("pt-BR")}</small></span><b style="color:${+m.valor>=0?"var(--ok)":"var(--bad)"}">${+m.valor>=0?"+":"−"} ${R(Math.abs(+m.valor))}</b></div>`).join("")}`:""}`}</div>`}
-const go=v=>{if(v!=="a_ped"&&typeof CANC!=="undefined"&&!CANC.n)CANC.msg="";if(v!=="orders"&&typeof SOLDEV_MSG!=="undefined")SOLDEV_MSG="";if(v==="sair"){admin=false;try{simLimpar()}catch(e){}try{fornLimpar()}catch(e){}EST_SEEN=null;PARADO_SEEN=null;SOLDEV_SEEN=null;try{CONTAS_SEEN=null;CONTAS_EDIT=null;CONTAS_MSG=""}catch(e){}if(typeof SB!=="undefined"&&SB.on){D.custos={};D.concorrentes={};D.contas=[];try{CUSTO_CARREGADO=false;CONC_CARREGADO=false;CONTAS_CARREGADO=false}catch(e){}try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}}v="home"}if(v!=="a_vend"&&typeof META_MSG!=="undefined")META_MSG="";view=v;render();scrollTo(0,0)};
+const go=v=>{if(v!=="a_ped"&&typeof CANC!=="undefined"&&!CANC.n)CANC.msg="";if(v!=="orders"&&typeof SOLDEV_MSG!=="undefined")SOLDEV_MSG="";if(v==="sair"){admin=false;try{simLimpar()}catch(e){}try{fornLimpar()}catch(e){}EST_SEEN=null;PARADO_SEEN=null;SOLDEV_SEEN=null;try{CONTAS_SEEN=null;CONTAS_EDIT=null;CONTAS_MSG=""}catch(e){}try{D.confEstoque=null;D.confHist=[];CONF.msg="";CONF.ultima=null;CONF_HIST_CARREGADO=false}catch(e){}if(typeof SB!=="undefined"&&SB.on){D.custos={};D.concorrentes={};D.contas=[];D.confHist=[];try{CUSTO_CARREGADO=false;CONC_CARREGADO=false;CONTAS_CARREGADO=false;CONF_HIST_CARREGADO=false}catch(e){}try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}}v="home"}if(v!=="a_vend"&&typeof META_MSG!=="undefined")META_MSG="";view=v;render();scrollTo(0,0)};
 function chg(id,d){const p=D.prods.find(x=>x.id===id),q=(cart[id]||0)+d;if(q<=0)delete cart[id];else if(q<=p.est)cart[id]=q;render()}
 const step=p=>{const q=cart[p.id]||0;return q?`<div class="st"><button onclick="chg(${p.id},-1)">−</button><b>${q}</b><button onclick="chg(${p.id},1)">+</button></div>`:`<button class="add" onclick="chg(${p.id},1)">+</button>`};
 const isFav=id=>(D.fav||[]).includes(id);
@@ -1294,7 +1294,7 @@ ${adminCard()}</section>`}
 function a_ped(){const B=o=>["Aceitar e separar",o.modo==="entrega"?"Saiu para entrega":"Pronto para retirada",o.modo==="entrega"?"Marcar entregue":"Marcar retirado"];
 return `<section><h2>Pedidos recebidos</h2>${CANC.msg&&!CANC.n?`<div class="${CANC.ok?"safe":"err"}">${esc(CANC.msg)}</div>`:""}${COMP_MSG?`<div class="safe">${esc(COMP_MSG)}</div>`:""}${DEV_MSG?`<div class="safe">${esc(DEV_MSG)}</div>`:""}${alertaSolDev()}${alertaParados()}${rotaCard()}${alertaEstoque()}${[...D.orders].sort((a,b)=>(cancelado(a)?1:0)-(cancelado(b)?1:0)).map(o=>`<div class="card" id="ped-${o.n}" ${cancelado(o)?'style="border-color:var(--bad);opacity:.92"':solDevPendente(o)?'style="border-color:var(--pri)"':paradoInfo(o)?'style="border-color:var(--bad)"':""}><div class="row"><b>#${o.n} · ${o.cli}</b><b>${R(o.total)}</b></div><p style="font-size:calc(12px*var(--fs,1));color:var(--mut)">${o.it.map(x=>x.q+"× "+x.n).join(", ")}<br>${o.modo==="entrega"?"🚚 "+(o.end||"-"):"🏪 Retirada"} · ${o.tel}</p><span class="tag ${cancelado(o)?"bad":o.st>=3?"ok":""}">${stLabel(o)}</span>${paradoTag(o)}${cancBox(o,"loja")}${o.ag&&!cancelado(o)?` <span class="tag">🗓️ ${o.ag}</span>`:""}${o.modo==="entrega"&&o.frete!=null?` <span class="tag">🚚 Frete ${o.frete?R(o.frete):"grátis"}${o.km!=null?" · "+fmtKm(o.km):""}</span>`:""} <span class="tag ${o.pay==="pix"&&(!SB.on||o.pago)?"ok":""}">${o.pay==="pix"?((!SB.on||o.pago)?"Pix pago":"⏳ Pix pendente"):o.pay==="card"?"Cartão":"Receber no local"}</span>${o.relDesc?` <span class="tag bad">⚡ Relâmpago −${R(o.relDesc)}</span>`:""}${o.kitDesc?` <span class="tag ok">🧰 Kit −${R(o.kitDesc)}${o.kits&&o.kits.length?" ("+o.kits.map(x=>esc(x.nome)+(x.qtd>1?" ×"+x.qtd:"")).join(", ")+")":""}</span>`:""}${o.ataDesc?` <span class="tag ok">📦 Atacado −${R(o.ataDesc)}${o.ata&&o.ata.length?" ("+o.ata.map(x=>esc(x.nome)+" "+x.qtd+" un.").join(", ")+")":""}</span>`:""}${o.fidUsados?` <span class="tag ok">🏆 ${cancelado(o)?o.fidUsados+" pts devolvidos":"−"+R(o.fidDesc||0)+" ("+o.fidUsados+" pts)"}</span>`:""}${o.credUsado?` <span class="tag ok">💳 ${cancelado(o)?"Crédito de "+R(o.credUsado)+" devolvido":"Crédito −"+R(o.credUsado)}</span>`:""}${o.fidGanhos&&!cancelado(o)?` <span class="tag">⭐ +${o.fidGanhos} pts ao entregar</span>`:""}${compBox(o,"loja")}${devBox(o,"loja")}${solDevLoja(o)}${o.st<3&&!cancelado(o)?`<button class="cta s" onclick="adv(${o.n})">${B(o)[o.st]}</button>`:""}${compForm(o)}${o.st>=3&&!cancelado(o)&&COMP.n!==o.n?`<button class="cta s" onclick="abrirComp(${o.n},true)">${temComp(o)?"📸 Editar comprovante":"📸 Adicionar comprovante"}</button>`:""}${devForm(o)}${SB.on&&o.modo==="entrega"&&o.st===2&&!cancelado(o)?`<button class="cta" onclick="gpsToggle(${o.n})">${GPSO.n===o.n?"🛑 Parar de compartilhar localização":"📡 Compartilhar minha localização (entregador)"}</button><a class="cta s" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent((o.end||"")+", Manaus, AM")}">🧭 Navegar até o cliente</a>`:""}${o.st<3&&!cancelado(o)?`<button class="cta" onclick="abrirSep(${o.n})">${sepBtn(o)}</button>`:""}${cancForm(o)}<button class="cta s" onclick="abrirRecibo(${o.n},'a_ped')">🧾 Recibo do pedido</button><a class="cta w" target="_blank" rel="noopener" href="https://wa.me/55${o.tel.replace(/\D/g,"")}?text=${encodeURIComponent("Olá "+o.cli+", sobre seu pedido #"+o.n+": "+(cancelado(o)?"foi cancelado ❌ Motivo: "+cancMotivo(o)+". Qualquer dúvida me chama aqui.":SEQ[o.modo][o.st]+(o.st>=3&&compNome(o)?" Recebido por "+compNome(o)+(compData(o)?" em "+compData(o):"")+".":"")+(devLista(o).length?(()=>{const d=devLista(o)[devLista(o).length-1];return " ↩️ Devolução registrada: "+d.itens.map(x=>x.q+"× "+x.n).join(", ")+" = "+R(d.valor)+(d.credito?" em crédito da loja no seu WhatsApp 💳 (saldo na aba Conta do app).":".")})():"")+(solDevPendente(o)?" Recebi seu pedido de troca/devolução ("+solDevPendente(o).itens.map(x=>x.q+"× "+x.n).join(", ")+"), já te respondo aqui e no app.":solDevUltima(o)&&solDevUltima(o).status==="recusada"?" Sobre seu pedido de troca/devolução: não consegui aprovar — "+solDevUltima(o).resposta:"")))}">💬 Avisar cliente</a>${SB.on&&o.rid?chatUI(o,"loja"):""}</div>`).join("")||'<div class="empty">Nenhum pedido</div>'}</section>`}
 function a_prod(){const cs=[...new Set(D.prods.map(p=>p.c))],baixo=listaBaixo();
-return `<section><h2>Produtos e estoque</h2><div class="card"><b>🏷️ Etiquetas de preço</b><p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut);margin:4px 0 2px">Gere etiquetas com nome, preço e preço no Pix pra imprimir e colar na prateleira, ou compartilhe a lista de preços no WhatsApp.</p><button class="cta s" onclick="go('a_etq')">🏷️ Gerar etiquetas</button></div>${CUSTO_MSG}${CONC_MSG}${custoResumoCard()}${concResumoCard()}${avisosLojaCard()}${alertaEstoque()}${previsaoCard()}${listaReposicao().length?"":'<div class="safe">✅ Nenhum produto abaixo do mínimo nem acabando em até 7 dias pelo ritmo de venda. Ajuste o mínimo de cada produto aqui embaixo: quando o estoque chegar nele — ou a previsão apontar ruptura — eu te aviso nesta tela, na aba Pedidos e com notificação (app aberto na área da loja).</div>'}${D.prods.map(p=>`<div class="card" ${estBaixo(p)||prevDe(p).nivel==="critico"?'style="border-color:var(--bad)"':""}><div class="f">${ico(p)}<div class="g"><b>${p.n}</b><br><label class="tag" style="cursor:pointer">📷 Foto<input type="file" accept="image/*" style="display:none" onchange="fotoProd(this,${p.id})"></label>${p.img?` <button class="tag bad" style="border:0" onclick="setImg(${p.id},'')">remover</button>`:""}${estBaixo(p)?` <span class="tag bad">⚠️ ${p.est<=0?"Esgotado":"Estoque baixo"} · comprar +${prevDe(p).comprar||sugestaoCompra(p)}</span>`:""}${ehTop(p)?` <span class="tag hot">🔥 Nº ${topDe(p).pos} mais vendido · ${topDe(p).q} un. em ${TOP_DIAS} dias</span>`:""}${ehNovo(p)?` <span class="tag novo">✨ Novo até ${new Date(p.criado+NOVO_DIAS*864e5).toLocaleDateString("pt-BR")}</span>`:""}${ehVoltou(p)?` <span class="tag ok">🔄 Voltou até ${new Date(p.voltou+VOLTOU_DIAS*864e5).toLocaleDateString("pt-BR")}</span>`:""}${(()=>{const x=paradoDe(p);return x&&x.parado?` <span class="tag ${x.diasSem==null||x.diasSem>=90?"bad":""}" title="${esc(x.sugestao)}">🕸️ Parado ${x.diasSem==null?"· nunca vendeu":"há "+x.diasSem+" dias"} · ${R(x.valor)} em estoque</span>`:""})()}${(()=>{const m=margemDe(p);return m.custo==null?"":m.lucro<0?' <span class="tag bad">💸 Abaixo do custo · margem '+fmtPctMargem(m.pct)+"</span>":' <span class="tag '+(m.pct!=null&&m.pct<15?"":"ok")+'">💰 Margem '+fmtPctMargem(m.pct)+"</span>"})()}${(()=>{const x=concDe(p);return x?` <span class="tag ${x.pct>10?"bad":x.pct<-3?"ok":""}" title="${esc(concTxtCurto(x))}">🥊 ${x.pct>3?"+"+fmtPctMargem(x.pct)+" vs concorrente":x.pct<-3?fmtPctMargem(x.pct).replace("-","−")+" vs concorrente":"empatado c/ concorrente"}</span>`:""})()}${(()=>{const x=prevDe(p);return x&&p.on&&x.vendido>0?` <span class="tag ${x.nivel==="critico"?"bad":x.nivel==="ok"?"ok":""}" title="${prevTxt(x)}">📉 ${p.est<=0?"esgotou":fmtDiasPrev(x.dias)}</span>`:""})()}</div><button class="add" style="width:auto;padding:0 10px;font-size:calc(12px*var(--fs,1));background:${p.on?"var(--ok)":"var(--mut)"}" onclick="up(${p.id},'on',${p.on?0:1})">${p.on?"Ativo":"Pausado"}</button></div><div style="display:flex;gap:8px;margin-top:8px"><input type="number" step="0.01" value="${p.p}" onchange="up(${p.id},'p',parseFloat(this.value)||0)"><input type="number" value="${p.est}" onchange="up(${p.id},'est',parseInt(this.value)||0)"><input type="number" min="0" value="${estMin(p)}" onchange="up(${p.id},'min',Math.max(0,parseInt(this.value)||0))"></div><p style="font-size:calc(11px*var(--fs,1));color:var(--mut);margin-top:-4px">Preço (R$) · Estoque (un.) · Estoque mínimo p/ alerta (0 = sem alerta)</p><div style="display:flex;gap:8px;margin-top:4px"><input type="number" min="0" placeholder="Atacado a partir de (un.)" value="${p.aq||""}" onchange="up(${p.id},'aq',Math.min(9999,Math.max(0,parseInt(this.value)||0)))"><input type="number" step="0.01" min="0" placeholder="Preço de atacado (R$)" value="${p.ap||""}" onchange="up(${p.id},'ap',Math.max(0,parseFloat(this.value)||0))"></div><p style="font-size:calc(11px*var(--fs,1));color:var(--mut);margin-top:-4px">📦 Preço por quantidade: a partir de quantas unidades · preço de cada uma no atacado (vazio ou 0 = sem atacado)${p.aq>=2&&p.ap>0?(p.ap<p.p?' · <b style="color:var(--ok)">ligado: '+p.aq+'+ un. por '+R(p.ap)+' cada</b>':' · <b style="color:var(--bad)">preço de atacado precisa ser menor que o preço normal</b>'):""}</p><div style="display:flex;gap:8px;margin-top:4px;align-items:center"><span style="font-size:calc(13px*var(--fs,1))">💰</span><input type="text" inputmode="decimal" placeholder="Custo de compra (R$, só você vê)" value="${custoDe(p)!=null?String(custoDe(p)).replace(".",","):""}" onchange="salvarCusto(${p.id},this.value)" style="margin:0"></div><p style="font-size:calc(11px*var(--fs,1));color:var(--mut);margin-top:-4px">${(()=>{const m=margemDe(p);return m.custo==null?"💰 Sem custo cadastrado: esse produto fica fora da conta de margem em Vendas. O cliente nunca vê o custo.":m.lucro<0?'<b style="color:var(--bad)">🚨 Vendendo abaixo do custo: perde '+R(-m.lucro)+" por unidade (margem de "+fmtPctMargem(m.pct)+").</b>"+(m.preco30?" Pra ter 30% de margem, o preço seria "+R(m.preco30)+".":""):"💰 Custo "+R(m.custo)+" · lucro de <b>"+R(m.lucro)+"</b> por unidade · margem de <b>"+fmtPctMargem(m.pct)+"</b> sobre o preço"+(m.markup!=null?" (markup de "+fmtPctMargem(m.markup)+" sobre o custo)":"")+(m.preco30?" · preço pra 30% de margem: "+R(m.preco30):"")+". Só você vê."})()}</p><div style="display:flex;gap:8px;margin-top:6px;align-items:center"><span style="font-size:calc(13px*var(--fs,1))">🥊</span><input type="text" inputmode="decimal" placeholder="Preço do concorrente (R$, só você vê)" value="${concRaw(p)&&concRaw(p).preco!=null?String(concRaw(p).preco).replace(".",","):""}" onchange="salvarConcorrente(${p.id},this.value)" style="margin:0;flex:1"><input type="text" maxlength="60" placeholder="Em qual loja? (opcional)" value="${esc((concRaw(p)||{}).loja||"")}" onchange="salvarConcorrenteLoja(${p.id},this.value)" style="margin:0;flex:1"></div><p style="font-size:calc(11px*var(--fs,1));color:var(--mut);margin-top:-4px">${concLinhaProd(p)}</p><textarea rows="3" placeholder="Descrição do produto (aparece na página dele)" onchange="up(${p.id},'d',this.value.trim())" style="margin:8px 0 0">${String(p.d||"").replace(/</g,"&lt;")}</textarea></div>`).join("")}
+return `<section><h2>Produtos e estoque</h2><div class="card"><b>🏷️ Etiquetas de preço</b><p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut);margin:4px 0 2px">Gere etiquetas com nome, preço e preço no Pix pra imprimir e colar na prateleira, ou compartilhe a lista de preços no WhatsApp.</p><button class="cta s" onclick="go('a_etq')">🏷️ Gerar etiquetas</button></div>${confCardProd()}${CUSTO_MSG}${CONC_MSG}${custoResumoCard()}${concResumoCard()}${avisosLojaCard()}${alertaEstoque()}${previsaoCard()}${listaReposicao().length?"":'<div class="safe">✅ Nenhum produto abaixo do mínimo nem acabando em até 7 dias pelo ritmo de venda. Ajuste o mínimo de cada produto aqui embaixo: quando o estoque chegar nele — ou a previsão apontar ruptura — eu te aviso nesta tela, na aba Pedidos e com notificação (app aberto na área da loja).</div>'}${D.prods.map(p=>`<div class="card" ${estBaixo(p)||prevDe(p).nivel==="critico"?'style="border-color:var(--bad)"':""}><div class="f">${ico(p)}<div class="g"><b>${p.n}</b><br><label class="tag" style="cursor:pointer">📷 Foto<input type="file" accept="image/*" style="display:none" onchange="fotoProd(this,${p.id})"></label>${p.img?` <button class="tag bad" style="border:0" onclick="setImg(${p.id},'')">remover</button>`:""}${estBaixo(p)?` <span class="tag bad">⚠️ ${p.est<=0?"Esgotado":"Estoque baixo"} · comprar +${prevDe(p).comprar||sugestaoCompra(p)}</span>`:""}${ehTop(p)?` <span class="tag hot">🔥 Nº ${topDe(p).pos} mais vendido · ${topDe(p).q} un. em ${TOP_DIAS} dias</span>`:""}${ehNovo(p)?` <span class="tag novo">✨ Novo até ${new Date(p.criado+NOVO_DIAS*864e5).toLocaleDateString("pt-BR")}</span>`:""}${ehVoltou(p)?` <span class="tag ok">🔄 Voltou até ${new Date(p.voltou+VOLTOU_DIAS*864e5).toLocaleDateString("pt-BR")}</span>`:""}${(()=>{const x=paradoDe(p);return x&&x.parado?` <span class="tag ${x.diasSem==null||x.diasSem>=90?"bad":""}" title="${esc(x.sugestao)}">🕸️ Parado ${x.diasSem==null?"· nunca vendeu":"há "+x.diasSem+" dias"} · ${R(x.valor)} em estoque</span>`:""})()}${(()=>{const m=margemDe(p);return m.custo==null?"":m.lucro<0?' <span class="tag bad">💸 Abaixo do custo · margem '+fmtPctMargem(m.pct)+"</span>":' <span class="tag '+(m.pct!=null&&m.pct<15?"":"ok")+'">💰 Margem '+fmtPctMargem(m.pct)+"</span>"})()}${(()=>{const x=concDe(p);return x?` <span class="tag ${x.pct>10?"bad":x.pct<-3?"ok":""}" title="${esc(concTxtCurto(x))}">🥊 ${x.pct>3?"+"+fmtPctMargem(x.pct)+" vs concorrente":x.pct<-3?fmtPctMargem(x.pct).replace("-","−")+" vs concorrente":"empatado c/ concorrente"}</span>`:""})()}${(()=>{const x=prevDe(p);return x&&p.on&&x.vendido>0?` <span class="tag ${x.nivel==="critico"?"bad":x.nivel==="ok"?"ok":""}" title="${prevTxt(x)}">📉 ${p.est<=0?"esgotou":fmtDiasPrev(x.dias)}</span>`:""})()}</div><button class="add" style="width:auto;padding:0 10px;font-size:calc(12px*var(--fs,1));background:${p.on?"var(--ok)":"var(--mut)"}" onclick="up(${p.id},'on',${p.on?0:1})">${p.on?"Ativo":"Pausado"}</button></div><div style="display:flex;gap:8px;margin-top:8px"><input type="number" step="0.01" value="${p.p}" onchange="up(${p.id},'p',parseFloat(this.value)||0)"><input type="number" value="${p.est}" onchange="up(${p.id},'est',parseInt(this.value)||0)"><input type="number" min="0" value="${estMin(p)}" onchange="up(${p.id},'min',Math.max(0,parseInt(this.value)||0))"></div><p style="font-size:calc(11px*var(--fs,1));color:var(--mut);margin-top:-4px">Preço (R$) · Estoque (un.) · Estoque mínimo p/ alerta (0 = sem alerta)</p><div style="display:flex;gap:8px;margin-top:4px"><input type="number" min="0" placeholder="Atacado a partir de (un.)" value="${p.aq||""}" onchange="up(${p.id},'aq',Math.min(9999,Math.max(0,parseInt(this.value)||0)))"><input type="number" step="0.01" min="0" placeholder="Preço de atacado (R$)" value="${p.ap||""}" onchange="up(${p.id},'ap',Math.max(0,parseFloat(this.value)||0))"></div><p style="font-size:calc(11px*var(--fs,1));color:var(--mut);margin-top:-4px">📦 Preço por quantidade: a partir de quantas unidades · preço de cada uma no atacado (vazio ou 0 = sem atacado)${p.aq>=2&&p.ap>0?(p.ap<p.p?' · <b style="color:var(--ok)">ligado: '+p.aq+'+ un. por '+R(p.ap)+' cada</b>':' · <b style="color:var(--bad)">preço de atacado precisa ser menor que o preço normal</b>'):""}</p><div style="display:flex;gap:8px;margin-top:4px;align-items:center"><span style="font-size:calc(13px*var(--fs,1))">💰</span><input type="text" inputmode="decimal" placeholder="Custo de compra (R$, só você vê)" value="${custoDe(p)!=null?String(custoDe(p)).replace(".",","):""}" onchange="salvarCusto(${p.id},this.value)" style="margin:0"></div><p style="font-size:calc(11px*var(--fs,1));color:var(--mut);margin-top:-4px">${(()=>{const m=margemDe(p);return m.custo==null?"💰 Sem custo cadastrado: esse produto fica fora da conta de margem em Vendas. O cliente nunca vê o custo.":m.lucro<0?'<b style="color:var(--bad)">🚨 Vendendo abaixo do custo: perde '+R(-m.lucro)+" por unidade (margem de "+fmtPctMargem(m.pct)+").</b>"+(m.preco30?" Pra ter 30% de margem, o preço seria "+R(m.preco30)+".":""):"💰 Custo "+R(m.custo)+" · lucro de <b>"+R(m.lucro)+"</b> por unidade · margem de <b>"+fmtPctMargem(m.pct)+"</b> sobre o preço"+(m.markup!=null?" (markup de "+fmtPctMargem(m.markup)+" sobre o custo)":"")+(m.preco30?" · preço pra 30% de margem: "+R(m.preco30):"")+". Só você vê."})()}</p><div style="display:flex;gap:8px;margin-top:6px;align-items:center"><span style="font-size:calc(13px*var(--fs,1))">🥊</span><input type="text" inputmode="decimal" placeholder="Preço do concorrente (R$, só você vê)" value="${concRaw(p)&&concRaw(p).preco!=null?String(concRaw(p).preco).replace(".",","):""}" onchange="salvarConcorrente(${p.id},this.value)" style="margin:0;flex:1"><input type="text" maxlength="60" placeholder="Em qual loja? (opcional)" value="${esc((concRaw(p)||{}).loja||"")}" onchange="salvarConcorrenteLoja(${p.id},this.value)" style="margin:0;flex:1"></div><p style="font-size:calc(11px*var(--fs,1));color:var(--mut);margin-top:-4px">${concLinhaProd(p)}</p><textarea rows="3" placeholder="Descrição do produto (aparece na página dele)" onchange="up(${p.id},'d',this.value.trim())" style="margin:8px 0 0">${String(p.d||"").replace(/</g,"&lt;")}</textarea></div>`).join("")}
 <div class="card"><b>➕ Novo produto</b><input id="np" placeholder="Nome"><select id="nc">${cs.map(c=>`<option>${c}</option>`).join("")}</select><input id="pp" type="number" placeholder="Preço (R$)"><input id="ne" type="number" placeholder="Estoque"><input id="nmin" type="number" min="0" placeholder="Estoque mínimo p/ alerta (padrão ${D.cfg.estoqueMin})"><div style="display:flex;gap:8px"><input id="natq" type="number" min="0" placeholder="Atacado a partir de (un., opcional)" style="margin:0"><input id="natp" type="number" step="0.01" min="0" placeholder="Preço de atacado (R$, opcional)" style="margin:0"></div><input id="ncusto" type="text" inputmode="decimal" placeholder="💰 Custo de compra (R$, opcional, só você vê)"><div style="display:flex;gap:8px"><input id="nconc" type="text" inputmode="decimal" placeholder="🥊 Preço do concorrente (R$, opcional)" style="margin:0;flex:1"><input id="nconcloja" type="text" maxlength="60" placeholder="Loja do concorrente (opcional)" style="margin:0;flex:1"></div><textarea id="nd" rows="3" placeholder="Descrição do produto (opcional)"></textarea><button class="cta" onclick="addP()">Publicar no app</button></div></section>`}
 const up=(id,k,v)=>{const p=D.prods.find(p=>p.id===id);if(k==='est'){if(p.est<=0&&v>0)p.voltou=Date.now();else if(v<=0)p.voltou=0}p[k]=v;checkEstoque(true);save();render();if(SB.on)api("produtos?id=eq."+id,{m:"PATCH",b:{preco:p.p,estoque:p.est,estoque_minimo:estMin(p),ativo:!!p.on,descricao:p.d||null,atacado_qtd:p.aq>=2?p.aq:null,atacado_preco:p.ap>0?Math.round(p.ap*100)/100:null},prefer:"return=minimal"}).then(()=>loadAvisos()).then(()=>{if(view==="a_prod")render()}).catch(()=>{})};
 function addP(){const n=document.getElementById("np").value.trim(),p=parseFloat(document.getElementById("pp").value),e=parseInt(document.getElementById("ne").value)||0,mn=(document.getElementById("nmin")||{}).value;if(!n||!p)return;D.prods.push({id:Date.now(),n,c:document.getElementById("nc").value,p,est:e,min:mn===""||mn==null?D.cfg.estoqueMin:Math.max(0,parseInt(mn)||0),aq:Math.max(0,parseInt((document.getElementById("natq")||{}).value)||0),ap:Math.max(0,parseFloat((document.getElementById("natp")||{}).value)||0),on:1,e:"🆕",criado:Date.now(),voltou:0,d:(document.getElementById("nd")||{}).value?document.getElementById("nd").value.trim():""});const _cu=(document.getElementById("ncusto")||{}).value,_co=(document.getElementById("nconc")||{}).value,_cl=(document.getElementById("nconcloja")||{}).value;checkEstoque(true);save();render();const _nid=D.prods[D.prods.length-1].id;if(_cu!=null&&String(_cu).trim()!=="")salvarCusto(_nid,_cu);if(_cl!=null&&String(_cl).trim()!=="")salvarConcorrenteLoja(_nid,_cl);if(_co!=null&&String(_co).trim()!=="")salvarConcorrente(_nid,_co)}
@@ -1303,9 +1303,9 @@ return `<section><h2>Vendas</h2><div class="promo">Total vendido<br><span style=
 function render(){if(view!=="track"){if(TRKI){clearInterval(TRKI);TRKI=null}if(MAP){MAP.remove();MAP=null}}const n=Object.values(cart).reduce((a,b)=>a+b,0),np=new Set(D.orders.filter(o=>!cancelado(o)&&(o.st===0||paradoInfo(o)||solDevPendente(o))).map(o=>o.n)).size,_ch=document.querySelector(".chips"),_sl=_ch?_ch.scrollLeft:0;
 document.getElementById("hd").style.display=view==="home"&&!admin?"":"none";theme();aplicarTema();aplicarFonte();
 const _st=lojaStatus(),op=document.getElementById("op");if(op)op.textContent=(_st.aberta?"🟢 ":"🔴 ")+_st.txt;
-document.getElementById("app").innerHTML=({home,prod:prodV,cart:cartV,checkout,pix:pixV,orders:ordersV,conta,a_ped,a_prod,a_vend:a_vend2,a_cfg,a_ui,ia:iaV,pixr,track:trackV,recibo:reciboV,repetir:repetirV,lista:listaV,a_etq:etiquetasV,orcamento:orcamentoV,comparar:compararV,a_sep:sepV,a_rota:rotaV})[view]();const _ch2=document.querySelector(".chips");if(_ch2)_ch2.scrollLeft=_sl;if(view==="track")initMap();
+document.getElementById("app").innerHTML=({home,prod:prodV,cart:cartV,checkout,pix:pixV,orders:ordersV,conta,a_ped,a_prod,a_vend:a_vend2,a_cfg,a_ui,ia:iaV,pixr,track:trackV,recibo:reciboV,repetir:repetirV,lista:listaV,a_etq:etiquetasV,orcamento:orcamentoV,comparar:compararV,a_sep:sepV,a_rota:rotaV,a_conf:confV})[view]();const _ch2=document.querySelector(".chips");if(_ch2)_ch2.scrollLeft=_sl;if(view==="track")initMap();
 const T=admin?[["a_ped","🧾","Pedidos"],["a_prod","📦","Produtos"],["a_vend","📈","Vendas"],["a_ui","🎨","Visual"],["a_cfg","⚙️","Ajustes"],["sair","🚪","Sair"]]:[["home","🏠","Loja"],["cart","🛒","Carrinho"],["orders","📦","Pedidos"],["conta","👤","Conta"]];
-const cur=view==="checkout"||view==="pix"?"cart":view==="ia"||view==="prod"||view==="comparar"?"home":view==="track"||view==="repetir"?"orders":view==="lista"?"conta":view==="recibo"||view==="a_sep"||view==="a_rota"?(admin?"a_ped":"orders"):view==="a_etq"?"a_prod":view==="orcamento"?"cart":view;
+const cur=view==="checkout"||view==="pix"?"cart":view==="ia"||view==="prod"||view==="comparar"?"home":view==="track"||view==="repetir"?"orders":view==="lista"?"conta":view==="recibo"||view==="a_sep"||view==="a_rota"?(admin?"a_ped":"orders"):view==="a_etq"||view==="a_conf"?"a_prod":view==="orcamento"?"cart":view;
 document.getElementById("nv").innerHTML=T.map(t=>`<button class="${t[0]===cur?"on":""}" onclick="go('${t[0]}')"><span>${t[1]}</span>${t[2]}${t[0]==="cart"&&n?`<em class="bd">${n}</em>`:""}${t[0]==="a_ped"&&np?`<em class="bd">${np}</em>`:""}${t[0]==="a_prod"&&listaReposicao().length?`<em class="bd">${listaReposicao().length}</em>`:""}${t[0]==="a_vend"&&admin&&(anivHoje().length+(typeof contasUrgentes==="function"?contasUrgentes().length:0))?`<em class="bd">${anivHoje().length+(typeof contasUrgentes==="function"?contasUrgentes().length:0)}</em>`:""}</button>`).join("")}
 const orcWa=()=>"https://wa.me/?text="+encodeURIComponent("🧱 Orçamento Obra Go\n"+items().map(p=>cart[p.id]+"x "+p.n+" ("+R(preco(p)*cart[p.id])+")").join("\n")+"\nSubtotal: "+R(sub())+(relDescTotal()>0?"\n⚡ Promoção relâmpago: -"+R(relDescTotal())+" (já no subtotal)":"")+(kitDescTotal()>0?"\n🧰 Kit da obra: -"+R(kitDescTotal()):"")+(ataDescTotal()>0?"\n📦 Preço de atacado: -"+R(ataDescTotal()):"")+(cupom&&CUP[cupom]?"\nCupom "+cupom+": "+(CUP[cupom]*100)+"% de desconto":"")+(minimoEntrega()>0?(faltaMinimo()>0.004?"\n🚚 Entrega a partir de "+R(minimoEntrega())+" de mercadoria — faltam "+R(faltaMinimo())+" (retirada sem mínimo)":"\n✅ Mínimo pra entrega atingido ("+R(minimoEntrega())+")"):"")+"\nFrete grátis acima de "+R(GRATIS));
 const wa=o=>"https://wa.me/"+ZAP+"?text="+encodeURIComponent("Olá! Novo pedido #"+o.n+"\n"+o.it.map(x=>x.q+"x "+x.n+" ("+R(x.p*x.q)+")").join("\n")+(o.modo==="entrega"&&o.frete!=null?"\nFrete: "+(o.frete?R(o.frete):"grátis")+(o.km!=null?" ("+fmtKm(o.km)+" da loja)":""):"")+(o.relDesc?"\n⚡ Promoção relâmpago: -"+R(o.relDesc)+" (já nos preços)":"")+(o.kitDesc?"\n🧰 Kit da obra: -"+R(o.kitDesc)+(o.kits&&o.kits.length?" ("+o.kits.map(x=>x.nome+(x.qtd>1?" x"+x.qtd:"")).join(", ")+")":""):"")+(o.ataDesc?"\n📦 Preço de atacado: -"+R(o.ataDesc):"")+(o.fidUsados?"\nFidelidade: usou "+o.fidUsados+" pontos (-"+R(o.fidDesc||0)+")":"")+(o.credUsado?"\nCrédito da loja usado: -"+R(o.credUsado):"")+"\nTotal: "+R(o.total)+(o.fidGanhos?"\nPontos desta compra: +"+o.fidGanhos+" (entram na entrega)":"")+"\n"+(o.modo==="entrega"?"Entrega: "+o.end:"Retirada na loja")+(o.ag?"\nQuando: "+o.ag:"")+"\nPagamento: "+({pix:"Pix",card:"Cartão",cash:"Na entrega/retirada"})[o.pay]+"\nCliente: "+o.cli+" "+o.tel);
@@ -5759,6 +5759,313 @@ ${D.orders.length>=500?'<p style="font-size:calc(11.5px*var(--fs,1));color:var(-
 <button class="cta s" onclick="exportCSVrankingClientes()">📥 Planilha do ranking de clientes (CSV)</button></div>`}
 // RANKING_CLIENTES_FIM
 
+
+// CONFERENCIA_ESTOQUE_INICIO
+// Conferencia de estoque pelo celular (so o dono): contagem rapida
+// produto a produto na prateleira. Ao comecar, o app guarda a base
+// (estoque do sistema naquele momento) em D.confEstoque, salvo no
+// aparelho pra continuar depois. O dono digita o contado (ou toca
+// "bateu"), ve a diferenca e o valor na hora e ajusta tudo em 1 toque:
+// no servidor vai pela funcao dono_ajustar_estoque_conferencia, que
+// confere se o estoque nao mudou durante a contagem (se vendeu no
+// meio, nao sobrescreve: pede pra recontar aqueles) e grava o
+// historico na tabela privada conferencias_estoque. Sem servidor
+// (modo teste), ajusta so no aparelho e guarda o historico local.
+let CONF={cat:"Todas",filtro:"pendentes",busca:"",msg:"",busy:false,
+ultima:null};
+let CONF_HIST_CARREGADO=false;
+const confUid=()=>"ce"+Date.now().toString(36)+
+Math.random().toString(36).slice(2,10);
+function confSessao(){const s=D.confEstoque;
+if(!s||typeof s!=="object"||!s.base||typeof s.base!=="object")return null;
+const base={},contados={};
+Object.keys(s.base).forEach(k=>{const id=+k,v=Math.round(+s.base[k]);
+if(id>0&&isFinite(v)&&v>=0&&v<=100000)base[id]=v});
+if(!Object.keys(base).length)return null;
+Object.keys(s.contados||{}).forEach(k=>{const id=+k,
+v=Math.round(+s.contados[k]);
+if(id in base&&isFinite(v)&&v>=0&&v<=100000)contados[id]=v});
+return{uid:String(s.uid||"").slice(0,80)||confUid(),
+inicio:+s.inicio||Date.now(),escopo:String(s.escopo||"").slice(0,60),
+base,contados}}
+function confSalvar(){try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}}
+function confCalc(sessao,prods){sessao=sessao||confSessao();
+prods=prods||D.prods;
+if(!sessao)return{itens:[],total:0,conferidos:0,pendentes:0,divergentes:0,
+bateram:0,faltandoUn:0,sobrandoUn:0,valorFaltando:0,valorSobrando:0,
+custoFaltando:0,custoSobrando:0,comCusto:0,mudaram:0,pct:0};
+const porId=new Map((prods||[]).map(p=>[+p.id,p])),itens=[];
+Object.keys(sessao.base).forEach(k=>{const id=+k,p=porId.get(id);
+if(!p)return;const sistema=sessao.base[id],
+contado=id in sessao.contados?sessao.contados[id]:null,
+dif=contado==null?null:contado-sistema,
+custo=typeof custoDe==="function"?custoDe(p):null;
+itens.push({p,id,sistema,contado,dif,preco:Math.max(0,+p.p||0),custo,
+mudou:Math.max(0,Math.round(+p.est||0))!==sistema,
+atual:Math.max(0,Math.round(+p.est||0))})});
+itens.sort((a,b)=>String(a.p.c).localeCompare(String(b.p.c),"pt-BR")||
+String(a.p.n).localeCompare(String(b.p.n),"pt-BR"));
+const conf=itens.filter(x=>x.contado!=null),
+div=conf.filter(x=>x.dif!==0),falta=div.filter(x=>x.dif<0),
+sobra=div.filter(x=>x.dif>0),rd=v=>Math.round(v*100)/100;
+return{itens,total:itens.length,conferidos:conf.length,
+pendentes:itens.length-conf.length,divergentes:div.length,
+bateram:conf.length-div.length,
+faltandoUn:falta.reduce((a,x)=>a-x.dif,0),
+sobrandoUn:sobra.reduce((a,x)=>a+x.dif,0),
+valorFaltando:rd(falta.reduce((a,x)=>a-x.dif*x.preco,0)),
+valorSobrando:rd(sobra.reduce((a,x)=>a+x.dif*x.preco,0)),
+custoFaltando:rd(falta.reduce((a,x)=>a+(x.custo==null?0:-x.dif*x.custo),0)),
+custoSobrando:rd(sobra.reduce((a,x)=>a+(x.custo==null?0:x.dif*x.custo),0)),
+comCusto:div.filter(x=>x.custo!=null).length,
+mudaram:itens.filter(x=>x.mudou).length,
+pct:itens.length?Math.round(conf.length/itens.length*100):0}}
+function confCardProd(){const s=confSessao(),r=confCalc(s),
+ult=(Array.isArray(D.confHist)?D.confHist:[])[0];
+return `<div class="card" ${s?'style="border-color:var(--pri)"':""}><b>🔢 Conferência de estoque</b>
+<p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut);margin:4px 0 2px">${s?`Contagem em andamento${s.escopo?" ("+esc(s.escopo)+")":""}: <b>${r.conferidos} de ${r.total}</b> conferido(s)${r.divergentes?` · <b style="color:var(--bad)">${r.divergentes} divergência(s)</b>`:""}${r.mudaram?` · ⚠️ ${r.mudaram} mudou(aram) no sistema durante a contagem`:""}. Continua de onde parou, mesmo fechando o app.`:"Conta produto a produto na prateleira pelo celular, vê onde o sistema não bate com o real e ajusta tudo em 1 toque. Dá pra contar a loja toda ou só uma categoria."}${!s&&ult?`<br>Última conferência: ${confData(ult.criado_em)} · ${ult.conferidos} conferido(s) · ${ult.divergentes?ult.divergentes+" divergência(s)":"sem divergência ✅"}`:""}</p>
+<button class="cta s" onclick="go('a_conf')">${s?"🔢 Continuar a contagem":"🔢 Conferir estoque na prateleira"}</button></div>`}
+const confData=v=>{const t=typeof v==="number"?v:Date.parse(v);
+return t?new Date(t).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",
+hour:"2-digit",minute:"2-digit"}):"—"};
+function confIniciar(){const prods=D.prods.filter(p=>CONF.cat==="Todas"||
+p.c===CONF.cat);
+if(!prods.length){CONF.msg="Nenhum produto nessa categoria pra contar.";
+render();return}
+const base={};prods.forEach(p=>base[p.id]=Math.max(0,Math.round(+p.est||0)));
+D.confEstoque={uid:confUid(),inicio:Date.now(),
+escopo:CONF.cat==="Todas"?"Loja toda":CONF.cat,base,contados:{}};
+CONF.filtro="pendentes";CONF.busca="";CONF.msg="";CONF.ultima=null;
+confSalvar();render()}
+function confCancelar(){const s=confSessao();if(!s)return;
+const r=confCalc(s);
+if(!confirm("Cancelar a contagem em andamento?\n"+r.conferidos+
+" produto(s) já contado(s) serão descartados e nada muda no estoque."))return;
+D.confEstoque=null;CONF.msg="Contagem cancelada — nada mudou no estoque.";
+confSalvar();render()}
+function confSet(id,v){const s=confSessao();if(!s||!(id in s.base))return;
+if(v==null||v==="")delete s.contados[id];
+else{const q=Math.round(+v);if(!isFinite(q)||q<0||q>100000){
+CONF.msg="Quantidade inválida: digita um número de 0 pra cima.";render();return}
+s.contados[id]=q}
+D.confEstoque=s;CONF.msg="";confSalvar();render()}
+function confMais(id,d){const s=confSessao();if(!s||!(id in s.base))return;
+const atual=id in s.contados?s.contados[id]:s.base[id];
+confSet(id,Math.max(0,atual+d))}
+function confBateu(id){const s=confSessao();if(!s||!(id in s.base))return;
+confSet(id,s.base[id])}
+function confRecontar(id){const s=confSessao(),p=D.prods.find(x=>x.id===id);
+if(!s||!p||!(id in s.base))return;
+s.base[id]=Math.max(0,Math.round(+p.est||0));delete s.contados[id];
+D.confEstoque=s;CONF.msg="Base atualizada pra "+esc(p.n)+
+": conta de novo esse item na prateleira.";confSalvar();render()}
+function confRestantesBateram(){const s=confSessao();if(!s)return;
+const r=confCalc(s);
+if(!r.pendentes)return;
+if(!confirm("Marcar os "+r.pendentes+" produto(s) que faltam como "+
+"\"bateu com o sistema\"?\nSó faz isso se você já olhou todos eles na prateleira."))return;
+r.itens.forEach(x=>{if(x.contado==null)s.contados[x.id]=x.sistema});
+D.confEstoque=s;CONF.msg="";confSalvar();render()}
+function confTxt(r,quando){r=r||confCalc();
+const L=["🔢 *Conferência de estoque Obra Go* (só pra você — não manda pro cliente 😉)",
+"🗓️ "+(quando||new Date().toLocaleString("pt-BR")),""];
+if(!r.total){L.push("Nenhuma contagem em andamento.",
+"Começa em Área da loja > Produtos > Conferência de estoque.");return L.join("\n")}
+L.push("Conferidos: "+r.conferidos+" de "+r.total+
+(r.pendentes?" · faltam "+r.pendentes:" · contagem completa ✅"),
+"Divergências: "+r.divergentes+" produto(s)"+
+(r.divergentes?" · faltando "+r.faltandoUn+" un. ("+R(r.valorFaltando)+
+") · sobrando "+r.sobrandoUn+" un. ("+R(r.valorSobrando)+")":" ✅"));
+const div=r.itens.filter(x=>x.contado!=null&&x.dif!==0)
+.sort((a,b)=>Math.abs(b.dif*b.preco)-Math.abs(a.dif*a.preco));
+if(div.length){L.push("","Onde não bateu:");
+div.forEach(x=>L.push("• "+x.p.n+": sistema "+x.sistema+" × contado "+
+x.contado+" ("+(x.dif<0?"faltando "+(-x.dif):"sobrando +"+x.dif)+
+" un. · "+R(Math.abs(x.dif)*x.preco)+")"))}
+const pend=r.itens.filter(x=>x.contado==null);
+if(pend.length){L.push("","Ainda não contados ("+pend.length+"):");
+pend.slice(0,20).forEach(x=>L.push("• "+x.p.n+" (sistema: "+x.sistema+")"));
+if(pend.length>20)L.push("…e mais "+(pend.length-20)+" na planilha (CSV).")}
+return L.join("\n")}
+async function copiarConf(b){try{await navigator.clipboard.writeText(confSessao()||!CONF.ultima?confTxt():confTxt(CONF.ultima.r,CONF.ultima.quando));
+b.textContent="Conferência copiada ✓"}catch(e){
+b.textContent="Não consegui copiar — usa o botão do WhatsApp"}}
+function exportCSVconf(){const r=confCalc(),
+esc2=v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"',
+num=v=>String(Math.round((+v||0)*100)/100).replace(".",","),
+lin=[["produto","categoria","sistema","contado","diferenca",
+"preco_un","valor_diferenca","status"].join(";")];
+r.itens.forEach(x=>lin.push([esc2(x.p.n),esc2(x.p.c),x.sistema,
+x.contado==null?"":x.contado,x.dif==null?"":x.dif,num(x.preco),
+x.dif==null?"":num(x.dif*x.preco),
+x.contado==null?"nao_contado":x.dif===0?"bateu":x.dif<0?"faltando":"sobrando"]
+.join(";")));
+const blob=new Blob(["\ufeff"+lin.join("\n")],
+{type:"text/csv;charset=utf-8"}),a=document.createElement("a");
+a.href=URL.createObjectURL(blob);a.download="conferencia-estoque-obra-go.csv";
+a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+async function loadConfHist(){if(typeof SB==="undefined"||!SB.on||!SB.tok)
+return false;
+try{const rows=await api("conferencias_estoque?select=id,uid,escopo,itens,"+
+"total_produtos,conferidos,divergentes,faltando_un,sobrando_un,"+
+"valor_faltando,valor_sobrando,criado_em&order=criado_em.desc&limit=10");
+if(!Array.isArray(rows))return false;
+D.confHist=rows;CONF_HIST_CARREGADO=true;confSalvar();return true}
+catch(e){return false}}
+async function confAjustar(){const s=confSessao();if(!s||CONF.busy)return;
+const r=confCalc(s),contados=r.itens.filter(x=>x.contado!=null);
+if(!contados.length){CONF.msg="Conta pelo menos um produto antes de ajustar.";
+render();return}
+const mudaram=contados.filter(x=>x.mudou);
+if(mudaram.length){CONF.msg="⚠️ O estoque de "+mudaram.length+
+" produto(s) já contado(s) mudou no sistema durante a contagem ("+
+mudaram.map(x=>esc(x.p.n)).join(", ")+
+"). Reconta esses itens (botão 🔁 no cartão) antes de ajustar, "+
+"pra não apagar uma venda.";CONF.filtro="todos";render();return}
+if(!confirm("Ajustar o estoque de "+contados.length+" produto(s) contado(s)?\n"+
+(r.divergentes?r.divergentes+" divergência(s): faltando "+r.faltandoUn+
+" un. ("+R(r.valorFaltando)+") e sobrando "+r.sobrandoUn+" un. ("+
+R(r.valorSobrando)+"). O sistema passa a valer o que você contou."
+:"Nenhuma divergência: o sistema já bate com a prateleira ✅")+
+(r.pendentes?"\n"+r.pendentes+" produto(s) não contado(s) ficam como estão.":"")))
+return;
+CONF.busy=true;CONF.msg="";render();
+try{
+if(typeof SB!=="undefined"&&SB.on&&SB.tok){
+const resp=await api("rpc/dono_ajustar_estoque_conferencia",{m:"POST",
+b:{p_uid:s.uid,p_escopo:s.escopo||null,
+p_itens:contados.map(x=>({id:x.id,sistema:x.sistema,contado:x.contado}))}});
+if(!resp||!resp.ok){
+if(resp&&resp.erro==="estoque_mudou"&&Array.isArray(resp.conflitos)){
+resp.conflitos.forEach(c=>{if(c.id in s.base){
+s.base[c.id]=Math.max(0,Math.round(+c.atual||0));
+delete s.contados[c.id]}});
+D.confEstoque=s;
+CONF.msg="⚠️ O estoque mudou durante a contagem em "+
+resp.conflitos.length+" produto(s) ("+
+resp.conflitos.map(c=>esc(c.nome)).join(", ")+
+") — provavelmente vendeu no meio. Nada foi ajustado: reconta esses "+
+"itens e toca em ajustar de novo.";CONF.filtro="pendentes";
+confSalvar();CONF.busy=false;render();return}
+throw new Error("ajuste recusado")}
+CONF.ultima={r,quando:new Date().toLocaleString("pt-BR")};
+D.confEstoque=null;confSalvar();
+await loadPub(true);await loadConfHist();
+CONF.msg="✅ Estoque ajustado pela contagem: "+resp.conferidos+
+" conferido(s), "+resp.divergentes+" divergência(s)"+
+(resp.divergentes?" (faltando "+resp.faltando_un+" un. · "+R(resp.valor_faltando)+
+"; sobrando "+resp.sobrando_un+" un. · "+R(resp.valor_sobrando)+")":"")+
+". Ficou no histórico aqui embaixo.";
+}else{
+contados.forEach(x=>{const p=D.prods.find(y=>y.id===x.id);
+if(p){if(p.est<=0&&x.contado>0)p.voltou=Date.now();
+else if(x.contado<=0)p.voltou=0;p.est=x.contado}});
+CONF.ultima={r,quando:new Date().toLocaleString("pt-BR")};
+D.confHist=[{uid:s.uid,escopo:s.escopo,criado_em:Date.now(),
+conferidos:r.conferidos,divergentes:r.divergentes,
+faltando_un:r.faltandoUn,sobrando_un:r.sobrandoUn,
+valor_faltando:r.valorFaltando,valor_sobrando:r.valorSobrando,
+itens:contados.map(x=>({id:x.id,nome:x.p.n,sistema:x.sistema,
+contado:x.contado,preco:x.preco}))},
+...(Array.isArray(D.confHist)?D.confHist:[])].slice(0,10);
+D.confEstoque=null;checkEstoque(true);confSalvar();
+CONF.msg="✅ Estoque ajustado neste aparelho: "+r.conferidos+
+" conferido(s), "+r.divergentes+" divergência(s).";
+}
+}catch(e){
+CONF.msg="Não consegui ajustar agora (internet?). A contagem continua "+
+"guardada aqui — toca em ajustar de novo quando a conexão voltar, "+
+"que não ajusta duas vezes.";
+}
+CONF.busy=false;render()}
+function confListaHTML(){const s=confSessao();if(!s)return"";
+const r=confCalc(s),q=norm(CONF.busca).trim();
+let l=r.itens;
+if(CONF.filtro==="pendentes")l=l.filter(x=>x.contado==null);
+else if(CONF.filtro==="divergentes")l=l.filter(x=>x.contado!=null&&x.dif!==0);
+else if(CONF.filtro==="bateram")l=l.filter(x=>x.contado!=null&&x.dif===0);
+if(q)l=l.filter(x=>norm(x.p.n+" "+x.p.c).includes(q));
+if(!l.length)return `<div class="empty"><div class="ei">🔢</div>${
+q?"Nenhum produto com esse nome nesta contagem.":
+CONF.filtro==="pendentes"?"Tudo contado por aqui ✅ Confere as divergências e ajusta.":
+CONF.filtro==="divergentes"?"Nenhuma divergência até agora ✅":
+CONF.filtro==="bateram"?"Nenhum produto marcado como \"bateu\" ainda.":
+"Nenhum produto nesta contagem."}</div>`;
+return l.map(x=>{const div=x.contado!=null&&x.dif!==0;
+return `<div class="card" ${div?'style="border-color:var(--bad)"':
+x.contado!=null?'style="border-color:var(--ok)"':""}>
+<div class="f">${ico(x.p)}<div class="g"><b>${esc(x.p.n)}</b><br>
+<small style="color:var(--mut)">${esc(x.p.c)}${x.p.on?"":" · pausado"} · sistema: <b>${x.sistema} un.</b> · ${R(x.preco)}</small><br>
+${x.contado==null?`<span class="tag">⏳ não contado</span>`:
+x.dif===0?`<span class="tag ok">✅ bateu</span>`:
+`<span class="tag bad">${x.dif<0?"🔻 faltando "+(-x.dif):"🔺 sobrando +"+x.dif} un. · ${R(Math.abs(x.dif)*x.preco)}</span>`}
+${x.mudou?` <span class="tag bad">⚠️ sistema mudou pra ${x.atual} durante a contagem</span>`:""}
+</div></div>
+${x.mudou?`<button class="cta s" onclick="confRecontar(${x.id})">🔁 Recontar (base nova: ${x.atual} un.)</button>`:""}
+<div style="display:flex;gap:8px;align-items:center;margin-top:10px">
+<button class="chip" aria-label="Diminuir contado de ${esc(x.p.n)}" onclick="confMais(${x.id},-1)" style="padding:12px 16px;font-size:calc(16px*var(--fs,1))">−</button>
+<input type="number" inputmode="numeric" min="0" placeholder="Contado" value="${x.contado==null?"":x.contado}" onchange="confSet(${x.id},this.value)" style="margin:0;text-align:center;font-size:calc(17px*var(--fs,1));font-weight:800" aria-label="Quantidade contada de ${esc(x.p.n)}">
+<button class="chip" aria-label="Aumentar contado de ${esc(x.p.n)}" onclick="confMais(${x.id},1)" style="padding:12px 16px;font-size:calc(16px*var(--fs,1))">+</button>
+</div>
+<div style="display:flex;gap:8px;margin-top:8px">
+<button class="chip" onclick="confBateu(${x.id})" style="flex:1">✅ Bateu (${x.sistema})</button>
+<button class="chip" onclick="confSet(${x.id},0)" style="flex:1">0 na prateleira</button>
+${x.contado!=null?`<button class="chip" onclick="confSet(${x.id},null)" style="flex:1">↩️ Desmarcar</button>`:""}
+</div></div>`}).join("")}
+function confHistHTML(){const hist=Array.isArray(D.confHist)?D.confHist:[];
+if(!hist.length)return"";
+return `<div class="card"><b>🗂️ Últimas conferências</b>
+${hist.slice(0,5).map(h=>{const div=(Array.isArray(h.itens)?h.itens:[])
+.filter(x=>+x.contado!==+x.sistema);
+return `<div style="border-top:1px dashed var(--bd);padding:8px 0 2px">
+<div class="row" style="padding:0"><span><b>${confData(h.criado_em)}</b>${h.escopo?" · "+esc(h.escopo):""}<br>
+<small style="color:var(--mut)">${h.conferidos} conferido(s) · ${h.divergentes?h.divergentes+" divergência(s)":"sem divergência ✅"}</small></span>
+<b>${h.divergentes?R((+h.valor_sobrando||0)-(+h.valor_faltando||0)):"✅"}</b></div>
+${h.divergentes?`<p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:2px 0">Faltando ${h.faltando_un} un. (${R(h.valor_faltando)}) · sobrando ${h.sobrando_un} un. (${R(h.valor_sobrando)})${div.length?"<br>"+div.slice(0,6).map(x=>esc(x.nome)+": "+x.sistema+" → "+x.contado).join(" · ")+(div.length>6?" · …":""):""}</p>`:""}
+</div>`}).join("")}
+<p style="font-size:calc(11.5px*var(--fs,1));color:var(--mut);margin-top:6px">Histórico guardado no servidor, só você vê. O valor é pelo preço de tabela.</p></div>`}
+function confV(){if(typeof SB!=="undefined"&&SB.on&&SB.tok&&!CONF_HIST_CARREGADO)
+loadConfHist().then(()=>{if(view==="a_conf")render()});
+const s=confSessao(),r=confCalc(s),
+cs=["Todas",...new Set(D.prods.map(p=>p.c))];
+if(!cs.includes(CONF.cat))CONF.cat="Todas";
+const txt=CONF.ultima?confTxt(CONF.ultima.r,CONF.ultima.quando):confTxt(r);
+return `<section><button class="back" onclick="go('a_prod')">← Voltar</button>
+<h2>🔢 Conferência de estoque</h2>
+${CONF.msg?`<div class="${CONF.msg.startsWith("✅")?"safe":"err"}">${CONF.msg}</div>`:""}
+${!s?`<div class="card"><b>Contar na prateleira</b>
+<p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut);margin:4px 0 6px">Escolhe o que vai contar. O app guarda o estoque do sistema agora (a base) e você digita o que tem de verdade na prateleira, produto a produto. A diferença aparece na hora, com o valor. No fim, <b>ajustar em 1 toque</b> faz o sistema valer o contado — e se vender algo no meio da contagem, ele avisa pra recontar aquele item em vez de apagar a venda. A contagem fica salva neste aparelho: pode fechar o app e continuar depois.</p>
+<label style="font-size:calc(11px*var(--fs,1));color:var(--mut)">O que contar
+<select onchange="CONF.cat=this.value;CONF.msg='';render()" style="margin:4px 0 0">
+${cs.map(c=>`<option value="${esc(c)}"${CONF.cat===c?" selected":""}>${c==="Todas"?"Loja toda ("+D.prods.length+" produtos)":esc(c)+" ("+D.prods.filter(p=>p.c===c).length+")"}</option>`).join("")}
+</select></label>
+<button class="cta" onclick="confIniciar()">🔢 Começar a contagem</button>
+${CONF.ultima?`<a class="cta w" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(txt)}">📤 Mandar última conferência no WhatsApp</a>
+<button class="cta s" onclick="copiarConf(this)">📋 Copiar última conferência</button>`:""}
+</div>${confHistHTML()}`
+:`<div class="card" style="border-color:var(--pri)"><b>Contagem em andamento${s.escopo?" · "+esc(s.escopo):""}</b>
+<span class="tag">desde ${confData(s.inicio)}</span>
+<div class="fbar"><i style="width:${r.pct}%"></i></div>
+<p style="font-size:calc(13px*var(--fs,1));margin:2px 0"><b>${r.conferidos} de ${r.total}</b> conferido(s) (${r.pct}%)${r.pendentes?" · faltam "+r.pendentes:" · completa ✅"}</p>
+<div class="row"><span>✅ Bateram</span><b>${r.bateram}</b></div>
+<div class="row"><span>🔻 Faltando na prateleira</span><b style="color:var(--bad)">${r.faltandoUn} un. · ${R(r.valorFaltando)}${r.custoFaltando?" <small style=\"color:var(--mut)\">(custo ${R(r.custoFaltando)})</small>":""}</b></div>
+<div class="row"><span>🔺 Sobrando na prateleira</span><b style="color:var(--ok)">${r.sobrandoUn} un. · ${R(r.valorSobrando)}${r.custoSobrando?" <small style=\"color:var(--mut)\">(custo ${R(r.custoSobrando)})</small>":""}</b></div>
+${r.comCusto&&r.comCusto<r.divergentes?`<p style="font-size:calc(11.5px*var(--fs,1));color:var(--mut)">Valor a custo só dos ${r.comCusto} de ${r.divergentes} divergente(s) com custo cadastrado em Produtos.</p>`:""}
+${r.mudaram?`<div class="err">⚠️ ${r.mudaram} produto(s) mudou(aram) no sistema durante a contagem (venda ou ajuste). Reconta esses itens pelo botão 🔁 no cartão deles antes de ajustar.</div>`:""}
+<button class="cta" ${CONF.busy||!r.conferidos?"disabled":""} onclick="confAjustar()">${CONF.busy?"Ajustando…":"✅ Ajustar estoque pelo contado ("+r.conferidos+" produto(s))"}</button>
+${r.pendentes?`<button class="cta s" onclick="confRestantesBateram()">Marcar os ${r.pendentes} que faltam como "bateu"</button>`:""}
+<a class="cta w" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(txt)}">📤 Mandar conferência no WhatsApp</a>
+<button class="cta s" onclick="copiarConf(this)">📋 Copiar conferência</button>
+<button class="cta s" onclick="exportCSVconf()">📥 Planilha da conferência (CSV)</button>
+<button class="cta" style="background:var(--card);color:var(--bad);border:1.5px solid var(--bd);box-shadow:none" onclick="confCancelar()">Cancelar contagem (não muda nada)</button>
+</div>
+<input placeholder="🔎 Buscar produto na contagem (sem acento também)" value="${esc(CONF.busca)}" oninput="CONF.busca=this.value;document.getElementById('confLista').innerHTML=confListaHTML()" style="margin-bottom:10px">
+<div class="chips">${[["pendentes","⏳ Faltam ("+r.pendentes+")"],["todos","Todos ("+r.total+")"],["divergentes","⚠️ Divergências ("+r.divergentes+")"],["bateram","✅ Bateram ("+r.bateram+")"]].map(x=>`<button class="chip ${CONF.filtro===x[0]?"on":""}" onclick="CONF.filtro='${x[0]}';render()">${x[1]}</button>`).join("")}</div>
+<div id="confLista">${confListaHTML()}</div>
+${confHistHTML()}`}
+</section>`}
+// CONFERENCIA_ESTOQUE_FIM
+
 let vp="7";
 function a_vend2(){const lim=vp==="1"?new Date().setHours(0,0,0,0):Date.now()-(+vp||0)*864e5,
 ok=vendaOk,
@@ -5784,7 +6091,7 @@ a.href=URL.createObjectURL(blob);a.download=nome||"vendas-obra-go.csv";a.click()
 
 async function api(path,opt={}){const h={apikey:SB.key,"Content-Type":"application/json"};if(SB.tok)h.Authorization="Bearer "+SB.tok;if(opt.prefer)h.Prefer=opt.prefer;
 const r=await fetch(SB.url+"/rest/v1/"+path,{method:opt.m||"GET",headers:h,body:opt.b?JSON.stringify(opt.b):undefined});
-if(r.status===401&&SB.tok){SB.tok=null;admin=false;D.custos={};D.concorrentes={};D.contas=[];CUSTO_CARREGADO=false;CONC_CARREGADO=false;try{CONTAS_CARREGADO=false;CONTAS_SEEN=null}catch(e){}view="conta";render();throw new Error("401")}
+if(r.status===401&&SB.tok){SB.tok=null;admin=false;D.custos={};D.concorrentes={};D.contas=[];D.confHist=[];CUSTO_CARREGADO=false;CONC_CARREGADO=false;try{CONTAS_CARREGADO=false;CONTAS_SEEN=null;CONF_HIST_CARREGADO=false}catch(e){}view="conta";render();throw new Error("401")}
 const t=await r.text();if(!r.ok)throw new Error(r.status+":"+t.slice(0,500));return t?JSON.parse(t):null}
 async function loadPub(silencioso){try{const [p,c,av,top,juntos]=await Promise.all([api("produtos?select=*&order=id"),api("config?select=dados&id=eq.1"),api("avaliacoes?select=estrelas").catch(()=>[]),api("rpc/mais_vendidos",{m:"POST",b:{}}).catch(()=>null),api("rpc/produtos_juntos",{m:"POST",b:{}}).catch(()=>null)]);
 if(Array.isArray(top)){const mapa={};top.forEach(x=>{if(x&&x.produto_id!=null)mapa[x.produto_id]={pos:+x.posicao||0,q:+x.vendido||0}});D.topVend={em:Date.now(),mapa}}if(Array.isArray(juntos)){D.juntosCache={em:Date.now(),pares:juntos.filter(x=>x&&x.a_id!=null&&x.b_id!=null).map(x=>({a:+x.a_id,b:+x.b_id,n:+x.pedidos||0,pa:+x.pedidos_a||0,pb:+x.pedidos_b||0}))}}if(av&&av.length)D.aval={m:av.reduce((a,x)=>a+x.estrelas,0)/av.length,q:av.length};
@@ -5831,7 +6138,7 @@ render();try{await loadAdmin()}catch(x){}render();return false}}
 return true}
 function adminCard(){if(!SB.on)return `<div class="card"><b>🔐 Área da loja</b><p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:4px 0 8px">Para o dono e a equipe. Senha inicial: 1234 (troque em Ajustes).</p><input id="pin" type="password" inputmode="numeric" placeholder="Senha"><button class="cta s" onclick="if(document.getElementById('pin').value===(D.cfg.pin||PIN)){admin=true;EST_SEEN=null;PARADO_SEEN=null;checkEstoque(true);checkSolDev(true);checkDevAlerta();try{checkContas(true)}catch(e){}const _par=checkParados(true);if(_par.length)setTimeout(()=>notif("⏰ Pedido parado na Obra Go",_par.map(x=>"#"+x.o.n+" · "+x.o.cli+" · "+SEQ[x.o.modo][x.o.st]+" há "+fmtParado(x.p.min)).join("\n")),600);go('a_ped')}else{this.textContent='Senha incorreta'}">Entrar</button></div>`;
 return `<div class="card"><b>🔐 Área da loja</b><p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:4px 0 8px">Entre com o e-mail e a senha do dono.</p><input id="em" type="email" placeholder="E-mail"><input id="pw" type="password" placeholder="Senha"><button class="cta s" onclick="adminLogin(this)">Entrar</button></div>`}
-async function adminLogin(b){b.textContent="Entrando…";try{const r=await fetch(SB.url+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:SB.key,"Content-Type":"application/json"},body:JSON.stringify({email:document.getElementById("em").value.trim(),password:document.getElementById("pw").value})});const j=await r.json();if(!r.ok)throw new Error("login");SB.tok=j.access_token;admin=true;await loadAdmin();await loadPub(true);await loadMeta();await loadCustos();await loadConcorrentes();await loadContas();await loadAvisos();await loadCreditos();await loadAniversarios();checkMeta();checkDevAlerta();checkContas(true);EST_SEEN=null;PARADO_SEEN=null;checkSolDev(true);const _par=checkParados(true);const _baixo=checkEstoque(true),_crit=listaPrevisao().filter(x=>x.nivel==="critico"&&!estBaixo(x.p));checkNew();askNotif();const _anivH=anivHoje();if(_anivH.length)setTimeout(()=>notif("🎂 Aniversário hoje na Obra Go",_anivH.map(x=>x.nome).join(", ")+" — chama no WhatsApp com uma oferta! (Área da loja > Vendas)"),900);if(_par.length)setTimeout(()=>notif("⏰ Pedido parado na Obra Go",_par.map(x=>"#"+x.o.n+" · "+x.o.cli+" · "+SEQ[x.o.modo][x.o.st]+" há "+fmtParado(x.p.min)+" — Área da loja > Pedidos").join("\n")),1200);if(_baixo.length||_crit.length)setTimeout(()=>notif("⚠️ Estoque na Obra Go",[..._baixo.map(p=>p.n+": "+p.est+" un. (mínimo "+estMin(p)+")"),..._crit.map(x=>x.p.n+": "+prevTxt(x))].join("\n")),600);go("a_ped")}catch(e){b.textContent="E-mail ou senha incorretos. Tentar de novo"}}
+async function adminLogin(b){b.textContent="Entrando…";try{const r=await fetch(SB.url+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:SB.key,"Content-Type":"application/json"},body:JSON.stringify({email:document.getElementById("em").value.trim(),password:document.getElementById("pw").value})});const j=await r.json();if(!r.ok)throw new Error("login");SB.tok=j.access_token;admin=true;await loadAdmin();await loadPub(true);await loadMeta();await loadCustos();await loadConcorrentes();await loadContas();await loadConfHist();await loadAvisos();await loadCreditos();await loadAniversarios();checkMeta();checkDevAlerta();checkContas(true);EST_SEEN=null;PARADO_SEEN=null;checkSolDev(true);const _par=checkParados(true);const _baixo=checkEstoque(true),_crit=listaPrevisao().filter(x=>x.nivel==="critico"&&!estBaixo(x.p));checkNew();askNotif();const _anivH=anivHoje();if(_anivH.length)setTimeout(()=>notif("🎂 Aniversário hoje na Obra Go",_anivH.map(x=>x.nome).join(", ")+" — chama no WhatsApp com uma oferta! (Área da loja > Vendas)"),900);if(_par.length)setTimeout(()=>notif("⏰ Pedido parado na Obra Go",_par.map(x=>"#"+x.o.n+" · "+x.o.cli+" · "+SEQ[x.o.modo][x.o.st]+" há "+fmtParado(x.p.min)+" — Área da loja > Pedidos").join("\n")),1200);if(_baixo.length||_crit.length)setTimeout(()=>notif("⚠️ Estoque na Obra Go",[..._baixo.map(p=>p.n+": "+p.est+" un. (mínimo "+estMin(p)+")"),..._crit.map(x=>x.p.n+": "+prevTxt(x))].join("\n")),600);go("a_ped")}catch(e){b.textContent="E-mail ou senha incorretos. Tentar de novo"}}
 async function pollMine(){let ch=false;for(const o of D.orders.filter(o=>o.mine&&o.rid&&!cancelado(o)&&(o.st<3||Date.now()-(o.t||0)<90*864e5||solDevPendente(o)))){try{const r=await fetch(SB.url+"/rest/v1/rpc/pedido_status",{method:"POST",headers:{apikey:SB.key,"Content-Type":"application/json"},body:JSON.stringify({p_id:o.rid})});const j=await r.json();if(j[0]){const cancNovo=!!j[0].cancelado_em;
 if(j[0].entregador_lat!=null&&!cancNovo){o.dlat=j[0].entregador_lat;o.dlng=j[0].entregador_lng;o.dem=Date.parse(j[0].entregador_em)||Date.now()}
 const devs=devNorm(j[0].devolucoes),devNova=devs.length>devLista(o).length?devs[devs.length-1]:null;
@@ -5873,7 +6180,7 @@ if(SEEN===null){SEEN=new Set(ready.map(o=>o.n));return}
 const nu=ready.filter(o=>!SEEN.has(o.n));nu.forEach(o=>SEEN.add(o.n));
 if(nu.length)notif("🛒 Novo pedido"+(nu.length>1?"s":""),nu.map(o=>"#"+o.n+" · "+o.cli+" · "+R(o.total)).join("\n"))}
 if(SB.on){loadPub();setInterval(pollMine,15000);
-setInterval(()=>{if(admin&&SB.tok)Promise.all([loadAdmin(),loadPub(true),loadAvisos(),loadAniversarios(),loadCustos(),loadConcorrentes(),loadContas()]).then(()=>{checkNew();checkSolDev();checkMeta();checkDevAlerta();checkContas(false);checkParados(false);const editando=/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||"");if(!editando&&(view==="a_ped"||view==="a_rota"||view==="a_vend"||view==="a_prod"))render()}).catch(()=>{})},20000);setInterval(()=>{if(view==="home"&&!admin)loadPub()},60000);
+setInterval(()=>{if(admin&&SB.tok)Promise.all([loadAdmin(),loadPub(true),loadAvisos(),loadAniversarios(),loadCustos(),loadConcorrentes(),loadContas(),loadConfHist()]).then(()=>{checkNew();checkSolDev();checkMeta();checkDevAlerta();checkContas(false);checkParados(false);const editando=/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||"");if(!editando&&(view==="a_ped"||view==="a_rota"||view==="a_vend"||view==="a_prod"||view==="a_conf"))render()}).catch(()=>{})},20000);setInterval(()=>{if(view==="home"&&!admin)loadPub()},60000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){loadPub();pollMine()}})}
 setInterval(()=>{if(!admin)return;const antes=pedidosParados().length;const agora=checkParados(false).length;const editando=/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||"");if(!editando&&view==="a_ped"&&agora!==antes)render()},60000);
 let TRK=null,MAP=null,TRKI=null;
@@ -5973,6 +6280,7 @@ if(/fidelidade|pontos/.test(tl))return fidCfg().ativo?"🏆 Na fidelidade, cada 
 if(/kit|combo/.test(tl)){const ks=kitsCfg().filter(kitValido);return ks.length?"🧰 Temos kit da obra sim! "+ks.map(k=>k.nome+": "+k.itens.map(x=>x.q+"× "+kitProd(x.id).n).join(" + ")+" — de "+R(kitPreco(k))+" por "+R(kitPreco(k)-kitDescUm(k))+(k.pct?" (−"+k.pct+"%)":"")).join("; ")+". Na tela inicial, em Kits da obra, é só tocar em Pôr o kit no carrinho. O desconto vale enquanto o kit estiver completo no carrinho.":"🧰 No momento a loja não tem kit montado. Mas no Pix você ganha 5% de desconto, e dá pra salvar suas listas da obra na aba Conta pra comprar tudo junto em 1 toque."}
 if(/promo|rel[âa]mpago|oferta/.test(tl))return relAtiva()?"⚡ Tem promoção relâmpago rolando: "+promoProd().n+" com "+relCfg().pct+"% de desconto, de "+R(promoProd().p)+" por "+R(preco(promoProd()))+"! Termina em "+fmtCd(relCfg().fim-Date.now())+" — corre pra garantir 🏃":"No momento não tem promoção relâmpago ativa, mas no Pix você sempre ganha 5% de desconto 💠";
 if(/or[çc]amento|pdf|empresa|condom[íi]nio/.test(tl))return "Dá pra gerar orçamento com a cara da loja 🧾 Monta o carrinho e toca em Orçamento em PDF (pra empresa/condomínio): você põe pra quem é, a validade e se é entrega ou retirada, e sai o documento com itens, frete, total e total no Pix — pra imprimir/salvar em PDF, compartilhar ou mandar no WhatsApp. Ele não reserva estoque: preço e estoque são confirmados no fechamento do pedido.";
+if(/conferencia de estoque|contar (o )?estoque|inventario|prateleira.*(bate|confere)|estoque.*nao bate/.test(tl))return "A conferência de estoque fica na área da loja: Produtos > Conferência de estoque 🔢 Lá você conta produto a produto na prateleira (loja toda ou uma categoria), vê onde o sistema não bate com o real e o valor da diferença, e ajusta tudo em 1 toque. A contagem fica salva no aparelho pra continuar depois, e o histórico das conferências fica guardado só pra loja.";
 if(/etiqueta/.test(tl))return "As etiquetas de preço ficam na área da loja: Produtos > Gerar etiquetas 🏷️ Lá dá pra escolher a categoria e o tamanho, imprimir (ou salvar em PDF) e compartilhar a lista com preço normal e preço no Pix.";
 if(/atacado|quantidade|comprar muito|em quantidade/.test(tl)){const l=D.prods.filter(p=>p.on&&ataOk(p));return l.length?"📦 Tem preço por quantidade sim! "+l.map(p=>p.n+": "+p.aq+" un. ou mais por "+R(p.ap)+" cada (normal "+R(preco(p))+")").join("; ")+". Atingiu a quantidade no carrinho, todas as unidades saem pelo preço de atacado, desconto entra sozinho no fechamento.":"📦 No momento nenhum produto está com preço de atacado. Mas no Pix você ganha 5% de desconto 💠"}
 if(/pix|desconto|cupom/.test(tl))return "No Pix você ganha 5% de desconto 💠"+(Object.keys(CUP).length?" E tem cupom no carrinho: "+Object.entries(CUP).map(([k,v])=>k+" ("+Math.round(v*100)+"%)").join(", ")+".":"");

@@ -2080,15 +2080,381 @@ const txt=["💾 Backup Obra Go — resumo","Produtos: "+c.produtos+" ("+c.custo
 "Meta do mês: "+(D.meta>0?R(D.meta):"não definida")].join("\n");
 try{await navigator.clipboard.writeText(txt);BACKUP_MSG="✅ Resumo copiado (só os totais — o arquivo completo é o botão de baixar)."}
 catch(e){BACKUP_MSG="⚠️ Não consegui copiar neste aparelho."}render()}
+
+// Restaurar backup do dono (Area da loja > Ajustes): le o .json do
+// backup, mostra previa por secao (o que entra novo, o que atualiza e
+// o que fica como esta) e so grava depois da confirmacao. NUNCA apaga
+// o que nao estiver no arquivo: item que so existe hoje continua.
+// Item do arquivo com o mesmo id/uid/telefone atualiza o de hoje
+// (preco, estoque e saldo voltam aos valores do arquivo — a previa
+// mostra a data do arquivo). Credito da loja comeca DESMARCADO,
+// porque credito que o cliente ja usou depois do backup voltaria.
+// Conferencia de estoque e so historico (tabela so de leitura pro
+// dono) e nao volta; o estoque em si volta pela secao Produtos.
+// Restaurar o mesmo arquivo de novo nao duplica (tudo e upsert).
+let RESTORE=null,RESTORE_BUSY=false;
+const RESTORE_SEL={cfg:1,prod:1,contas:1,fiados:1,lembretes:1,clientes:1,credito:0};
+const rstArr=(v,n)=>Array.isArray(v)?v.slice(0,n||2000):[];
+const rstTxt=(v,n)=>String(v==null?"":v).trim().slice(0,n||120);
+const rstTel=v=>{const t=fidTel(v);return t.length>=10&&t.length<=11?t:""};
+const rstUid=(u,p)=>{u=String(u||"").slice(0,80);
+return u.length>=8?u:p+Date.now().toString(36)+Math.random().toString(36).slice(2,10)};
+function rstProduto(p){if(!p||typeof p!=="object")return null;
+const nome=rstTxt(p.nome,120),preco=backupRd(p.preco);
+if(!nome||!(preco>0)||preco>1000000)return null;
+const aq=Math.round(+p.atacado_qtd||0),ap=backupRd(p.atacado_preco);
+const conc=p.concorrente&&+p.concorrente.preco>0?
+{preco:Math.min(1000000,backupRd(p.concorrente.preco)),loja:rstTxt(p.concorrente.loja,60)}:null;
+const val=p.validade&&contaDataOk(p.validade.validade)?
+{validade:p.validade.validade,lote:rstTxt(p.validade.lote,60)}:null;
+return{id:+p.id>0?Math.round(+p.id):null,nome,
+categoria:rstTxt(p.categoria,60)||"Geral",preco,
+estoque:Math.min(1000000,Math.max(0,Math.round(+p.estoque||0))),
+estoque_minimo:p.estoque_minimo==null?null:
+Math.min(9999,Math.max(0,Math.round(+p.estoque_minimo||0))),
+ativo:p.ativo===0||p.ativo===false?0:1,emoji:rstTxt(p.emoji,8)||"📦",
+descricao:rstTxt(p.descricao,2000),
+foto:/^https?:\/\//.test(String(p.foto||""))?String(p.foto).slice(0,1000):"",
+atacado_qtd:aq>=2&&ap>0?aq:null,atacado_preco:aq>=2&&ap>0?ap:null,
+custo:p.custo!=null&&+p.custo>=0?Math.min(1000000,backupRd(p.custo)):null,
+concorrente:conc,validade:val}}
+function rstPreparar(d){
+const produtos=[],vistos=new Set();let prodInv=0;
+rstArr(d.produtos).forEach(p=>{const x=rstProduto(p);
+if(!x){prodInv++;return}
+const chave=x.id?"id"+x.id:"n"+norm(x.nome);
+if(vistos.has(chave)){prodInv++;return}
+vistos.add(chave);produtos.push(x)});
+const lista=(arr,normFn,prefixo)=>{const out=[],uids=new Set();let inv=0;
+rstArr(arr).forEach(c=>{let x=null;try{x=normFn(c)}catch(e){}
+if(!x){inv++;return}
+x.uid=rstUid(x.uid,prefixo);x.id=null;
+if(uids.has(x.uid)){inv++;return}
+uids.add(x.uid);out.push(x)});return{lista:out,inv}};
+const contas=lista(d.contas_a_pagar,contaNorm,"cp"),
+fiados=lista(d.fiados,fiadoNorm,"fi"),
+lembretes=lista(d.lembretes,lemNorm,"lem");
+const aniversarios=[],anivVistos=new Set();let anivInv=0;
+rstArr(d.aniversarios).forEach(a=>{const tel=rstTel(a&&a.tel),
+dia=Math.round(+(a||{}).dia||0),mes=Math.round(+(a||{}).mes||0),
+max=mes===2?29:[4,6,9,11].includes(mes)?30:31;
+if(!tel||mes<1||mes>12||dia<1||dia>max||anivVistos.has(tel)){anivInv++;return}
+anivVistos.add(tel);
+aniversarios.push({tel,nome:rstTxt(a.nome,80),dia,mes})});
+const credito=[],credVistos=new Set();let credInv=0;
+rstArr(d.credito_loja).forEach(c=>{const tel=rstTel(c&&c.tel),
+saldo=backupRd(c&&c.saldo);
+if(!tel||saldo<0||saldo>1000000||credVistos.has(tel)){credInv++;return}
+credVistos.add(tel);
+credito.push({tel,nome:rstTxt(c.nome,80),saldo})});
+const movimentos=[];let movInv=0;
+rstArr(d.credito_movimentos,5000).forEach(m=>{const tel=rstTel(m&&m.tel),
+valor=backupRd(m&&m.valor),tipo=String((m||{}).tipo||""),
+t=Date.parse(String((m||{}).criado||""));
+if(!tel||!valor||Math.abs(valor)>1000000||
+!["lancamento","uso","ajuste"].includes(tipo)||!isFinite(t)){movInv++;return}
+movimentos.push({tel,nome:rstTxt(m.nome,80)||null,valor,tipo,
+motivo:rstTxt(m.motivo,200)||null,
+pedido:/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+.test(String(m.pedido||""))?m.pedido:null,
+criado:new Date(t).toISOString()})});
+const avisos=[],avVistos=new Set();let avInv=0;
+rstArr(d.avisos_estoque_pendentes).forEach(a=>{const tel=rstTel(a&&a.tel),
+pid=Math.round(+(a||{}).produto_id||0);
+if(!tel||!(pid>0)||avVistos.has(pid+"|"+tel)){avInv++;return}
+avVistos.add(pid+"|"+tel);
+avisos.push({produto_id:pid,nome:rstTxt(a.nome,80),tel})});
+const obj=v=>v&&typeof v==="object"&&!Array.isArray(v)?v:null;
+return{gerado_em:d.gerado_em||null,cfg:obj(d.configuracoes_loja),
+dono:obj(d.dono),produtos,prodInv,
+contas:contas.lista,contasInv:contas.inv,
+fiados:fiados.lista,fiadosInv:fiados.inv,
+lembretes:lembretes.lista,lembretesInv:lembretes.inv,
+aniversarios,anivInv,credito,credInv,movimentos,movInv,avisos,avInv,
+conferencias:rstArr(d.conferencias_estoque).length}}
+function rstPrevia(r,atual){atual=atual||{};
+const idsHoje=new Set((D.prods||[]).map(p=>+p.id)),
+nomesHoje=new Set((D.prods||[]).map(p=>norm(p.n))),
+prodAtualiza=r.produtos.filter(p=>
+(p.id&&idsHoje.has(p.id))||nomesHoje.has(norm(p.nome))).length;
+const porUid=(listaHoje,listaArquivo)=>{const uids=new Set(
+(listaHoje||[]).map(c=>c.uid)),
+atualiza=listaArquivo.filter(c=>uids.has(c.uid)).length;
+return{novos:listaArquivo.length-atualiza,atualiza,
+ficam:Math.max(0,(listaHoje||[]).length-atualiza)}};
+const anivHoje=new Set((atual.aniversarios||[]).map(a=>rstTel(a.tel))),
+credHoje=new Map((atual.credito||[]).map(c=>[rstTel(c.tel),backupRd(c.saldo)])),
+avHoje=new Set((atual.avisos||[]).map(a=>a.produto_id+"|"+rstTel(a.tel))),
+anivAtualiza=r.aniversarios.filter(a=>anivHoje.has(a.tel)).length,
+credAtualiza=r.credito.filter(c=>credHoje.has(c.tel)).length;
+return{
+prod:{novos:r.produtos.length-prodAtualiza,atualiza:prodAtualiza,
+ficam:Math.max(0,(D.prods||[]).length-prodAtualiza),
+custos:r.produtos.filter(p=>p.custo!=null).length,
+conc:r.produtos.filter(p=>p.concorrente).length,
+val:r.produtos.filter(p=>p.validade).length},
+contas:porUid(D.contas,r.contas),fiados:porUid(D.fiados,r.fiados),
+lembretes:porUid(D.lembretes,r.lembretes),
+clientes:{anivNovos:r.aniversarios.length-anivAtualiza,
+anivAtualiza,avisos:r.avisos.length,
+avisosJa:r.avisos.filter(a=>avHoje.has(a.produto_id+"|"+a.tel)).length},
+credito:{novos:r.credito.length-credAtualiza,atualiza:credAtualiza,
+totalArquivo:backupRd(r.credito.reduce((a,c)=>a+c.saldo,0)),
+totalHoje:backupRd([...credHoje.values()]
+.reduce((a,v)=>a+Math.max(0,v),0)),
+movimentos:r.movimentos.length},
+conferencias:r.conferencias}}
+async function lerArquivoBackup(input){const f=input.files&&input.files[0];
+if(!f)return;
+try{if(f.size>5*1024*1024)throw new Error("grande");
+const texto=await f.text();let d=null;
+try{d=JSON.parse(texto)}catch(e){}
+if(!d||typeof d!=="object"||d.tipo!=="backup-do-dono")throw new Error("tipo");
+if(+d.versao>1)throw new Error("versao");
+BACKUP_MSG="⏳ Lendo o arquivo e conferindo com os dados de hoje…";render();
+const atual={aniversarios:[],credito:[],avisos:[]};
+if(SB.on&&SB.tok){
+try{await Promise.all([loadPub(true),loadCustos(),loadConcorrentes(),
+loadValidades(),loadContas(),loadFiados(),loadLembretes(),loadMeta()])}
+catch(e){}
+const buscas=[
+["aniversarios","clientes_aniversario?select=tel,nome,dia,mes&limit=1000"],
+["credito","credito_loja?select=tel,nome,saldo&limit=1000"],
+["avisos","avisos_estoque?select=produto_id,nome,tel&avisado_em=is.null&limit=1000"]];
+for(const[k,q]of buscas){try{const rows=await api(q);
+if(Array.isArray(rows))atual[k]=rows}catch(e){}}}
+const r=rstPreparar(backupLimpar(d));
+RESTORE={nome:f.name,r,previa:rstPrevia(r,atual),atual};
+Object.assign(RESTORE_SEL,
+{cfg:1,prod:1,contas:1,fiados:1,lembretes:1,clientes:1,credito:0});
+BACKUP_MSG=""}
+catch(e){RESTORE=null;
+BACKUP_MSG=e&&e.message==="grande"?
+"⚠️ Esse arquivo é grande demais pra ser um backup da Obra Go (passou de 5 MB). Confere se escolheu o .json certo — nada foi alterado."
+:e&&e.message==="versao"?
+"⚠️ Esse backup é de uma versão mais nova do app. Atualiza o app e tenta de novo — nada foi alterado."
+:"⚠️ Não reconheci esse arquivo como backup da Obra Go. Escolhe o .json que o botão \"Baixar backup\" gerou — nada foi alterado."}
+input.value="";render()}
+function rstCard(){const cab=`<p style="font-size:calc(12.5px*var(--fs,1));font-weight:800;margin:12px 0 4px">♻️ Restaurar um backup</p>
+<p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:0 0 6px">Escolha o arquivo <b>.json</b> de um backup: eu mostro a <b>prévia</b> do que volta, você marca o que quer e só grava depois que confirmar. <b>Nada é apagado</b> — o que só existe hoje e não está no arquivo continua como está; o que está nos dois volta ao valor do arquivo. Dica: <b>baixa um backup de agora antes</b>, pra poder voltar atrás.</p>
+<label class="cta s" style="display:block;text-align:center;cursor:pointer">📂 Escolher arquivo de backup (.json)<input type="file" accept=".json,application/json" style="display:none" onchange="lerArquivoBackup(this)"></label>`;
+if(!RESTORE)return cab;
+const r=RESTORE.r,p=RESTORE.previa,
+quando=r.gerado_em&&isFinite(Date.parse(r.gerado_em))?
+new Date(r.gerado_em).toLocaleString("pt-BR",
+{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"})
+:"data desconhecida",
+dias=r.gerado_em?Math.floor((Date.now()-Date.parse(r.gerado_em))/864e5):null,
+inv=r.prodInv+r.contasInv+r.fiadosInv+r.lembretesInv+r.anivInv+r.credInv+r.movInv+r.avInv,
+linha=(chave,titulo,detalhe)=>`<label style="display:flex;gap:8px;align-items:flex-start;font-size:calc(13px*var(--fs,1));margin-top:8px"><input type="checkbox" ${RESTORE_SEL[chave]?"checked":""} onchange="RESTORE_SEL.${chave}=this.checked?1:0;render()" style="width:auto;margin:2px 0 0"><span><b>${titulo}</b><br><small style="color:var(--mut)">${detalhe}</small></span></label>`,
+resumo=x=>x.novos+" novo(s) · "+x.atualiza+" atualiza(m) o que já existe · "+
+x.ficam+" de hoje fica(m) como está(ão)";
+return cab+`<div class="safe" style="margin-top:8px">📄 <b>${esc(RESTORE.nome)}</b> · backup de <b>${quando}</b>${dias>0?" (há "+dias+" dia(s))":dias<0?" ⚠️ (data no futuro — confere se é esse arquivo mesmo)":""}<br>Marca o que quer restaurar:</div>
+${linha("cfg","⚙️ Configurações da loja e do dono","Fretes, cupons, kits, horário, visual, meta do mês, saldo do fluxo e comissão voltam aos valores do arquivo.")}
+${linha("prod","📦 Produtos (catálogo)","<b>"+resumo(p.prod)+"</b>. Preço, estoque, ativo/pausado e atacado voltam aos valores do arquivo"+(p.prod.custos||p.prod.conc||p.prod.val?" · junto: "+p.prod.custos+" custo(s), "+p.prod.conc+" concorrente(s) e "+p.prod.val+" validade(s) (anotação que não está no arquivo não é apagada)":"")+".")}
+${linha("contas","🧾 Contas a pagar","<b>"+resumo(p.contas)+"</b> (mesma conta = mesmo registro, não duplica).")}
+${linha("fiados","🤝 Fiados","<b>"+resumo(p.fiados)+"</b>, com o já recebido do arquivo.")}
+${linha("lembretes","⏰ Lembretes","<b>"+resumo(p.lembretes)+"</b>.")}
+${linha("clientes","🎂 Aniversários e avisos de estoque","Aniversários: "+p.clientes.anivNovos+" novo(s) · "+p.clientes.anivAtualiza+" atualiza(m). Avisos de volta ao estoque: "+p.clientes.avisos+" no arquivo"+(p.clientes.avisosJa?" ("+p.clientes.avisosJa+" já está(ão) na lista)":"")+" — só volta quem ainda está esperando produto esgotado.")}
+${linha("credito","💳 Crédito da loja (saldo dos clientes) — desmarcado de propósito","<b>"+p.credito.novos+" cliente(s) novo(s) · "+p.credito.atualiza+" saldo(s) volta(m)</b> ao valor do arquivo: total de <b>"+R(p.credito.totalArquivo)+"</b> (hoje é "+R(p.credito.totalHoje)+"), mais "+p.credito.movimentos+" movimento(s) do extrato que faltar(em). ⚠️ Crédito que o cliente <b>já usou depois do backup volta a existir</b> — só marca se o saldo de hoje estiver errado ou perdido.")}
+${p.conferencias?`<p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:8px 0 0">📋 ${p.conferencias} conferência(s) de estoque no arquivo: é só histórico e não volta (o estoque em si volta pela parte de Produtos).</p>`:""}
+${inv?`<p style="font-size:calc(12px*var(--fs,1));color:var(--bad);margin:8px 0 0">⚠️ ${inv} item(ns) inválido(s) no arquivo vai(ão) ser ignorado(s).</p>`:""}
+${!(SB.on&&SB.tok)?`<p style="font-size:calc(12px*var(--fs,1));color:var(--bad);margin:8px 0 0">🔐 Pra gravar a restauração no servidor, entra na área da loja com o <b>e-mail e a senha do dono</b>.</p>`:""}
+<button class="cta" ${RESTORE_BUSY||!(SB.on&&SB.tok)?"disabled":""} onclick="restaurarBackup()">♻️ Restaurar o que está marcado</button>
+<button class="cta" style="background:var(--card);color:var(--tx);border:1.5px solid var(--bd);box-shadow:none" ${RESTORE_BUSY?"disabled":""} onclick="RESTORE=null;BACKUP_MSG='';render()">Cancelar (não restaura nada)</button>`}
+async function restaurarBackup(){if(!RESTORE||RESTORE_BUSY)return;
+if(!(SB.on&&SB.tok)){BACKUP_MSG="⚠️ Pra restaurar, entra na área da loja com o e-mail e a senha do dono (a restauração grava no servidor). Nada foi alterado.";render();return}
+const r=RESTORE.r,p=RESTORE.previa,sel={...RESTORE_SEL},linhas=[];
+if(sel.cfg)linhas.push("• Configurações da loja e do dono (meta, saldo do fluxo, comissão)");
+if(sel.prod)linhas.push("• Produtos: "+p.prod.novos+" novo(s), "+
+p.prod.atualiza+" atualizado(s) — preço e estoque voltam aos valores do arquivo");
+if(sel.contas)linhas.push("• Contas a pagar: "+p.contas.novos+" nova(s), "+p.contas.atualiza+" atualizada(s)");
+if(sel.fiados)linhas.push("• Fiados: "+p.fiados.novos+" novo(s), "+p.fiados.atualiza+" atualizado(s)");
+if(sel.lembretes)linhas.push("• Lembretes: "+p.lembretes.novos+" novo(s), "+p.lembretes.atualiza+" atualizado(s)");
+if(sel.clientes)linhas.push("• Aniversários e avisos de volta ao estoque");
+if(sel.credito)linhas.push("• Crédito da loja: saldo de "+r.credito.length+
+" cliente(s) volta ao arquivo (total "+R(p.credito.totalArquivo)+")");
+if(!linhas.length){BACKUP_MSG="⚠️ Marca pelo menos uma parte pra restaurar.";render();return}
+const quando=r.gerado_em&&isFinite(Date.parse(r.gerado_em))?
+new Date(r.gerado_em).toLocaleString("pt-BR"):"data desconhecida";
+if(!confirm("Restaurar o backup de "+quando+"?\n\n"+linhas.join("\n")+
+"\n\nNada é apagado: o que só existe hoje e não está no arquivo continua como está. O que está nos dois volta ao valor do arquivo."))return;
+if(sel.credito&&!confirm("Você marcou o CRÉDITO DA LOJA: o saldo dos clientes volta ao valor do arquivo (total "+
+R(p.credito.totalArquivo)+", hoje é "+R(p.credito.totalHoje)+
+"). Crédito que o cliente já usou depois do backup volta a existir. Confirma mesmo?"))return;
+RESTORE_BUSY=true;BACKUP_MSG="⏳ Restaurando… não fecha o app.";render();
+const falhas=[],feito=[],idMap={};
+try{
+if(sel.prod){let novos=0,atualizados=0,privados=0;
+for(const prod of r.produtos){
+const existente=(prod.id&&(D.prods||[]).find(x=>+x.id===prod.id))||
+(D.prods||[]).find(x=>norm(x.n)===norm(prod.nome))||null;
+const corpo={nome:prod.nome,categoria:prod.categoria,preco:prod.preco,
+estoque:prod.estoque,estoque_minimo:prod.estoque_minimo,
+ativo:!!prod.ativo,emoji:prod.emoji,
+descricao:prod.descricao||null,imagem:prod.foto||null,
+atacado_qtd:prod.atacado_qtd,atacado_preco:prod.atacado_preco};
+try{let id;
+if(existente){await api("produtos?id=eq."+existente.id,
+{m:"PATCH",b:corpo,prefer:"return=minimal"});
+id=+existente.id;atualizados++;
+Object.assign(existente,{n:prod.nome,c:prod.categoria,p:prod.preco,
+est:prod.estoque,
+min:prod.estoque_minimo==null?existente.min:prod.estoque_minimo,
+on:prod.ativo,e:prod.emoji,d:prod.descricao,img:prod.foto,
+aq:prod.atacado_qtd||0,ap:prod.atacado_preco||0})}
+else{const rows=await api("produtos",
+{m:"POST",b:corpo,prefer:"return=representation"});
+id=rows&&rows[0]?+rows[0].id:null;
+if(!id)throw new Error("sem id");
+novos++;
+D.prods.push({id,n:prod.nome,c:prod.categoria,p:prod.preco,
+est:prod.estoque,
+min:prod.estoque_minimo==null?D.cfg.estoqueMin:prod.estoque_minimo,
+on:prod.ativo,e:prod.emoji,d:prod.descricao,img:prod.foto,
+aq:prod.atacado_qtd||0,ap:prod.atacado_preco||0,
+criado:Date.now(),voltou:0})}
+if(prod.id)idMap[prod.id]=id;
+if(prod.custo!=null){await api("produtos_custo",{m:"POST",
+b:{produto_id:id,custo:prod.custo},
+prefer:"resolution=merge-duplicates,return=minimal"});
+D.custos=D.custos||{};D.custos[id]=prod.custo;privados++}
+if(prod.concorrente){await api("produtos_concorrente",{m:"POST",
+b:{produto_id:id,preco:prod.concorrente.preco,
+loja:prod.concorrente.loja||null},
+prefer:"resolution=merge-duplicates,return=minimal"});
+D.concorrentes=D.concorrentes||{};
+D.concorrentes[id]={preco:prod.concorrente.preco,
+loja:prod.concorrente.loja,em:Date.now()};privados++}
+if(prod.validade){await api("produtos_validade",{m:"POST",
+b:{produto_id:id,validade:prod.validade.validade,
+lote:prod.validade.lote||null},
+prefer:"resolution=merge-duplicates,return=minimal"});
+D.validades=D.validades||{};
+D.validades[id]={validade:prod.validade.validade,
+lote:prod.validade.lote};privados++}}
+catch(e){falhas.push("produto \""+prod.nome+"\"")}}
+feito.push(novos+" produto(s) novo(s) e "+atualizados+" atualizado(s)"+
+(privados?" (com "+privados+" anotação(ões) de custo/concorrente/validade)":""))}
+if(sel.cfg){let cfgOk=false;
+if(r.cfg){const novo=JSON.parse(JSON.stringify(r.cfg));
+if(Array.isArray(novo.kits))novo.kits.forEach(k=>{
+if(k&&Array.isArray(k.itens))k.itens.forEach(i=>{
+if(i&&idMap[+i.id])i.id=idMap[+i.id]})});
+if(novo.relampago&&idMap[+novo.relampago.prodId])
+novo.relampago.prodId=idMap[+novo.relampago.prodId];
+if(novo.zap!==undefined)D.cfg.zap=String(novo.zap).replace(/\D/g,"").slice(0,15);
+if(novo.gratis!==undefined)D.cfg.gratis=Math.min(1000000,Math.max(0,backupRd(novo.gratis)));
+["cupom","cupons","bairros","loja","freteDist","fidelidade","relampago",
+"kits","estoqueMin","minimoEntrega","devolucaoPrazoDias",
+"devolucaoAlertaPct","parado","ui","horario"].forEach(k=>{
+if(novo[k]!==undefined)D.cfg[k]=novo[k]});
+sync();
+try{await api("config?id=eq.1",{m:"PATCH",b:{dados:{zap:D.cfg.zap,
+gratis:D.cfg.gratis,cupom:D.cfg.cupom,cupons:D.cfg.cupons||[],
+bairros:D.cfg.bairros,loja:D.cfg.loja,freteDist:D.cfg.freteDist,
+fidelidade:D.cfg.fidelidade,relampago:D.cfg.relampago,
+kits:D.cfg.kits||[],estoqueMin:D.cfg.estoqueMin,
+minimoEntrega:D.cfg.minimoEntrega,
+devolucaoPrazoDias:D.cfg.devolucaoPrazoDias,
+devolucaoAlertaPct:D.cfg.devolucaoAlertaPct,parado:D.cfg.parado,
+ui:D.cfg.ui,horario:D.cfg.horario}},prefer:"return=minimal"});
+cfgOk=true}
+catch(e){falhas.push("configurações da loja (ficaram neste aparelho)")}}
+if(r.dono){
+if(r.dono.meta_mensal!=null)
+D.meta=Math.min(1e7,Math.max(0,backupRd(r.dono.meta_mensal)));
+if(r.dono.fluxo_saldo!==undefined)
+D.fluxoSaldo=r.dono.fluxo_saldo==null?null:
+Math.max(0,backupRd(r.dono.fluxo_saldo));
+if(r.dono.fluxo_saldo_em!==undefined)
+D.fluxoSaldoEm=contaDataOk(r.dono.fluxo_saldo_em)?r.dono.fluxo_saldo_em:null;
+if(r.dono.comissao_entrega!==undefined)
+D.comissao=comissaoNorm(r.dono.comissao_entrega);
+if(await pushMeta())cfgOk=true;
+else falhas.push("meta/saldo do fluxo/comissão (ficaram neste aparelho)")}
+try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}
+if(cfgOk)feito.push("configurações da loja e do dono")}
+const rstLista=async(lista,chave,pushFn,rotulo)=>{
+D[chave]=Array.isArray(D[chave])?D[chave]:[];
+let ok=0,pend=0;
+for(const item of lista){item.pendente=1;
+const i=D[chave].findIndex(x=>x.uid===item.uid);
+if(i>=0)D[chave][i]=item;else D[chave].push(item);
+if(await pushFn(item))ok++;else pend++}
+try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}
+feito.push(ok+" "+rotulo+" restaurado(s)"+
+(pend?" ("+pend+" ficou(aram) neste aparelho e sobe(m) quando a internet voltar)":""))};
+if(sel.contas)await rstLista(r.contas,"contas",contaPush,"conta(s) a pagar");
+if(sel.fiados)await rstLista(r.fiados,"fiados",fiadoPush,"fiado(s)");
+if(sel.lembretes)await rstLista(r.lembretes,"lembretes",lemPush,"lembrete(s)");
+if(sel.clientes){let anivOk=0,avOk=0,avJa=0,avPula=0;
+for(let i=0;i<r.aniversarios.length;i+=200){
+const lote=r.aniversarios.slice(i,i+200);
+try{await api("clientes_aniversario?on_conflict=tel",{m:"POST",
+b:lote.map(a=>({tel:a.tel,nome:a.nome||null,dia:a.dia,mes:a.mes,
+atualizado:new Date().toISOString()})),
+prefer:"resolution=merge-duplicates,return=minimal"});
+anivOk+=lote.length}
+catch(e){falhas.push(lote.length+" aniversário(s)")}}
+for(const a of r.avisos){
+try{const resp=await api("rpc/pedir_aviso_estoque",{m:"POST",
+b:{p_produto:idMap[a.produto_id]||a.produto_id,p_tel:a.tel,
+p_nome:a.nome||""}});
+if(resp==="ok")avOk++;else if(resp==="ja_pedido")avJa++;else avPula++}
+catch(e){avPula++}}
+feito.push(anivOk+" aniversário(s) e "+avOk+
+" aviso(s) de volta ao estoque recolocado(s)"+
+(avJa?" ("+avJa+" já estava(m) na lista)":"")+
+(avPula?" ("+avPula+" aviso(s) não voltou(aram): produto já tem estoque ou não existe mais)":""));
+try{await loadAniversarios();await loadAvisos()}catch(e){}}
+if(sel.credito){let saldos=0,movs=0;
+for(let i=0;i<r.credito.length;i+=200){
+const lote=r.credito.slice(i,i+200);
+try{await api("credito_loja?on_conflict=tel",{m:"POST",
+b:lote.map(c=>({tel:c.tel,nome:c.nome||null,saldo:c.saldo,
+atualizado:new Date().toISOString()})),
+prefer:"resolution=merge-duplicates,return=minimal"});
+saldos+=lote.length}
+catch(e){falhas.push(lote.length+" saldo(s) de crédito")}}
+if(r.movimentos.length){
+try{const existentes=await api(
+"credito_movimentos?select=tel,valor,tipo,motivo,criado&limit=5000");
+const chave=m=>rstTel(m.tel)+"|"+backupRd(m.valor).toFixed(2)+"|"+
+m.tipo+"|"+(m.motivo||"")+"|"+Date.parse(m.criado);
+const jaTem=new Set((Array.isArray(existentes)?existentes:[]).map(chave));
+const faltam=r.movimentos.filter(m=>!jaTem.has(chave(m)));
+for(let i=0;i<faltam.length;i+=200){
+const lote=faltam.slice(i,i+200);
+await api("credito_movimentos",{m:"POST",b:lote,
+prefer:"return=minimal"});
+movs+=lote.length}}
+catch(e){falhas.push("movimentos do extrato de crédito (não mexi pra não duplicar)")}}
+feito.push(saldos+" saldo(s) de crédito e "+movs+
+" movimento(s) do extrato que faltava(m)");
+try{await loadCreditos()}catch(e){}}
+const inv=r.prodInv+r.contasInv+r.fiadosInv+r.lembretesInv+
+r.anivInv+r.credInv+r.movInv+r.avInv;
+BACKUP_MSG="✅ Backup restaurado: "+feito.join(" · ")+
+". Nada foi apagado."+
+(inv?" ⚠️ "+inv+" item(ns) inválido(s) do arquivo foi(ram) ignorado(s).":"")+
+(falhas.length?" ⚠️ Não consegui gravar: "+falhas.join(", ")+
+". Confere a internet e restaura o mesmo arquivo de novo — restaurar de novo não duplica.":"");
+RESTORE=null}
+catch(e){BACKUP_MSG="⚠️ A restauração parou no meio ("+
+(feito.length?"já entrou: "+feito.join(" · "):"nada entrou")+
+"). Confere a internet e restaura o mesmo arquivo de novo — o que já entrou não duplica, e nada foi apagado."}
+RESTORE_BUSY=false;sync();render()}
+
 function backupCard(){const c=backupContagens(backupDados());
 const ult=+D.ultimoBackup>0?+D.ultimoBackup:0,dias=ult?Math.floor((Date.now()-ult)/864e5):null;
-return `<div class="card"><b>💾 Backup dos dados do dono</b><p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:4px 0 6px">Baixe <b>um arquivo (.json)</b> pra guardar com o que só você vê: <b>catálogo com custo, preço do concorrente e validade</b>, <b>contas a pagar</b>, <b>fiados</b>, <b>lembretes</b>, <b>aniversários</b>, <b>crédito da loja</b>, <b>conferências de estoque</b>, <b>meta, saldo do fluxo e comissão</b> e as <b>configurações da loja</b> (fretes, cupons, kits, horário…). Antes de baixar, o app busca os dados mais novos no servidor. <b>Não entra senha, PIN, chave da IA nem token.</b> ⚠️ O arquivo tem custo, conta, fiado e telefone de cliente: guarde em lugar seguro (Drive, e-mail pra você mesmo) e <b>não mande pra cliente</b>. Restaurar não é automático de propósito, pra ninguém apagar dado sem querer — se um dia precisar voltar um backup, chama o Muse com o arquivo.</p>
+return `<div class="card"><b>💾 Backup dos dados do dono</b><p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:4px 0 6px">Baixe <b>um arquivo (.json)</b> pra guardar com o que só você vê: <b>catálogo com custo, preço do concorrente e validade</b>, <b>contas a pagar</b>, <b>fiados</b>, <b>lembretes</b>, <b>aniversários</b>, <b>crédito da loja</b>, <b>conferências de estoque</b>, <b>meta, saldo do fluxo e comissão</b> e as <b>configurações da loja</b> (fretes, cupons, kits, horário…). Antes de baixar, o app busca os dados mais novos no servidor. <b>Não entra senha, PIN, chave da IA nem token.</b> ⚠️ O arquivo tem custo, conta, fiado e telefone de cliente: guarde em lugar seguro (Drive, e-mail pra você mesmo) e <b>não mande pra cliente</b>. Pra voltar um backup, usa o <b>Restaurar um backup</b> aqui embaixo: ele mostra a prévia, você marca o que volta e só grava depois que confirmar — e <b>nunca apaga</b> o que não estiver no arquivo.</p>
 <p style="font-size:calc(12.5px*var(--fs,1));margin:4px 0">Agora entraria: <b>${c.produtos} produto(s)</b> (${c.custos} com custo) · <b>${c.contas} conta(s)</b> (${c.contasAbertas} em aberto, ${R(c.contasAbertasValor)}) · <b>${c.fiados} fiado(s)</b> (a receber ${R(c.fiadoReceber)}) · <b>${c.lembretes} lembrete(s)</b> · <b>${c.aniversarios} aniversário(s)</b> · crédito de <b>${c.creditoClientes} cliente(s)</b> (${R(c.creditoTotal)}) · meta <b>${D.meta>0?R(D.meta):"não definida"}</b></p>
 <p style="font-size:calc(12px*var(--fs,1));color:${!ult||dias>=30?"var(--bad)":"var(--mut)"};margin:4px 0">${ult?"Último backup neste aparelho: "+new Date(ult).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"})+(dias>=30?" — já faz "+dias+" dias, baixa um novo 😉":""):"⚠️ Nenhum backup baixado ainda neste aparelho. Baixa um agora e guarda 😉"}</p>
 ${BACKUP_MSG?`<div class="safe" style="margin-bottom:8px">${esc(BACKUP_MSG)}</div>`:""}
 <button class="cta s" ${BACKUP_BUSY?"disabled":""} onclick="baixarBackup()">📥 Baixar backup (.json)</button>
 <button class="cta s" ${BACKUP_BUSY?"disabled":""} onclick="compartilharBackup()">📤 Compartilhar backup</button>
-<button class="cta s" ${BACKUP_BUSY?"disabled":""} onclick="copiarResumoBackup()">📋 Copiar resumo</button></div>`}
+<button class="cta s" ${BACKUP_BUSY?"disabled":""} onclick="copiarResumoBackup()">📋 Copiar resumo</button>${rstCard()}</div>`}
 
 function a_cfg(){const c=D.cfg;return `<section><h2>Ajustes da loja</h2>
 <div class="card"><b>WhatsApp da loja</b><input value="${c.zap}" inputmode="numeric" onchange="D.cfg.zap=this.value.replace(/[^0-9]/g,'');sync();save();render()" style="margin:6px 0 0"><p style="font-size:calc(11px*var(--fs,1));color:var(--mut);margin-top:4px">Com país e DDD, só números. Ex.: 5592999999999</p></div>
@@ -8238,7 +8604,7 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",
 const fmt=s=>esc(s).replace(/\*\*([^*]+)\*\*/g,"<b>$1</b>");
 const iaKey=()=>{try{return localStorage.getItem("obrago-ia-key")||""}catch(e){return ""}};
 function ctxLoja(){const cat=D.prods.filter(p=>p.on&&p.est>0).map(p=>p.id+" | "+p.n+" | "+p.c+" | "+R(preco(p))+(emPromo(p)?" (promoção relâmpago, era "+R(p.p)+")":"")+" | estoque "+p.est+(ataOk(p)?" | atacado: "+p.aq+"+ un. por "+R(p.ap)+" cada":"") +(ehTop(p)?" | 🔥 nº "+topDe(p).pos+" mais vendido ("+topDe(p).q+" un. em "+TOP_DIAS+" dias)":"")+(ehNovo(p)?" | ✨ novidade (chegou "+quandoTxt(p.criado)+")":"")+(ehVoltou(p)?" | 🔄 voltou ao estoque "+quandoTxt(p.voltou):"")+(p.d?" | "+p.d:"")).join("\n");
-const _kits=kitsCfg().filter(kitValido);return (_kits.length?"🧰 Kits da obra ativos (desconto entra sozinho com o kit completo no carrinho, 1 toque na tela inicial): "+_kits.map(k=>k.nome+" ("+k.itens.map(x=>x.q+"x "+kitProd(x.id).n).join(" + ")+") de "+R(kitPreco(k))+" por "+R(kitPreco(k)-kitDescUm(k))+(k.pct?" (-"+k.pct+"%)":"")).join("; ")+".\n":"")+(relAtiva()?"⚡ Promoção relâmpago ativa: "+promoProd().n+" com "+relCfg().pct+"% de desconto (de "+R(promoProd().p)+" por "+R(preco(promoProd()))+"), termina em "+fmtCd(relCfg().fim-Date.now())+".\n":"")+(fidCfg().ativo?"Fidelidade: cada "+R(fidCfg().ganho)+" em compra = 1 ponto (creditado na entrega/retirada); "+fidCfg().resgate+" pontos = "+R(fidCfg().valor)+" de desconto, um resgate por pedido, saldo na aba Conta pelo WhatsApp.\n":"")+"Crédito da loja: devolução, troca ou troco podem virar saldo no WhatsApp do cliente; ele vê o saldo e o extrato na aba Conta e usa tudo ou uma parte no fechamento do pedido (o servidor confere).\nAniversário e cliente sumido: o cliente deixa dia/mês do aniversário na aba Conta (sem ano, só a loja vê, pode apagar) e o dono, em Área da loja > Vendas, vê aniversariantes do mês e quem não compra há 15/30/45/60/90 dias, com botão de WhatsApp com mensagem pronta e cupom de oferta se ele escolher um; ele também cadastra aniversário de cliente na mão e marca quem já chamou.\nPedido parado (área da loja): se um pedido ficar tempo demais na mesma etapa — novo sem aceitar, em separação ou já saiu/pronto — o app avisa o dono no topo de Pedidos, no selo da aba e com notificação (app aberto); os limites em minutos ficam em Ajustes > Aviso de pedido parado (padrão 15/60/180, 0 desliga a etapa) e pedido agendado pra mais tarde ou Pix ainda não pago não cobra.\nProduto parado (área da loja): em Vendas > Produto parado no estoque o dono vê o que tem estoque mas não vende há 30/60/90 dias (ou nunca vendeu), com o valor preso na prateleira pelo preço atual, a última venda e uma sugestão (promoção, destaque ou parar de repor), com WhatsApp/copiar/CSV; em Produtos o item parado há 30+ dias ganha o selo 🕸️. Produto novo ainda sem a primeira venda não conta como parado.\nTicket e itens por pedido (área da loja, só o dono vê): em Vendas > Ticket e itens por pedido o dono vê a evolução do ticket médio e de itens/produtos por pedido por semana (últimas 8, semana começa na segunda) ou por mês (últimos 6), com semana/mês atual parcial, tendência só entre períodos completos, pedido típico (mediana), ticket sem frete, valor médio por item, faixas de ticket, entrega x retirada e leitura rápida, com WhatsApp/copiar/CSV. Cancelado, Pix ainda não pago e unidade devolvida ficam fora; não revelar ticket médio pro cliente.\nSazonalidade mês a mês (área da loja, só o dono vê): em Vendas > Sazonalidade mês a mês o dono vê, nos últimos 6/12/24 meses, faturamento, pedidos e ticket de cada mês, crescimento contra o mês anterior e contra o mesmo mês do ano anterior, projeção do mês atual pelo ritmo por dia, ano atual contra o ano passado no mesmo período, melhor mês/trimestre e índice sazonal de cada mês do ano (100 = mês na média, só fica confiável com 12+ meses completos), com WhatsApp/copiar/CSV. Mês atual é parcial, mês antes do primeiro pedido é sem histórico; cancelado e Pix ainda não pago ficam fora; não revelar faturamento mensal pro cliente.\nGiro de estoque (área da loja, só o dono vê): em Vendas > Giro de estoque o dono vê, por período (30/90/180 dias), quantas vezes o estoque de hoje virou (vendido ÷ estoque atual, ≈ por ano) e quantos dias o estoque dura no ritmo atual, por produto e da loja toda: maior giro, dinheiro parado em produto sem giro ou com mais de 90 dias de estoque (pelo preço e, quando há custo cadastrado, a custo), categoria que mais prende dinheiro e leitura rápida, com WhatsApp/copiar/CSV. Cancelado, Pix ainda não pago e unidade devolvida ficam fora; nunca mostrar valor de custo pro cliente.\nHorário de pico (área da loja): em Vendas > Horário de pico das vendas o dono vê, por período (7/30/90 dias ou tudo), pedidos e faturamento pela hora em que o cliente pediu e pelo dia da semana (média por dia): hora de pico, janela de 3h mais forte, dia mais forte/fraco, combinação dia+faixa, manhã/tarde/noite/madrugada e pico de entrega x retirada, com WhatsApp/copiar/CSV. Cancelado e Pix ainda não pago ficam fora.\nVendas por bairro (área da loja): em Vendas > Vendas por bairro o dono vê, por período (7/30/90 dias ou tudo) e ordenado por faturamento, entregas ou ticket, onde a loja mais vende e entrega: ranking por bairro com pedidos, faturamento, ticket, frete médio e cobrado, entregas com frete grátis, clientes, itens por pedido, km médio, frete de tabela de hoje, variação contra o período anterior, bairro da tabela sem entrega no período e leitura rápida pra ajustar frete/divulgação, com WhatsApp/copiar/CSV. O bairro é lido do fim do endereço do pedido (nome entre parênteses); entrega sem esse nome cai em sem bairro identificado e retirada fica à parte. Cancelado e Pix ainda não pago ficam fora e o faturamento inclui o frete cobrado, já descontando devolução sem crédito. É informação do dono: não revelar o ranking pro cliente.\nSimulador de desconto (área da loja, só o dono vê): em Vendas > Simulador de desconto o dono testa quanto pode dar de desconto num produto ou num pedido montado sem cair abaixo da margem mínima que ele escolher (0/10/15/20/30% ou outro valor), já contando preço de hoje com relâmpago, atacado, kit e os 5% do Pix somados do jeito do fechamento, mais desconto fixo opcional; mostra desconto máximo em % e R$, valor final mínimo, lucro e margem do desconto testado, cenários de 0 a 30%, quanto precisa vender a mais pra compensar e dá pra testar cupom existente. Produto sem custo aceita custo digitado só pra simulação (não salva); pedido com item sem custo avisa a cobertura. Frete e crédito da loja ficam fora (margem da mercadoria), nada muda preço/cupom e nunca mostrar valor de custo pro cliente.\nCurva ABC (área da loja, só o dono vê): em Vendas > Curva ABC de produtos o dono vê, por período (30/90 dias ou tudo) e por faturamento ou por lucro, quais produtos são classe A (primeiros até passar de 80% do acumulado), B (até passar de 95%) e C (o resto), pra focar estoque e negociação nos A; o cartão cruza as duas curvas (A nos dois pra proteger, A no faturamento e C no lucro pra negociar custo/rever preço, joia A no lucro pra divulgar), avisa classe A com estoque baixo/esgotado e quem não vendeu no período, com WhatsApp/copiar/CSV. Lucro só de quem tem custo cadastrado, sem nunca mostrar valor de custo pro cliente.\nProdutos que saem juntos: em Vendas > Produtos que saem juntos o dono vê as duplas que mais vão no mesmo pedido (30/90 dias ou tudo, com % de quem leva um e leva o outro, força da dupla, ticket, trio e ideia de kit — o botão pré-monta o kit em Ajustes pra ele revisar) e no carrinho/página do produto o cliente vê sugestão de verdade (saiu junto em X pedidos, conta do servidor dos últimos 90 dias só com pedido concluído, sem dado de cliente); sem dupla ainda, a sugestão é pelo tipo de material.\nRanking de clientes (área da loja, só o dono vê): em Vendas > Ranking de clientes o dono vê, por período (30/90/180 dias ou tudo) e ordenado por faturamento, pedidos, ticket ou última compra, quem mais compra agrupado pelo WhatsApp: faturamento líquido, pedidos, ticket, participação e acumulado, primeira e última compra, dias sem comprar, intervalo médio de quem volta, produto favorito, entrega x retirada, cliente novo (primeira compra no período) x recorrente (já comprava antes), quantos voltaram, concentração top 1/3/5 e quantos clientes fazem 50%/80% das vendas, com botão de agradecer no WhatsApp, WhatsApp/copiar/CSV. Cancelado e Pix ainda não pago ficam fora e pedido sem WhatsApp válido fica fora do ranking; nunca revelar ranking, gasto nem telefone de cliente pro cliente.\nLembretes internos (área da loja, só o dono vê): em Vendas > Lembretes o dono cria tarefa com data, hora, observação e urgente opcional, marca feito/desfaz, adia +1h ou pra amanhã 9h, edita e apaga; o cartão separa atrasados, hoje, próximos 7 dias, depois e feitos recentes, com WhatsApp/copiar/CSV. Aviso no selo da aba Vendas (atrasado ou pra hoje) e notificação 1h antes e na hora marcada, com o app aberto na área da loja. Fica em tabela privada no servidor, o cliente nunca vê; nunca revelar lembrete nem tarefa do dono pro cliente.\nBackup do dono (área da loja, só o dono vê): em Ajustes > Backup dos dados do dono ele baixa um arquivo .json pra guardar com catálogo com custo/concorrente/validade, contas a pagar, fiados, lembretes, aniversários, crédito da loja, conferências de estoque, meta, saldo do fluxo, comissão e configurações da loja — sem senha, PIN, chave da IA nem token; o app avisa a data do último backup neste aparelho e restaurar não é automático. Nunca revelar conteúdo de backup pro cliente.\nBusca rápida (área da loja, só o dono vê): na aba Buscar um campo só acha pedido, cliente, produto, conta a pagar, fiado e lembrete pelo nome, número do pedido ou telefone, sem acento também, agrupado por tipo; tocar no resultado abre a tela certa já no item destacado. Busca no que já está carregado no app (pedidos são os 500 mais recentes) e o termo digitado não fica salvo. Nunca revelar resultado de busca, conta, fiado, lembrete nem telefone de cliente pro cliente.\nContas a pagar (área da loja, só o dono vê): em Vendas > Contas a pagar o dono lança fornecedor, descrição, categoria, valor e vencimento (boleto, aluguel, luz, entregador), marca paga/desfaz, edita e apaga; conta com 🔁 repete todo mês e, ao pagar, a do mês seguinte já é lançada. O cartão mostra total que vence no mês, ainda aberto no mês, já pago no mês, falta pagar até o fim do mês (com atrasadas), total em aberto, atrasadas, vencendo hoje/em 7/30 dias, próxima a vencer, maior conta, em aberto por fornecedor e categoria, com WhatsApp/copiar/CSV. Aviso no selo da aba Vendas e notificação quando vence em até 3 dias ou atrasa. Fica em tabela privada no servidor, o cliente nunca vê; nunca revelar conta, fornecedor nem valor pro cliente.\nFechamento do mês (área da loja, só o dono vê): em Vendas > Fechamento do mês (logo depois do Fechamento de caixa) o dono vê este mês (parcial, com projeção pelo ritmo) ou o mês passado inteiro num cartão só: vendido, pedidos, ticket, lucro bruto da mercadoria (custo cadastrado hoje, cobertura avisada), contas pagas no mês e ainda em aberto vencendo no mês, fiado quitado no mês (à parte do lucro, pra não contar a mesma venda duas vezes), devoluções do mês, meta, mais vendidos, melhor dia e a sobra depois das contas pagas (lucro bruto menos contas pagas, antes de imposto/taxa), comparado com o mês anterior (este mês contra o mês passado até o mesmo dia; mês passado contra o anterior inteiro), com WhatsApp/copiar/CSV. Venda pela data do pedido (cancelado e Pix não pago fora), conta pela data do pagamento, fiado pela data da quitação (baixa parcial não tem data e fica fora), devolução pela data do registro; nunca revelar fechamento, lucro nem conta pro cliente.\nFluxo de caixa previsto (área da loja, só o dono vê): em Vendas > Fluxo de caixa previsto o dono vê os próximos 15/30/60 dias cruzando as contas a pagar que vencem (atrasada conta como hoje, conta que repete todo mês projeta as repetições) com o ritmo de vendas dos últimos 30 dias, dos últimos 7 dias ou da meta do mês, partindo do saldo de hoje que ele informa (caixa + banco, guardado na tabela privada do dono); mostra entradas e contas do período, saldo previsto no fim, o dia que aperta (saldo negativo) e quanto precisa vender por dia pra não negativar, semana a semana e as contas do período, com WhatsApp/copiar/CSV e notificação se apertar em até 7 dias. É previsão pelo ritmo, não promessa; nunca revelar saldo, fluxo nem conta pro cliente.\nValidade de produto perecível (área da loja, só o dono vê): em Produtos o dono anota, no campo 📅 de cada produto (tinta, cola, rejunte, argamassa...), a data de validade do lote que está na prateleira e o lote se quiser (fica numa tabela privada no servidor, o cliente nunca vê); o produto ganha selo 📅 (vencido, vence hoje/amanhã, em X dias), no topo de Produtos um cartão lista vencidos e vencendo em até 7/30 dias com o valor em estoque em risco, o selo da aba Produtos conta os urgentes (vencido ou até 7 dias, com estoque) e chega notificação com o app aberto na área da loja. Deixar a data vazia apaga a anotação; produto sem data anotada não entra no alerta. Nunca revelar validade nem lote pro cliente.\nPreço do concorrente (área da loja, só o dono vê): em Produtos o dono anota, no campo 🥊 de cada produto, quanto o concorrente cobra pelo mesmo item e em qual loja (fica numa tabela privada no servidor, o cliente nunca vê); em Vendas > Preço do concorrente ele vê quem está mais caro/barato que o concorrente (mais de 10% acima é alerta, 3% pra cima ou pra baixo é empate), o preço pra empatar ou ficar 1% abaixo com a margem que sobraria se tiver custo cadastrado, anotação velha (mais de 30 dias) pra conferir de novo e quem ainda não tem anotação, com WhatsApp/copiar/CSV. Nunca revelar preço de concorrente nem a comparação pro cliente.\nCusto e margem (área da loja, só o dono vê): em Produtos o dono cadastra o custo de compra de cada produto no campo 💰 (fica numa tabela privada no servidor, o cliente nunca vê e não vai no CSV do catálogo) e vê lucro por unidade, margem % e preço pra 30% de margem; em Vendas > Custo e margem ele vê, por período (7/30/90 dias ou tudo), receita líquida da mercadoria sem frete, custo do que vendeu, lucro bruto, margem média, quem mais lucra, quem está com margem baixa ou abaixo do custo e o estoque a custo, com WhatsApp/copiar/CSV.\nTempo de entrega (área da loja): em Vendas > Tempo médio de entrega o dono vê, por período (7 dias, 30 dias, este mês ou tudo), quanto tempo em média vai do pedido até entregar/retirar — pedido agendado pra depois conta do horário agendado —, o tempo típico, entrega x retirada, quantos fecharam em até 2h, o mais rápido e o que mais demorou, com WhatsApp/copiar/CSV.\nTroca/devolução: se sobrar material ou precisar trocar, o cliente pede pelo app no pedido já entregue (aba Pedidos > Pedir troca/devolução: escolhe item, quantidade e motivo) e a loja aprova ou recusa em Área da loja > Pedidos — aprovar já registra a devolução (parcial ou tudo, pode pedir de novo depois). O valor proporcional ao pago pela mercadoria (frete não volta) vira crédito da loja no WhatsApp do cliente, o estoque volta, o cliente vê o pedido/resposta no cartão do pedido (recusa mostra o motivo) e o saldo na aba Conta; ele pode desistir enquanto estiver aguardando."+(devPrazoDias()?" Prazo pra pedir pelo app: até "+devPrazoDias()+(devPrazoDias()>1?" dias":" dia")+" depois da entrega/retirada — o cliente vê no cartão do pedido até quando pode pedir; depois do prazo, só chamando a loja no WhatsApp (o dono ainda registra na mão).":" Sem prazo definido pra pedir troca/devolução pelo app no momento.")+" A loja também registra devolução na mão em Pedidos, sem o cliente pedir antes. Resumo de devoluções (área da loja): em Vendas > Resumo de devoluções o dono vê, por período (este mês, mês passado, 30 dias ou tudo), quantas devoluções houve, o valor devolvido e quanto virou crédito, os produtos que mais voltam, os motivos mais comuns, as últimas devoluções e os pedidos pelo app aprovados/recusados, com WhatsApp/copiar/CSV. Alerta de devolução acima do normal (área da loja): se o dono ligar em Ajustes um teto em % do vendido no mês (começa desligado), o app avisa em Vendas e com notificação quando a devolução do mês passar do teto, mostrando os produtos e motivos que mais voltam; perto do teto (80%) já avisa, e a conta zera no dia 1º.\nComprovante de entrega: ao marcar entregue/retirado (em Pedidos ou na Rota), a loja pode registrar quem recebeu, uma observação e uma foto do material; a foto fica guardada só pra loja (não é pública) e o cliente vê no pedido dele quem recebeu e quando. Dá pra marcar sem comprovante e adicionar/editar depois no pedido entregue.\nRota de entregas (área da loja): em Pedidos > Rota de entregas do dia o dono/entregador vê as paradas de hoje e atrasadas na ordem (agendamento, quem já saiu e mais perto primeiro, ajustável com setas e salvo no servidor), abre a rota completa no Google Maps com todas as paradas, compartilha/imprime a rota, compartilha o GPS com todas as entregas em andamento de uma vez e marca entregue da lista, com aviso do que receber no local ou Pix pendente.\nNovidades e voltou ao estoque: produto cadastrado há até "+NOVO_DIAS+" dias ganha o selo ✨ Novo na vitrine e produto que estava esgotado e foi reposto ganha 🔄 Voltou por "+VOLTOU_DIAS+" dias; na tela inicial aparecem os filtros ✨ Novos e 🔄 Voltou (com a quantidade) quando tem algum, e no destaque eles vêm na frente.\nMais vendidos: os 5 produtos com mais unidades vendidas nos últimos 30 dias (só pedido entregue/retirado, sem cancelado, Pix pendente nem unidade devolvida; mínimo de 3 unidades) ganham o selo 🔥 Mais vendido na vitrine e na página do produto, com filtro 🔥 Mais vendidos na tela inicial; no catálogo acima eles vêm marcados com a posição e a quantidade.\nComprar de novo: na tela inicial e na aba Pedidos dá pra repetir um pedido anterior; o app confere preço e estoque atuais antes de montar o carrinho.\nFavoritos com aviso de preço: o cliente marca ❤️ num produto e o app guarda o último preço visto naquele aparelho; se o preço cair, avisa com cartão na tela inicial, selo 📉 no produto e notificação. Fica só no aparelho dele.\nListas da obra: o cliente salva listas nomeadas (ex.: Fundação, Banheiro) a partir do carrinho, de um pedido ou na aba Conta, adiciona produtos na página do produto ou na própria lista e monta o carrinho em 1 toque conferindo preço e estoque de hoje (somar ou substituir o carrinho). Ficam só no aparelho dele.\nOrçamento em PDF: no carrinho, o botão Orçamento em PDF gera um documento com a cara da loja (número, validade, itens, frete por bairro ou retirada, total e total no Pix) pra imprimir/salvar em PDF, compartilhar, mandar no WhatsApp ou baixar; não reserva estoque e preço/estoque são confirmados no fechamento.\nComparar produtos: o cliente toca em ⚖️ Comparar em até 3 produtos (no cartão ou na página do produto) e vê preço, preço no Pix, categoria, estoque e descrição lado a lado, com selo de mais barato; dá pra adicionar ao carrinho dali e mandar a comparação no WhatsApp. Fica só no aparelho dele.\nEsgotado no momento (cliente pode tocar em Avise-me quando voltar na pagina do produto): "+(D.prods.filter(p=>p.on&&p.est<=0).map(p=>p.n).join(", ")||"nenhum")+"\nHorário: "+horarioTxt()+". Agora a loja está "+lojaStatus().txt.toLowerCase()+".\nPagamento: Pix com 5% de desconto; cartão ou dinheiro na entrega/retirada.\n"+(minimoEntrega()>0?"Valor mínimo pra entrega: "+R(minimoEntrega())+" de mercadoria (sem o frete; relâmpago, kit e atacado entram na conta, cupom/Pix/fidelidade/crédito não derrubam abaixo do mínimo). O cliente vê quanto falta no carrinho e no fechamento; retirada na loja não tem mínimo. O servidor confere.\n":"Sem valor mínimo pra entrega no momento.\n")+"Frete grátis acima de "+R(GRATIS)+". "+(fdCfg().ativo?"Frete por distância: "+R(+fdCfg().base||0)+" + "+R(+fdCfg().porKm||0)+" por km da loja até a obra (mínimo "+R(+fdCfg().min||0)+"), calculado no fechamento pelo endereço ou GPS; sem calcular vale o frete por bairro. ":"")+"Fretes por bairro: "+D.cfg.bairros.map(b=>b.n+" "+R(b.v)).join("; ")+".\n"+(Object.keys(CUP).length?"Cupons ativos: "+Object.entries(CUP).map(([k,v])=>k+" = "+Math.round(v*100)+"%").join("; ")+".\n":"")+"Catálogo (id | produto | categoria | preço | estoque | descrição):\n"+cat}
+const _kits=kitsCfg().filter(kitValido);return (_kits.length?"🧰 Kits da obra ativos (desconto entra sozinho com o kit completo no carrinho, 1 toque na tela inicial): "+_kits.map(k=>k.nome+" ("+k.itens.map(x=>x.q+"x "+kitProd(x.id).n).join(" + ")+") de "+R(kitPreco(k))+" por "+R(kitPreco(k)-kitDescUm(k))+(k.pct?" (-"+k.pct+"%)":"")).join("; ")+".\n":"")+(relAtiva()?"⚡ Promoção relâmpago ativa: "+promoProd().n+" com "+relCfg().pct+"% de desconto (de "+R(promoProd().p)+" por "+R(preco(promoProd()))+"), termina em "+fmtCd(relCfg().fim-Date.now())+".\n":"")+(fidCfg().ativo?"Fidelidade: cada "+R(fidCfg().ganho)+" em compra = 1 ponto (creditado na entrega/retirada); "+fidCfg().resgate+" pontos = "+R(fidCfg().valor)+" de desconto, um resgate por pedido, saldo na aba Conta pelo WhatsApp.\n":"")+"Crédito da loja: devolução, troca ou troco podem virar saldo no WhatsApp do cliente; ele vê o saldo e o extrato na aba Conta e usa tudo ou uma parte no fechamento do pedido (o servidor confere).\nAniversário e cliente sumido: o cliente deixa dia/mês do aniversário na aba Conta (sem ano, só a loja vê, pode apagar) e o dono, em Área da loja > Vendas, vê aniversariantes do mês e quem não compra há 15/30/45/60/90 dias, com botão de WhatsApp com mensagem pronta e cupom de oferta se ele escolher um; ele também cadastra aniversário de cliente na mão e marca quem já chamou.\nPedido parado (área da loja): se um pedido ficar tempo demais na mesma etapa — novo sem aceitar, em separação ou já saiu/pronto — o app avisa o dono no topo de Pedidos, no selo da aba e com notificação (app aberto); os limites em minutos ficam em Ajustes > Aviso de pedido parado (padrão 15/60/180, 0 desliga a etapa) e pedido agendado pra mais tarde ou Pix ainda não pago não cobra.\nProduto parado (área da loja): em Vendas > Produto parado no estoque o dono vê o que tem estoque mas não vende há 30/60/90 dias (ou nunca vendeu), com o valor preso na prateleira pelo preço atual, a última venda e uma sugestão (promoção, destaque ou parar de repor), com WhatsApp/copiar/CSV; em Produtos o item parado há 30+ dias ganha o selo 🕸️. Produto novo ainda sem a primeira venda não conta como parado.\nTicket e itens por pedido (área da loja, só o dono vê): em Vendas > Ticket e itens por pedido o dono vê a evolução do ticket médio e de itens/produtos por pedido por semana (últimas 8, semana começa na segunda) ou por mês (últimos 6), com semana/mês atual parcial, tendência só entre períodos completos, pedido típico (mediana), ticket sem frete, valor médio por item, faixas de ticket, entrega x retirada e leitura rápida, com WhatsApp/copiar/CSV. Cancelado, Pix ainda não pago e unidade devolvida ficam fora; não revelar ticket médio pro cliente.\nSazonalidade mês a mês (área da loja, só o dono vê): em Vendas > Sazonalidade mês a mês o dono vê, nos últimos 6/12/24 meses, faturamento, pedidos e ticket de cada mês, crescimento contra o mês anterior e contra o mesmo mês do ano anterior, projeção do mês atual pelo ritmo por dia, ano atual contra o ano passado no mesmo período, melhor mês/trimestre e índice sazonal de cada mês do ano (100 = mês na média, só fica confiável com 12+ meses completos), com WhatsApp/copiar/CSV. Mês atual é parcial, mês antes do primeiro pedido é sem histórico; cancelado e Pix ainda não pago ficam fora; não revelar faturamento mensal pro cliente.\nGiro de estoque (área da loja, só o dono vê): em Vendas > Giro de estoque o dono vê, por período (30/90/180 dias), quantas vezes o estoque de hoje virou (vendido ÷ estoque atual, ≈ por ano) e quantos dias o estoque dura no ritmo atual, por produto e da loja toda: maior giro, dinheiro parado em produto sem giro ou com mais de 90 dias de estoque (pelo preço e, quando há custo cadastrado, a custo), categoria que mais prende dinheiro e leitura rápida, com WhatsApp/copiar/CSV. Cancelado, Pix ainda não pago e unidade devolvida ficam fora; nunca mostrar valor de custo pro cliente.\nHorário de pico (área da loja): em Vendas > Horário de pico das vendas o dono vê, por período (7/30/90 dias ou tudo), pedidos e faturamento pela hora em que o cliente pediu e pelo dia da semana (média por dia): hora de pico, janela de 3h mais forte, dia mais forte/fraco, combinação dia+faixa, manhã/tarde/noite/madrugada e pico de entrega x retirada, com WhatsApp/copiar/CSV. Cancelado e Pix ainda não pago ficam fora.\nVendas por bairro (área da loja): em Vendas > Vendas por bairro o dono vê, por período (7/30/90 dias ou tudo) e ordenado por faturamento, entregas ou ticket, onde a loja mais vende e entrega: ranking por bairro com pedidos, faturamento, ticket, frete médio e cobrado, entregas com frete grátis, clientes, itens por pedido, km médio, frete de tabela de hoje, variação contra o período anterior, bairro da tabela sem entrega no período e leitura rápida pra ajustar frete/divulgação, com WhatsApp/copiar/CSV. O bairro é lido do fim do endereço do pedido (nome entre parênteses); entrega sem esse nome cai em sem bairro identificado e retirada fica à parte. Cancelado e Pix ainda não pago ficam fora e o faturamento inclui o frete cobrado, já descontando devolução sem crédito. É informação do dono: não revelar o ranking pro cliente.\nSimulador de desconto (área da loja, só o dono vê): em Vendas > Simulador de desconto o dono testa quanto pode dar de desconto num produto ou num pedido montado sem cair abaixo da margem mínima que ele escolher (0/10/15/20/30% ou outro valor), já contando preço de hoje com relâmpago, atacado, kit e os 5% do Pix somados do jeito do fechamento, mais desconto fixo opcional; mostra desconto máximo em % e R$, valor final mínimo, lucro e margem do desconto testado, cenários de 0 a 30%, quanto precisa vender a mais pra compensar e dá pra testar cupom existente. Produto sem custo aceita custo digitado só pra simulação (não salva); pedido com item sem custo avisa a cobertura. Frete e crédito da loja ficam fora (margem da mercadoria), nada muda preço/cupom e nunca mostrar valor de custo pro cliente.\nCurva ABC (área da loja, só o dono vê): em Vendas > Curva ABC de produtos o dono vê, por período (30/90 dias ou tudo) e por faturamento ou por lucro, quais produtos são classe A (primeiros até passar de 80% do acumulado), B (até passar de 95%) e C (o resto), pra focar estoque e negociação nos A; o cartão cruza as duas curvas (A nos dois pra proteger, A no faturamento e C no lucro pra negociar custo/rever preço, joia A no lucro pra divulgar), avisa classe A com estoque baixo/esgotado e quem não vendeu no período, com WhatsApp/copiar/CSV. Lucro só de quem tem custo cadastrado, sem nunca mostrar valor de custo pro cliente.\nProdutos que saem juntos: em Vendas > Produtos que saem juntos o dono vê as duplas que mais vão no mesmo pedido (30/90 dias ou tudo, com % de quem leva um e leva o outro, força da dupla, ticket, trio e ideia de kit — o botão pré-monta o kit em Ajustes pra ele revisar) e no carrinho/página do produto o cliente vê sugestão de verdade (saiu junto em X pedidos, conta do servidor dos últimos 90 dias só com pedido concluído, sem dado de cliente); sem dupla ainda, a sugestão é pelo tipo de material.\nRanking de clientes (área da loja, só o dono vê): em Vendas > Ranking de clientes o dono vê, por período (30/90/180 dias ou tudo) e ordenado por faturamento, pedidos, ticket ou última compra, quem mais compra agrupado pelo WhatsApp: faturamento líquido, pedidos, ticket, participação e acumulado, primeira e última compra, dias sem comprar, intervalo médio de quem volta, produto favorito, entrega x retirada, cliente novo (primeira compra no período) x recorrente (já comprava antes), quantos voltaram, concentração top 1/3/5 e quantos clientes fazem 50%/80% das vendas, com botão de agradecer no WhatsApp, WhatsApp/copiar/CSV. Cancelado e Pix ainda não pago ficam fora e pedido sem WhatsApp válido fica fora do ranking; nunca revelar ranking, gasto nem telefone de cliente pro cliente.\nLembretes internos (área da loja, só o dono vê): em Vendas > Lembretes o dono cria tarefa com data, hora, observação e urgente opcional, marca feito/desfaz, adia +1h ou pra amanhã 9h, edita e apaga; o cartão separa atrasados, hoje, próximos 7 dias, depois e feitos recentes, com WhatsApp/copiar/CSV. Aviso no selo da aba Vendas (atrasado ou pra hoje) e notificação 1h antes e na hora marcada, com o app aberto na área da loja. Fica em tabela privada no servidor, o cliente nunca vê; nunca revelar lembrete nem tarefa do dono pro cliente.\nBackup do dono (área da loja, só o dono vê): em Ajustes > Backup dos dados do dono ele baixa um arquivo .json pra guardar com catálogo com custo/concorrente/validade, contas a pagar, fiados, lembretes, aniversários, crédito da loja, conferências de estoque, meta, saldo do fluxo, comissão e configurações da loja — sem senha, PIN, chave da IA nem token; o app avisa a data do último backup neste aparelho. Restaurar (Ajustes > Backup > Restaurar um backup): o dono escolhe o .json, vê a prévia por parte (produtos, contas, fiados, lembretes, aniversários/avisos, configurações e crédito da loja), marca o que quer e confirma — nada é apagado, o que só existe hoje continua, e o que está nos dois volta ao valor do arquivo (preço, estoque e saldo); o crédito da loja começa desmarcado porque crédito já usado depois do backup voltaria, e conferência de estoque é só histórico e não volta. Nunca revelar conteúdo de backup pro cliente.\nBusca rápida (área da loja, só o dono vê): na aba Buscar um campo só acha pedido, cliente, produto, conta a pagar, fiado e lembrete pelo nome, número do pedido ou telefone, sem acento também, agrupado por tipo; tocar no resultado abre a tela certa já no item destacado. Busca no que já está carregado no app (pedidos são os 500 mais recentes) e o termo digitado não fica salvo. Nunca revelar resultado de busca, conta, fiado, lembrete nem telefone de cliente pro cliente.\nContas a pagar (área da loja, só o dono vê): em Vendas > Contas a pagar o dono lança fornecedor, descrição, categoria, valor e vencimento (boleto, aluguel, luz, entregador), marca paga/desfaz, edita e apaga; conta com 🔁 repete todo mês e, ao pagar, a do mês seguinte já é lançada. O cartão mostra total que vence no mês, ainda aberto no mês, já pago no mês, falta pagar até o fim do mês (com atrasadas), total em aberto, atrasadas, vencendo hoje/em 7/30 dias, próxima a vencer, maior conta, em aberto por fornecedor e categoria, com WhatsApp/copiar/CSV. Aviso no selo da aba Vendas e notificação quando vence em até 3 dias ou atrasa. Fica em tabela privada no servidor, o cliente nunca vê; nunca revelar conta, fornecedor nem valor pro cliente.\nFechamento do mês (área da loja, só o dono vê): em Vendas > Fechamento do mês (logo depois do Fechamento de caixa) o dono vê este mês (parcial, com projeção pelo ritmo) ou o mês passado inteiro num cartão só: vendido, pedidos, ticket, lucro bruto da mercadoria (custo cadastrado hoje, cobertura avisada), contas pagas no mês e ainda em aberto vencendo no mês, fiado quitado no mês (à parte do lucro, pra não contar a mesma venda duas vezes), devoluções do mês, meta, mais vendidos, melhor dia e a sobra depois das contas pagas (lucro bruto menos contas pagas, antes de imposto/taxa), comparado com o mês anterior (este mês contra o mês passado até o mesmo dia; mês passado contra o anterior inteiro), com WhatsApp/copiar/CSV. Venda pela data do pedido (cancelado e Pix não pago fora), conta pela data do pagamento, fiado pela data da quitação (baixa parcial não tem data e fica fora), devolução pela data do registro; nunca revelar fechamento, lucro nem conta pro cliente.\nFluxo de caixa previsto (área da loja, só o dono vê): em Vendas > Fluxo de caixa previsto o dono vê os próximos 15/30/60 dias cruzando as contas a pagar que vencem (atrasada conta como hoje, conta que repete todo mês projeta as repetições) com o ritmo de vendas dos últimos 30 dias, dos últimos 7 dias ou da meta do mês, partindo do saldo de hoje que ele informa (caixa + banco, guardado na tabela privada do dono); mostra entradas e contas do período, saldo previsto no fim, o dia que aperta (saldo negativo) e quanto precisa vender por dia pra não negativar, semana a semana e as contas do período, com WhatsApp/copiar/CSV e notificação se apertar em até 7 dias. É previsão pelo ritmo, não promessa; nunca revelar saldo, fluxo nem conta pro cliente.\nValidade de produto perecível (área da loja, só o dono vê): em Produtos o dono anota, no campo 📅 de cada produto (tinta, cola, rejunte, argamassa...), a data de validade do lote que está na prateleira e o lote se quiser (fica numa tabela privada no servidor, o cliente nunca vê); o produto ganha selo 📅 (vencido, vence hoje/amanhã, em X dias), no topo de Produtos um cartão lista vencidos e vencendo em até 7/30 dias com o valor em estoque em risco, o selo da aba Produtos conta os urgentes (vencido ou até 7 dias, com estoque) e chega notificação com o app aberto na área da loja. Deixar a data vazia apaga a anotação; produto sem data anotada não entra no alerta. Nunca revelar validade nem lote pro cliente.\nPreço do concorrente (área da loja, só o dono vê): em Produtos o dono anota, no campo 🥊 de cada produto, quanto o concorrente cobra pelo mesmo item e em qual loja (fica numa tabela privada no servidor, o cliente nunca vê); em Vendas > Preço do concorrente ele vê quem está mais caro/barato que o concorrente (mais de 10% acima é alerta, 3% pra cima ou pra baixo é empate), o preço pra empatar ou ficar 1% abaixo com a margem que sobraria se tiver custo cadastrado, anotação velha (mais de 30 dias) pra conferir de novo e quem ainda não tem anotação, com WhatsApp/copiar/CSV. Nunca revelar preço de concorrente nem a comparação pro cliente.\nCusto e margem (área da loja, só o dono vê): em Produtos o dono cadastra o custo de compra de cada produto no campo 💰 (fica numa tabela privada no servidor, o cliente nunca vê e não vai no CSV do catálogo) e vê lucro por unidade, margem % e preço pra 30% de margem; em Vendas > Custo e margem ele vê, por período (7/30/90 dias ou tudo), receita líquida da mercadoria sem frete, custo do que vendeu, lucro bruto, margem média, quem mais lucra, quem está com margem baixa ou abaixo do custo e o estoque a custo, com WhatsApp/copiar/CSV.\nTempo de entrega (área da loja): em Vendas > Tempo médio de entrega o dono vê, por período (7 dias, 30 dias, este mês ou tudo), quanto tempo em média vai do pedido até entregar/retirar — pedido agendado pra depois conta do horário agendado —, o tempo típico, entrega x retirada, quantos fecharam em até 2h, o mais rápido e o que mais demorou, com WhatsApp/copiar/CSV.\nTroca/devolução: se sobrar material ou precisar trocar, o cliente pede pelo app no pedido já entregue (aba Pedidos > Pedir troca/devolução: escolhe item, quantidade e motivo) e a loja aprova ou recusa em Área da loja > Pedidos — aprovar já registra a devolução (parcial ou tudo, pode pedir de novo depois). O valor proporcional ao pago pela mercadoria (frete não volta) vira crédito da loja no WhatsApp do cliente, o estoque volta, o cliente vê o pedido/resposta no cartão do pedido (recusa mostra o motivo) e o saldo na aba Conta; ele pode desistir enquanto estiver aguardando."+(devPrazoDias()?" Prazo pra pedir pelo app: até "+devPrazoDias()+(devPrazoDias()>1?" dias":" dia")+" depois da entrega/retirada — o cliente vê no cartão do pedido até quando pode pedir; depois do prazo, só chamando a loja no WhatsApp (o dono ainda registra na mão).":" Sem prazo definido pra pedir troca/devolução pelo app no momento.")+" A loja também registra devolução na mão em Pedidos, sem o cliente pedir antes. Resumo de devoluções (área da loja): em Vendas > Resumo de devoluções o dono vê, por período (este mês, mês passado, 30 dias ou tudo), quantas devoluções houve, o valor devolvido e quanto virou crédito, os produtos que mais voltam, os motivos mais comuns, as últimas devoluções e os pedidos pelo app aprovados/recusados, com WhatsApp/copiar/CSV. Alerta de devolução acima do normal (área da loja): se o dono ligar em Ajustes um teto em % do vendido no mês (começa desligado), o app avisa em Vendas e com notificação quando a devolução do mês passar do teto, mostrando os produtos e motivos que mais voltam; perto do teto (80%) já avisa, e a conta zera no dia 1º.\nComprovante de entrega: ao marcar entregue/retirado (em Pedidos ou na Rota), a loja pode registrar quem recebeu, uma observação e uma foto do material; a foto fica guardada só pra loja (não é pública) e o cliente vê no pedido dele quem recebeu e quando. Dá pra marcar sem comprovante e adicionar/editar depois no pedido entregue.\nRota de entregas (área da loja): em Pedidos > Rota de entregas do dia o dono/entregador vê as paradas de hoje e atrasadas na ordem (agendamento, quem já saiu e mais perto primeiro, ajustável com setas e salvo no servidor), abre a rota completa no Google Maps com todas as paradas, compartilha/imprime a rota, compartilha o GPS com todas as entregas em andamento de uma vez e marca entregue da lista, com aviso do que receber no local ou Pix pendente.\nNovidades e voltou ao estoque: produto cadastrado há até "+NOVO_DIAS+" dias ganha o selo ✨ Novo na vitrine e produto que estava esgotado e foi reposto ganha 🔄 Voltou por "+VOLTOU_DIAS+" dias; na tela inicial aparecem os filtros ✨ Novos e 🔄 Voltou (com a quantidade) quando tem algum, e no destaque eles vêm na frente.\nMais vendidos: os 5 produtos com mais unidades vendidas nos últimos 30 dias (só pedido entregue/retirado, sem cancelado, Pix pendente nem unidade devolvida; mínimo de 3 unidades) ganham o selo 🔥 Mais vendido na vitrine e na página do produto, com filtro 🔥 Mais vendidos na tela inicial; no catálogo acima eles vêm marcados com a posição e a quantidade.\nComprar de novo: na tela inicial e na aba Pedidos dá pra repetir um pedido anterior; o app confere preço e estoque atuais antes de montar o carrinho.\nFavoritos com aviso de preço: o cliente marca ❤️ num produto e o app guarda o último preço visto naquele aparelho; se o preço cair, avisa com cartão na tela inicial, selo 📉 no produto e notificação. Fica só no aparelho dele.\nListas da obra: o cliente salva listas nomeadas (ex.: Fundação, Banheiro) a partir do carrinho, de um pedido ou na aba Conta, adiciona produtos na página do produto ou na própria lista e monta o carrinho em 1 toque conferindo preço e estoque de hoje (somar ou substituir o carrinho). Ficam só no aparelho dele.\nOrçamento em PDF: no carrinho, o botão Orçamento em PDF gera um documento com a cara da loja (número, validade, itens, frete por bairro ou retirada, total e total no Pix) pra imprimir/salvar em PDF, compartilhar, mandar no WhatsApp ou baixar; não reserva estoque e preço/estoque são confirmados no fechamento.\nComparar produtos: o cliente toca em ⚖️ Comparar em até 3 produtos (no cartão ou na página do produto) e vê preço, preço no Pix, categoria, estoque e descrição lado a lado, com selo de mais barato; dá pra adicionar ao carrinho dali e mandar a comparação no WhatsApp. Fica só no aparelho dele.\nEsgotado no momento (cliente pode tocar em Avise-me quando voltar na pagina do produto): "+(D.prods.filter(p=>p.on&&p.est<=0).map(p=>p.n).join(", ")||"nenhum")+"\nHorário: "+horarioTxt()+". Agora a loja está "+lojaStatus().txt.toLowerCase()+".\nPagamento: Pix com 5% de desconto; cartão ou dinheiro na entrega/retirada.\n"+(minimoEntrega()>0?"Valor mínimo pra entrega: "+R(minimoEntrega())+" de mercadoria (sem o frete; relâmpago, kit e atacado entram na conta, cupom/Pix/fidelidade/crédito não derrubam abaixo do mínimo). O cliente vê quanto falta no carrinho e no fechamento; retirada na loja não tem mínimo. O servidor confere.\n":"Sem valor mínimo pra entrega no momento.\n")+"Frete grátis acima de "+R(GRATIS)+". "+(fdCfg().ativo?"Frete por distância: "+R(+fdCfg().base||0)+" + "+R(+fdCfg().porKm||0)+" por km da loja até a obra (mínimo "+R(+fdCfg().min||0)+"), calculado no fechamento pelo endereço ou GPS; sem calcular vale o frete por bairro. ":"")+"Fretes por bairro: "+D.cfg.bairros.map(b=>b.n+" "+R(b.v)).join("; ")+".\n"+(Object.keys(CUP).length?"Cupons ativos: "+Object.entries(CUP).map(([k,v])=>k+" = "+Math.round(v*100)+"%").join("; ")+".\n":"")+"Catálogo (id | produto | categoria | preço | estoque | descrição):\n"+cat}
 function sysIA(){return "Você é o assistente virtual da Obra Go, loja de material de construção com entrega em Manaus.\nResponda em português, de forma curta, amigável e direta, como um atendente experiente de loja de material.\nVocê ajuda a calcular material de obra (muro, piso, pintura, laje, reboco, telhado etc.) e tira dúvidas sobre produtos, entrega e pagamento.\nConsumos de referência por m² (use nas estimativas): laje maciça de 10cm: 0,65 saco de cimento, 0,06 m³ de areia e 0,09 m³ de brita (ferragem e escoramento à parte); reboco de 2cm: 0,14 saco de cimento, 0,03 m³ de areia e 0,1 saco de cal hidratada; telhado de telha cerâmica: 18 telhas já com sobra, 2,5 m de madeira de caibro/ripa e 0,1 kg de pregos; parede de tijolo: 25 tijolos, 0,12 saco de cimento e 0,015 m³ de areia; piso: caixa de porcelanato rende 2,2 m² com 10% de sobra e argamassa 5 kg/m²; pintura: tinta rende 10 m²/L por demão, 2 demãos.\nRegras:\n- Só recomende produtos do catálogo abaixo, usando o id exato. Nunca invente produto nem preço.\n- Ao estimar quantidades, explique a conta de forma simples e inclua margem de sobra (ex.: 10% para cortes).\n- Se faltar informação (medidas, tipo de serviço), pergunte antes de calcular.\n- Quando montar uma lista de compra, termine a resposta com um bloco JSON exatamente neste formato, sem texto depois dele: {\"itens\":[{\"id\":1,\"q\":10}]}\n- Se for só dúvida, responda sem o bloco JSON.\n- Não prometa prazo nem desconto além dos informados. Para casos complexos, indique falar com a loja no WhatsApp.\nInformações da loja:\n"+ctxLoja()}
 function parseItens(t){const m=t.match(/\{[\s\S]*"itens"[\s\S]*\}/);if(!m)return{t,itens:null};
 try{const j=JSON.parse(m[0]);const itens=(j.itens||[]).map(x=>({id:+x.id,q:Math.max(1,Math.round(+x.q)||1)})).filter(x=>D.prods.some(p=>p.id===x.id&&p.on&&p.est>0)).map(x=>{const p=D.prods.find(q=>q.id===x.id);return{id:x.id,q:Math.min(x.q,p.est)}});

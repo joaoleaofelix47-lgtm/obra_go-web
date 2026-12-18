@@ -698,6 +698,7 @@ D.comparar=Array.isArray(D.comparar)?[...new Set(D.comparar.map(x=>+x).filter(x=
 D.sep=(D.sep&&typeof D.sep==="object"&&!Array.isArray(D.sep))?Object.fromEntries(Object.entries(D.sep).slice(-100).map(([k,v])=>[String(k).slice(0,60),Array.isArray(v)?[...new Set(v.map(x=>Math.round(+x)).filter(x=>x>=0&&x<500))].slice(0,500):[]])):{};
 D.custos=(D.custos&&typeof D.custos==="object"&&!Array.isArray(D.custos))?Object.fromEntries(Object.entries(D.custos).map(([k,v])=>[+k,Math.round(Math.min(1000000,Math.max(0,+v||0))*100)/100]).filter(([k,v])=>k>0&&isFinite(v))):{};
 D.concorrentes=(D.concorrentes&&typeof D.concorrentes==="object"&&!Array.isArray(D.concorrentes))?Object.fromEntries(Object.entries(D.concorrentes).map(([k,v])=>[+k,{preco:v&&+v.preco>0?Math.round(Math.min(1000000,+v.preco)*100)/100:null,loja:String((v&&v.loja)||"").trim().slice(0,60),em:Math.max(0,+(v&&v.em)||0)}]).filter(([k,v])=>k>0&&(v.preco!=null||v.loja))):{};
+D.contas=Array.isArray(D.contas)?D.contas.filter(c=>c&&typeof c==="object"&&String(c.fornecedor||"").trim()&&+c.valor>0&&/^\d{4}-\d{2}-\d{2}$/.test(String(c.vencimento||""))).slice(-1000).map(c=>({uid:String(c.uid||"").slice(0,80)||("cp"+Math.random().toString(36).slice(2,12)),id:c.id!=null&&+c.id>0?+c.id:null,fornecedor:String(c.fornecedor).trim().slice(0,80),descricao:String(c.descricao||"").trim().slice(0,120),categoria:String(c.categoria||"Fornecedor").trim().slice(0,40)||"Fornecedor",valor:Math.round(Math.min(1000000,+c.valor)*100)/100,vencimento:c.vencimento,pago:c.pago?1:0,pago_em:c.pago&&/^\d{4}-\d{2}-\d{2}$/.test(String(c.pago_em||""))?c.pago_em:null,recorrente:c.recorrente?1:0,obs:String(c.obs||"").trim().slice(0,200),pendente:c.pendente?1:0})):[];
 D.meta=Math.min(1e7,Math.max(0,+D.meta||0));D.metaAvisada=typeof D.metaAvisada==="string"?D.metaAvisada:"";
 const minT=t=>{const m=String(t||"").match(/^(\d{1,2}):(\d{2})$/);return m?+m[1]*60+ +m[2]:null};
 const fmtH=t=>{const v=minT(t);if(v===null)return t||"";const h=Math.floor(v/60),m=v%60;return h+"h"+(m?String(m).padStart(2,"0"):"")};
@@ -1055,7 +1056,7 @@ const uso=credDesc(),max=credMax();
 return `<div class="card" style="margin-top:8px;border-color:var(--ok)"><b>💳 Crédito da loja: ${R(sal)}</b><p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut);margin:4px 0">Saldo no seu WhatsApp, de devolução/troca/troco. Use tudo ou só uma parte — o servidor confere e baixa na hora do pedido.</p><label style="display:flex;gap:8px;align-items:center;font-size:calc(14px*var(--fs,1));font-weight:750"><input type="checkbox" ${CRED.usar?"checked":""} onchange="CRED.usar=this.checked;render()" style="width:auto;margin:0">Usar meu crédito neste pedido</label>${CRED.usar?`<label style="display:block;font-size:calc(11px*var(--fs,1));color:var(--mut);margin-top:8px">Quanto usar (máximo ${R(max)})<input type="number" step="0.01" min="0" max="${max}" value="${CRED.valor===""?max.toFixed(2):CRED.valor}" onchange="CRED.valor=this.value;render()" style="margin:4px 0 0"></label><p style="font-size:calc(12.5px*var(--fs,1));color:var(--ok);font-weight:750;margin-top:6px">Usando ${R(uso)} de crédito${total()<=0?" · pedido zerado 🎉":" · falta pagar "+R(total())} · sobra ${R(sal-uso)} de saldo</p>`:""}</div>`}
 function credConta(){if(!SB.on)return "";credBuscar();const sal=credSaldo();
 return `<div class="card" style="margin-top:14px"><b>💳 Meu crédito na loja</b><p style="font-size:calc(13px*var(--fs,1));color:var(--mut);margin:4px 0">Saldo de devolução, troca ou troco, guardado no seu WhatsApp. No fechamento do pedido você escolhe quanto usar.</p>${sal==null?`<p style="font-size:calc(13px*var(--fs,1))">Preencha seu WhatsApp acima pra ver o saldo.</p>`:`<p style="font-size:calc(22px*var(--fs,1));font-weight:900">${R(sal)}</p>${sal>0?`<button class="cta s" onclick="go('home')">🛒 Usar no próximo pedido</button>`:`<p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut)">Sem saldo agora. Devolveu ou trocou um material? Pede pra loja deixar o valor como crédito aqui.</p>`}${CRED.extrato.length?`<p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin-top:10px"><b>Últimos movimentos</b></p>${CRED.extrato.map(m=>`<div class="row"><span style="font-size:calc(12.5px*var(--fs,1))">${m.tipo==="uso"?"🛒 Usado no pedido"+(m.numero?" #"+m.numero:""):m.tipo==="devolucao"?"↩️ "+(m.motivo&&m.motivo.indexOf("Devolução do pedido")===0?"Devolução de item":"Devolução do cancelamento")+(m.numero?" do pedido #"+m.numero:""):m.tipo==="ajuste"?"✏️ Ajuste da loja":"💳 Crédito lançado"}${m.motivo&&m.tipo!=="uso"?" · "+esc(m.motivo):""}<br><small style="color:var(--mut)">${new Date(m.criado).toLocaleDateString("pt-BR")}</small></span><b style="color:${+m.valor>=0?"var(--ok)":"var(--bad)"}">${+m.valor>=0?"+":"−"} ${R(Math.abs(+m.valor))}</b></div>`).join("")}`:""}`}</div>`}
-const go=v=>{if(v!=="a_ped"&&typeof CANC!=="undefined"&&!CANC.n)CANC.msg="";if(v!=="orders"&&typeof SOLDEV_MSG!=="undefined")SOLDEV_MSG="";if(v==="sair"){admin=false;try{simLimpar()}catch(e){}try{fornLimpar()}catch(e){}EST_SEEN=null;PARADO_SEEN=null;SOLDEV_SEEN=null;if(typeof SB!=="undefined"&&SB.on){D.custos={};D.concorrentes={};try{CUSTO_CARREGADO=false;CONC_CARREGADO=false}catch(e){}try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}}v="home"}if(v!=="a_vend"&&typeof META_MSG!=="undefined")META_MSG="";view=v;render();scrollTo(0,0)};
+const go=v=>{if(v!=="a_ped"&&typeof CANC!=="undefined"&&!CANC.n)CANC.msg="";if(v!=="orders"&&typeof SOLDEV_MSG!=="undefined")SOLDEV_MSG="";if(v==="sair"){admin=false;try{simLimpar()}catch(e){}try{fornLimpar()}catch(e){}EST_SEEN=null;PARADO_SEEN=null;SOLDEV_SEEN=null;try{CONTAS_SEEN=null;CONTAS_EDIT=null;CONTAS_MSG=""}catch(e){}if(typeof SB!=="undefined"&&SB.on){D.custos={};D.concorrentes={};D.contas=[];try{CUSTO_CARREGADO=false;CONC_CARREGADO=false;CONTAS_CARREGADO=false}catch(e){}try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}}v="home"}if(v!=="a_vend"&&typeof META_MSG!=="undefined")META_MSG="";view=v;render();scrollTo(0,0)};
 function chg(id,d){const p=D.prods.find(x=>x.id===id),q=(cart[id]||0)+d;if(q<=0)delete cart[id];else if(q<=p.est)cart[id]=q;render()}
 const step=p=>{const q=cart[p.id]||0;return q?`<div class="st"><button onclick="chg(${p.id},-1)">−</button><b>${q}</b><button onclick="chg(${p.id},1)">+</button></div>`:`<button class="add" onclick="chg(${p.id},1)">+</button>`};
 const isFav=id=>(D.fav||[]).includes(id);
@@ -1305,7 +1306,7 @@ const _st=lojaStatus(),op=document.getElementById("op");if(op)op.textContent=(_s
 document.getElementById("app").innerHTML=({home,prod:prodV,cart:cartV,checkout,pix:pixV,orders:ordersV,conta,a_ped,a_prod,a_vend:a_vend2,a_cfg,a_ui,ia:iaV,pixr,track:trackV,recibo:reciboV,repetir:repetirV,lista:listaV,a_etq:etiquetasV,orcamento:orcamentoV,comparar:compararV,a_sep:sepV,a_rota:rotaV})[view]();const _ch2=document.querySelector(".chips");if(_ch2)_ch2.scrollLeft=_sl;if(view==="track")initMap();
 const T=admin?[["a_ped","🧾","Pedidos"],["a_prod","📦","Produtos"],["a_vend","📈","Vendas"],["a_ui","🎨","Visual"],["a_cfg","⚙️","Ajustes"],["sair","🚪","Sair"]]:[["home","🏠","Loja"],["cart","🛒","Carrinho"],["orders","📦","Pedidos"],["conta","👤","Conta"]];
 const cur=view==="checkout"||view==="pix"?"cart":view==="ia"||view==="prod"||view==="comparar"?"home":view==="track"||view==="repetir"?"orders":view==="lista"?"conta":view==="recibo"||view==="a_sep"||view==="a_rota"?(admin?"a_ped":"orders"):view==="a_etq"?"a_prod":view==="orcamento"?"cart":view;
-document.getElementById("nv").innerHTML=T.map(t=>`<button class="${t[0]===cur?"on":""}" onclick="go('${t[0]}')"><span>${t[1]}</span>${t[2]}${t[0]==="cart"&&n?`<em class="bd">${n}</em>`:""}${t[0]==="a_ped"&&np?`<em class="bd">${np}</em>`:""}${t[0]==="a_prod"&&listaReposicao().length?`<em class="bd">${listaReposicao().length}</em>`:""}${t[0]==="a_vend"&&admin&&anivHoje().length?`<em class="bd">${anivHoje().length}</em>`:""}</button>`).join("")}
+document.getElementById("nv").innerHTML=T.map(t=>`<button class="${t[0]===cur?"on":""}" onclick="go('${t[0]}')"><span>${t[1]}</span>${t[2]}${t[0]==="cart"&&n?`<em class="bd">${n}</em>`:""}${t[0]==="a_ped"&&np?`<em class="bd">${np}</em>`:""}${t[0]==="a_prod"&&listaReposicao().length?`<em class="bd">${listaReposicao().length}</em>`:""}${t[0]==="a_vend"&&admin&&(anivHoje().length+(typeof contasUrgentes==="function"?contasUrgentes().length:0))?`<em class="bd">${anivHoje().length+(typeof contasUrgentes==="function"?contasUrgentes().length:0)}</em>`:""}</button>`).join("")}
 const orcWa=()=>"https://wa.me/?text="+encodeURIComponent("🧱 Orçamento Obra Go\n"+items().map(p=>cart[p.id]+"x "+p.n+" ("+R(preco(p)*cart[p.id])+")").join("\n")+"\nSubtotal: "+R(sub())+(relDescTotal()>0?"\n⚡ Promoção relâmpago: -"+R(relDescTotal())+" (já no subtotal)":"")+(kitDescTotal()>0?"\n🧰 Kit da obra: -"+R(kitDescTotal()):"")+(ataDescTotal()>0?"\n📦 Preço de atacado: -"+R(ataDescTotal()):"")+(cupom&&CUP[cupom]?"\nCupom "+cupom+": "+(CUP[cupom]*100)+"% de desconto":"")+(minimoEntrega()>0?(faltaMinimo()>0.004?"\n🚚 Entrega a partir de "+R(minimoEntrega())+" de mercadoria — faltam "+R(faltaMinimo())+" (retirada sem mínimo)":"\n✅ Mínimo pra entrega atingido ("+R(minimoEntrega())+")"):"")+"\nFrete grátis acima de "+R(GRATIS));
 const wa=o=>"https://wa.me/"+ZAP+"?text="+encodeURIComponent("Olá! Novo pedido #"+o.n+"\n"+o.it.map(x=>x.q+"x "+x.n+" ("+R(x.p*x.q)+")").join("\n")+(o.modo==="entrega"&&o.frete!=null?"\nFrete: "+(o.frete?R(o.frete):"grátis")+(o.km!=null?" ("+fmtKm(o.km)+" da loja)":""):"")+(o.relDesc?"\n⚡ Promoção relâmpago: -"+R(o.relDesc)+" (já nos preços)":"")+(o.kitDesc?"\n🧰 Kit da obra: -"+R(o.kitDesc)+(o.kits&&o.kits.length?" ("+o.kits.map(x=>x.nome+(x.qtd>1?" x"+x.qtd:"")).join(", ")+")":""):"")+(o.ataDesc?"\n📦 Preço de atacado: -"+R(o.ataDesc):"")+(o.fidUsados?"\nFidelidade: usou "+o.fidUsados+" pontos (-"+R(o.fidDesc||0)+")":"")+(o.credUsado?"\nCrédito da loja usado: -"+R(o.credUsado):"")+"\nTotal: "+R(o.total)+(o.fidGanhos?"\nPontos desta compra: +"+o.fidGanhos+" (entram na entrega)":"")+"\n"+(o.modo==="entrega"?"Entrega: "+o.end:"Retirada na loja")+(o.ag?"\nQuando: "+o.ag:"")+"\nPagamento: "+({pix:"Pix",card:"Cartão",cash:"Na entrega/retirada"})[o.pay]+"\nCliente: "+o.cli+" "+o.tel);
 let REC={n:null,voltar:"orders"};
@@ -5267,6 +5268,341 @@ ${D.orders.length>=500?'<p style="font-size:calc(11.5px*var(--fs,1));color:var(-
 <button class="cta s" onclick="copiarDevResumo(this)">📋 Copiar resumo</button>
 <button class="cta s" onclick="exportCSVdevResumo()">📥 Planilha de devoluções (CSV)</button></div>`}
 // RESUMO_DEV_FIM
+// CONTAS_PAGAR_INICIO
+// Contas a pagar simples pro dono (so o dono): fornecedor, descricao,
+// categoria, valor, vencimento, pago e repeticao mensal, na tabela
+// privada contas_pagar (cliente nao le nem grava). No aparelho fica em
+// D.contas, apagado ao sair da area da loja quando ha servidor. Cada
+// conta tem uid gerado no aparelho: salvar de novo (editar, pagar ou
+// reenviar depois de ficar sem internet) atualiza a mesma conta no
+// servidor, nao duplica. Conta recorrente paga gera a do mes seguinte
+// (mesmo dia, ajustado pro fim do mes) se ainda nao existir igual.
+// Aviso: atrasada, vence hoje ou vence em ate 3 dias entra no selo da
+// aba Vendas e em notificacao no login e quando entra na janela.
+let CONTAS_MSG="",CONTAS_CARREGADO=false,CONTAS_SALVANDO=0,
+CONTAS_EDIT=null,CONTAS_SEEN=null;
+const CONTAS_CATS=["Fornecedor","Aluguel","Energia/água/internet",
+"Funcionário/entregador","Imposto/taxa","Combustível/veículo","Outro"];
+const contaRd=v=>Math.round((+v||0)*100)/100;
+function contaDataOk(s){const m=String(s||"").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+if(!m)return false;const d=new Date(+m[1],+m[2]-1,+m[3]);
+return d.getFullYear()===+m[1]&&d.getMonth()===+m[2]-1&&
+d.getDate()===+m[3]&&+m[1]>=2020&&+m[1]<=2100}
+const contaHojeStr=(agora)=>{const d=agora?new Date(agora):new Date();
+return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+
+String(d.getDate()).padStart(2,"0")};
+function contaDias(venc,agora){if(!contaDataOk(venc))return null;
+const a=venc.split("-").map(Number),h=contaHojeStr(agora).split("-").map(Number);
+return Math.round((Date.UTC(a[0],a[1]-1,a[2])-Date.UTC(h[0],h[1]-1,h[2]))/864e5)}
+const contaFmtData=s=>contaDataOk(s)?s.slice(8,10)+"/"+s.slice(5,7)+"/"+s.slice(0,4):"—";
+function contaClasse(c,agora){if(c.pago)return"paga";
+const d=contaDias(c.vencimento,agora);
+return d==null?"aberta":d<0?"atrasada":d===0?"hoje":d<=3?"vencendo":"aberta"}
+function contaQuandoTxt(c,agora){const d=contaDias(c.vencimento,agora);
+if(c.pago)return"paga"+(c.pago_em?" em "+contaFmtData(c.pago_em):"");
+if(d==null)return"vencimento "+contaFmtData(c.vencimento);
+return d<0?"atrasada há "+(-d)+" dia(s)":d===0?"vence HOJE":
+d===1?"vence amanhã":"vence em "+d+" dias"}
+const contaUid=()=>"cp"+Date.now().toString(36)+
+Math.random().toString(36).slice(2,10);
+function contaNorm(c){if(!c||typeof c!=="object")return null;
+const forn=String(c.fornecedor||"").trim().slice(0,80),
+valor=contaRd(c.valor);
+if(!forn||!(valor>0)||valor>1000000||!contaDataOk(c.vencimento))return null;
+return{uid:String(c.uid||"").slice(0,80)||contaUid(),
+id:c.id!=null&&+c.id>0?+c.id:null,fornecedor:forn,
+descricao:String(c.descricao||"").trim().slice(0,120),
+categoria:String(c.categoria||"Fornecedor").trim().slice(0,40)||"Fornecedor",
+valor,vencimento:c.vencimento,pago:c.pago?1:0,
+pago_em:c.pago&&contaDataOk(c.pago_em)?c.pago_em:null,
+recorrente:c.recorrente?1:0,obs:String(c.obs||"").trim().slice(0,200),
+pendente:c.pendente?1:0}}
+const contasLista=()=>(Array.isArray(D.contas)?D.contas:[])
+.map(contaNorm).filter(Boolean);
+function contasSalvarLocal(){try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}}
+async function contaPush(c){if(typeof SB==="undefined"||!SB.on||!SB.tok)return false;
+CONTAS_SALVANDO++;try{
+const rows=await api("contas_pagar?on_conflict=uid",{m:"POST",
+b:{uid:c.uid,fornecedor:c.fornecedor,descricao:c.descricao||null,
+categoria:c.categoria,valor:c.valor,vencimento:c.vencimento,
+pago:!!c.pago,pago_em:c.pago?c.pago_em:null,
+recorrente:!!c.recorrente,obs:c.obs||null},
+prefer:"resolution=merge-duplicates,return=representation"});
+const salvo=Array.isArray(rows)?rows[0]:null;
+const local=(D.contas||[]).find(x=>x.uid===c.uid);
+if(local&&salvo){local.id=+salvo.id||local.id;
+local.pago_em=salvo.pago_em||local.pago_em;local.pendente=0}
+contasSalvarLocal();return true}catch(e){return false}
+finally{CONTAS_SALVANDO--}}
+async function loadContas(){if(typeof SB==="undefined"||!SB.on||!SB.tok||
+CONTAS_SALVANDO>0)return false;
+try{const rows=await api("contas_pagar?select=id,uid,fornecedor,descricao,categoria,valor,vencimento,pago,pago_em,recorrente,obs&order=vencimento.asc,id.asc&limit=1000");
+if(!Array.isArray(rows))return false;
+const servidor=rows.map(contaNorm).filter(Boolean),
+uids=new Set(servidor.map(c=>c.uid)),
+pendentes=contasLista().filter(c=>c.pendente&&!uids.has(c.uid));
+D.contas=[...servidor,...pendentes];
+CONTAS_CARREGADO=true;contasSalvarLocal();
+for(const c of pendentes)await contaPush(c);
+return true}catch(e){return false}}
+function contasCalc(agora){agora=agora||Date.now();
+const lista=contasLista().sort((a,b)=>
+a.vencimento<b.vencimento?-1:a.vencimento>b.vencimento?1:b.valor-a.valor),
+hoje=contaHojeStr(agora),mes=hoje.slice(0,7),
+abertas=lista.filter(c=>!c.pago),pagas=lista.filter(c=>c.pago),
+soma=l=>contaRd(l.reduce((a,c)=>a+c.valor,0)),
+atrasadas=abertas.filter(c=>contaDias(c.vencimento,agora)<0),
+vencemHoje=abertas.filter(c=>contaDias(c.vencimento,agora)===0),
+proximas7=abertas.filter(c=>{const d=contaDias(c.vencimento,agora);
+return d>=1&&d<=7}),
+proximas30=abertas.filter(c=>{const d=contaDias(c.vencimento,agora);
+return d>=0&&d<=30}),
+depois=abertas.filter(c=>contaDias(c.vencimento,agora)>7),
+urgentes=abertas.filter(c=>contaDias(c.vencimento,agora)<=3),
+vencemMes=lista.filter(c=>c.vencimento.slice(0,7)===mes),
+abertoMes=vencemMes.filter(c=>!c.pago),
+pagasMes=pagas.filter(c=>(c.pago_em||"").slice(0,7)===mes),
+faltaMes=abertas.filter(c=>c.vencimento.slice(0,7)<=mes),
+porForn={},porCat={};
+abertas.forEach(c=>{const f=porForn[c.fornecedor]||
+(porForn[c.fornecedor]={nome:c.fornecedor,n:0,total:0,atrasado:0});
+f.n++;f.total=contaRd(f.total+c.valor);
+if(contaDias(c.vencimento,agora)<0)f.atrasado=contaRd(f.atrasado+c.valor);
+const g=porCat[c.categoria]||(porCat[c.categoria]=
+{nome:c.categoria,n:0,total:0});
+g.n++;g.total=contaRd(g.total+c.valor)});
+return{lista,abertas,pagas,atrasadas,vencemHoje,proximas7,proximas30,
+depois,urgentes,mes,totalAberto:soma(abertas),
+totalAtrasado:soma(atrasadas),totalHoje:soma(vencemHoje),
+total7:soma(proximas7),total30:soma(proximas30),
+totalMes:soma(vencemMes),abertoMes:soma(abertoMes),
+pagoMes:soma(pagasMes),nPagasMes:pagasMes.length,
+faltaMes:soma(faltaMes),nFaltaMes:faltaMes.length,
+pagasRecentes:[...pagas].sort((a,b)=>
+String(b.pago_em||"")<String(a.pago_em||"")?-1:1),
+proxima:abertas.find(c=>contaDias(c.vencimento,agora)>=0)||null,
+maiorAberta:[...abertas].sort((a,b)=>b.valor-a.valor)[0]||null,
+porForn:Object.values(porForn).sort((a,b)=>b.total-a.total),
+porCat:Object.values(porCat).sort((a,b)=>b.total-a.total)}}
+const contasUrgentes=()=>{try{return contasCalc().urgentes}catch(e){return[]}};
+function checkContas(primeira){if(!admin)return[];
+const l=contasUrgentes(),
+chave=c=>c.uid+":"+contaClasse(c);
+if(CONTAS_SEEN===null||primeira){
+CONTAS_SEEN=new Set(l.map(chave));
+if(primeira&&l.length){const r=contasCalc();
+setTimeout(()=>notif("🧾 Contas a pagar na Obra Go",
+(r.atrasadas.length?r.atrasadas.length+" atrasada(s) ("+R(r.totalAtrasado)+")":"")+
+(r.atrasadas.length&&r.vencemHoje.length?" · ":"")+
+(r.vencemHoje.length?r.vencemHoje.length+" vence(m) hoje ("+R(r.totalHoje)+")":"")+
+((r.atrasadas.length||r.vencemHoje.length)&&l.length>
+r.atrasadas.length+r.vencemHoje.length?" · ":"")+
+(l.length>r.atrasadas.length+r.vencemHoje.length?
+(l.length-r.atrasadas.length-r.vencemHoje.length)+
+" vence(m) em até 3 dias":"")+
+" — Área da loja > Vendas > Contas a pagar"),1500)}
+return l}
+const novas=l.filter(c=>!CONTAS_SEEN.has(chave(c)));
+novas.forEach(c=>CONTAS_SEEN.add(chave(c)));
+if(novas.length)notif("🧾 Conta vencendo na Obra Go",
+novas.map(c=>c.fornecedor+" · "+R(c.valor)+" · "+
+contaQuandoTxt(c)+" ("+contaFmtData(c.vencimento)+")").join("\n")+
+" — Área da loja > Vendas > Contas a pagar");
+return l}
+function contaProximoMes(venc){const a=venc.split("-").map(Number);
+let ano=a[0],mes=a[1]+1;if(mes>12){mes=1;ano++}
+const ultimo=new Date(ano,mes,0).getDate(),dia=Math.min(a[2],ultimo);
+return ano+"-"+String(mes).padStart(2,"0")+"-"+String(dia).padStart(2,"0")}
+async function salvarConta(){const g=id=>document.getElementById(id),
+forn=g("cp_forn").value.trim().slice(0,80),
+desc=g("cp_desc").value.trim().slice(0,120),
+cat=g("cp_cat").value,venc=g("cp_venc").value,
+rec=g("cp_rec").checked?1:0,obs=g("cp_obs").value.trim().slice(0,200),
+rv=parseCusto(g("cp_valor").value);
+if(!forn){CONTAS_MSG='<div class="err">Põe o nome do <b>fornecedor</b> (ou de quem você tem que pagar).</div>';render();return}
+if(!rv.ok||!(rv.valor>0)){CONTAS_MSG='<div class="err">Valor inválido: digite como <b>1.250,00</b> ou <b>350</b>.</div>';render();return}
+if(!contaDataOk(venc)){CONTAS_MSG='<div class="err">Escolhe a <b>data de vencimento</b> da conta.</div>';render();return}
+D.contas=contasLista();
+let c=CONTAS_EDIT?D.contas.find(x=>x.uid===CONTAS_EDIT):null;
+const editando=!!c;
+if(!c){c={uid:contaUid(),pago:0,pago_em:null};D.contas.push(c)}
+Object.assign(c,{fornecedor:forn,descricao:desc,categoria:cat,
+valor:rv.valor,vencimento:venc,recorrente:rec,obs,pendente:1});
+CONTAS_EDIT=null;contasSalvarLocal();
+const ok=await contaPush(c);
+CONTAS_MSG='<div class="safe">🧾 Conta '+(editando?"atualizada":"lançada")+
+': <b>'+esc(forn)+'</b> · '+R(rv.valor)+' · vence '+
+contaFmtData(venc)+' ('+contaQuandoTxt(c)+')'+
+(rec?" · 🔁 repete todo mês":"")+'.'+
+(ok||!(typeof SB!=="undefined"&&SB.on&&SB.tok)?" Só você vê isso.":
+" <b>Salvei neste aparelho, mas não consegui mandar pro servidor</b> — confere a internet que ela sobe sozinha na próxima atualização.")+'</div>';
+checkContas(false);render()}
+function editarConta(uid){CONTAS_EDIT=uid;CONTAS_MSG="";render();
+setTimeout(()=>{const el=document.getElementById("cp_forn");
+if(el){el.scrollIntoView({behavior:"smooth",block:"center"});el.focus()}},60)}
+function cancelarEditarConta(){CONTAS_EDIT=null;CONTAS_MSG="";render()}
+async function pagarConta(uid){D.contas=contasLista();
+const c=D.contas.find(x=>x.uid===uid);if(!c||c.pago)return;
+c.pago=1;c.pago_em=contaHojeStr();c.pendente=1;
+let proxima=null;
+if(c.recorrente){const venc=contaProximoMes(c.vencimento);
+if(!D.contas.some(x=>!x.pago&&x.fornecedor===c.fornecedor&&
+x.descricao===c.descricao&&x.valor===c.valor&&x.vencimento===venc)){
+proxima={uid:contaUid(),fornecedor:c.fornecedor,descricao:c.descricao,
+categoria:c.categoria,valor:c.valor,vencimento:venc,pago:0,
+pago_em:null,recorrente:1,obs:c.obs,pendente:1};
+D.contas.push(proxima)}}
+contasSalvarLocal();
+let ok=await contaPush(c);
+if(proxima)ok=(await contaPush(proxima))&&ok;
+CONTAS_MSG='<div class="safe">✅ Conta paga: <b>'+esc(c.fornecedor)+
+'</b> · '+R(c.valor)+' · '+contaFmtData(c.pago_em)+'.'+
+(proxima?" 🔁 Já lancei a do mês que vem: vence "+
+contaFmtData(proxima.vencimento)+".":"")+
+(ok||!(typeof SB!=="undefined"&&SB.on&&SB.tok)?"":
+" <b>Não consegui mandar pro servidor agora</b> — ficou salvo neste aparelho e sobe sozinho depois.")+'</div>';
+render()}
+async function desfazerPagamentoConta(uid){D.contas=contasLista();
+const c=D.contas.find(x=>x.uid===uid);if(!c||!c.pago)return;
+c.pago=0;c.pago_em=null;c.pendente=1;contasSalvarLocal();
+const ok=await contaPush(c);
+CONTAS_MSG='<div class="safe">↩️ Pagamento desfeito: <b>'+
+esc(c.fornecedor)+'</b> · '+R(c.valor)+' voltou pra aberta, vencendo '+
+contaFmtData(c.vencimento)+' ('+contaQuandoTxt(c)+').'+
+(c.recorrente?" Se a conta do mês que vem já foi lançada, ela continua lá — apaga na mão se não for pra valer.":"")+
+(ok||!(typeof SB!=="undefined"&&SB.on&&SB.tok)?"":
+" <b>Não consegui mandar pro servidor agora</b> — ficou salvo neste aparelho.")+'</div>';
+checkContas(false);render()}
+async function apagarConta(uid){D.contas=contasLista();
+const c=D.contas.find(x=>x.uid===uid);if(!c)return;
+if(!confirm("Apagar a conta de "+c.fornecedor+" ("+R(c.valor)+
+", vence "+contaFmtData(c.vencimento)+")? Não tem desfazer."))return;
+if(typeof SB!=="undefined"&&SB.on&&SB.tok){CONTAS_SALVANDO++;
+try{await api("contas_pagar?uid=eq."+encodeURIComponent(uid),
+{m:"DELETE",prefer:"return=minimal"})}
+catch(e){CONTAS_MSG='<div class="err">Não consegui apagar <b>'+
+esc(c.fornecedor)+'</b> no servidor agora. Confere a internet e tenta de novo — a conta continua aqui pra não sumir só de um aparelho.</div>';
+render();return}finally{CONTAS_SALVANDO--}}
+D.contas=D.contas.filter(x=>x.uid!==uid);
+if(CONTAS_EDIT===uid)CONTAS_EDIT=null;
+contasSalvarLocal();
+CONTAS_MSG='<div class="safe">🗑️ Conta de <b>'+esc(c.fornecedor)+
+'</b> ('+R(c.valor)+') apagada.</div>';render()}
+function contaLinha(c){const cl=contaClasse(c),
+cor=cl==="atrasada"?"var(--bad)":cl==="hoje"||cl==="vencendo"?
+"var(--bad)":"var(--mut)",
+selo=c.pago?'<span class="tag ok">✅ paga</span>':
+cl==="atrasada"?'<span class="tag bad">🚨 atrasada</span>':
+cl==="hoje"?'<span class="tag bad">⏰ vence hoje</span>':
+cl==="vencendo"?'<span class="tag">⚠️ vencendo</span>':"";
+return `<div class="row" style="align-items:flex-start"><span>${selo} <b>${esc(c.fornecedor)}</b>${c.descricao?" · "+esc(c.descricao):""}<br><small style="color:${cor}">${esc(c.categoria)} · vence ${contaFmtData(c.vencimento)} · ${contaQuandoTxt(c)}${c.recorrente?" · 🔁 todo mês":""}${c.obs?" · "+esc(c.obs):""}${c.pendente?" · ⏳ ainda não subiu pro servidor":""}</small><br><small>${c.pago?`<button class="tag" style="border:0;cursor:pointer" onclick="desfazerPagamentoConta('${c.uid}')">↩️ desfazer pagamento</button>`:`<button class="tag ok" style="border:0;cursor:pointer" onclick="pagarConta('${c.uid}')">✅ marcar paga</button>`} <button class="tag" style="border:0;cursor:pointer" onclick="editarConta('${c.uid}')">✏️ editar</button> <button class="tag bad" style="border:0;cursor:pointer" onclick="apagarConta('${c.uid}')">🗑️ apagar</button></small></span><b style="flex-shrink:0;margin-left:8px;${c.pago?'color:var(--mut);text-decoration:line-through':cl==="atrasada"||cl==="hoje"?'color:var(--bad)':""}">${R(c.valor)}</b></div>`}
+function contasTxt(r){r=r||contasCalc();
+const L=["🧾 *Contas a pagar Obra Go* (só pra você — não manda pro cliente 😉)",""];
+if(!r.lista.length){L.push("Nenhuma conta lançada ainda.",
+"Lança em Área da loja > Vendas > Contas a pagar: fornecedor, valor e vencimento que eu aviso quando estiver vencendo ou atrasar.");
+return L.join("\n")}
+L.push("📅 Total que vence neste mês: "+R(r.totalMes)+
+" (ainda aberto: "+R(r.abertoMes)+")",
+"✅ Já pago neste mês: "+R(r.pagoMes)+" em "+r.nPagasMes+" conta(s)",
+"💸 Falta pagar até o fim do mês (com atrasadas): "+R(r.faltaMes),
+"📌 Total em aberto: "+R(r.totalAberto)+" em "+r.abertas.length+" conta(s)");
+if(r.atrasadas.length)L.push("🚨 Atrasadas: "+r.atrasadas.length+
+" · "+R(r.totalAtrasado));
+if(r.vencemHoje.length)L.push("⏰ Vencem hoje: "+r.vencemHoje.length+
+" · "+R(r.totalHoje));
+if(r.proximas7.length)L.push("⚠️ Vencem em até 7 dias: "+
+r.proximas7.length+" · "+R(r.total7));
+const bloco=(titulo,l)=>{if(!l.length)return;
+L.push("",titulo);l.forEach(c=>L.push("• "+c.fornecedor+
+(c.descricao?" ("+c.descricao+")":"")+" — "+R(c.valor)+" · "+
+contaFmtData(c.vencimento)+" · "+contaQuandoTxt(c)+
+(c.recorrente?" · 🔁 todo mês":"")))};
+bloco("🚨 *Atrasadas*",r.atrasadas);
+bloco("⏰ *Vencem hoje e nos próximos 7 dias*",
+[...r.vencemHoje,...r.proximas7]);
+bloco("📅 *Depois disso*",r.depois);
+bloco("✅ *Pagas recentes*",r.pagasRecentes.slice(0,8));
+if(r.porForn.length>1){L.push("","🏪 *Em aberto por fornecedor*");
+r.porForn.forEach(f=>L.push("• "+f.nome+": "+R(f.total)+
+" ("+f.n+" conta(s)"+(f.atrasado?", "+R(f.atrasado)+" atrasado":"")+")"))}
+return L.join("\n")}
+async function copiarContas(b){try{await navigator.clipboard.writeText(contasTxt());
+b.textContent="✅ Copiado!"}catch(e){b.textContent="Não consegui copiar 😕"}}
+function exportCSVcontas(){const esc2=v=>'"'+
+String(v==null?"":v).replace(/"/g,'""')+'"',
+num=v=>v==null?"":String(contaRd(v)).replace(".",","),
+r=contasCalc(),
+lin=[["fornecedor","descricao","categoria","valor","vencimento",
+"situacao","pago_em","recorrente","observacao"].join(";")];
+r.lista.forEach(c=>lin.push([esc2(c.fornecedor),esc2(c.descricao),
+esc2(c.categoria),num(c.valor),c.vencimento,
+esc2(c.pago?"paga":contaQuandoTxt(c)),c.pago_em||"",
+c.recorrente?"sim":"não",esc2(c.obs)].join(";")));
+lin.push(["resumo","total que vence no mês","","",num(r.totalMes),
+"","","",""].join(";"));
+lin.push(["resumo","ainda aberto no mês","","",num(r.abertoMes),
+"","","",""].join(";"));
+lin.push(["resumo","já pago no mês","","",num(r.pagoMes),
+"","","",""].join(";"));
+lin.push(["resumo","falta pagar até fim do mês (com atrasadas)","","",
+num(r.faltaMes),"","","",""].join(";"));
+lin.push(["resumo","total em aberto","","",num(r.totalAberto),
+"","","",""].join(";"));
+lin.push(["resumo","total atrasado","","",num(r.totalAtrasado),
+"","","",""].join(";"));
+const blob=new Blob(["\ufeff"+lin.join("\n")],
+{type:"text/csv;charset=utf-8"}),a=document.createElement("a");
+a.href=URL.createObjectURL(blob);a.download="contas-a-pagar.csv";
+a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+function contasCard(){const r=contasCalc(),txt=contasTxt(r),
+ed=CONTAS_EDIT?r.lista.find(c=>c.uid===CONTAS_EDIT):null,
+mesNome=new Date().toLocaleDateString("pt-BR",
+{month:"long",year:"numeric"});
+return `<div class="card" style="border-color:${r.atrasadas.length||r.vencemHoje.length?"var(--bad)":"var(--pri)"}"><b>🧾 Contas a pagar</b> <span class="tag">só você vê</span>${r.atrasadas.length?` <span class="tag bad">🚨 ${r.atrasadas.length} atrasada(s)</span>`:""}${r.vencemHoje.length?` <span class="tag bad">⏰ ${r.vencemHoje.length} vence(m) hoje</span>`:""}
+<p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:2px 0 6px">Boleto do fornecedor, aluguel, luz, entregador… lança aqui <b>quem você tem que pagar, quanto e quando vence</b> que eu aviso no <b>selo da aba Vendas</b> e com <b>notificação</b> quando estiver <b>vencendo (até 3 dias)</b> ou <b>atrasar</b>. Conta que repete todo mês: marca <b>🔁</b> que, ao pagar, eu já lanço a do mês que vem. Fica guardado só na sua área da loja — o cliente <b>nunca</b> vê. <b>Não manda esse cartão pro cliente</b> 😉</p>
+${CONTAS_MSG}
+${r.lista.length?`<div class="row"><span>📅 <b>Total de ${esc(mesNome)}</b> <small style="color:var(--mut)">(tudo que vence no mês)</small></span><b>${R(r.totalMes)}</b></div>
+<div class="row"><span>📌 Ainda aberto no mês</span><b>${R(r.abertoMes)}</b></div>
+<div class="row"><span>✅ Já pago no mês <small style="color:var(--mut)">(${r.nPagasMes} conta(s), pela data do pagamento)</small></span><b style="color:var(--ok)">${R(r.pagoMes)}</b></div>
+<div class="row"><span>💸 <b>Falta pagar até o fim do mês</b> <small style="color:var(--mut)">(aberto do mês + atrasadas de antes)</small></span><b>${R(r.faltaMes)}</b></div>
+<div class="row"><span>📌 Total em aberto <small style="color:var(--mut)">(${r.abertas.length} conta(s), todos os meses)</small></span><b>${R(r.totalAberto)}</b></div>
+${r.atrasadas.length?`<div class="row"><span>🚨 <b style="color:var(--bad)">Atrasado</b></span><b style="color:var(--bad)">${R(r.totalAtrasado)} · ${r.atrasadas.length} conta(s)</b></div>`:`<p style="font-size:calc(12.5px*var(--fs,1));color:var(--ok);margin-top:6px">✅ Nenhuma conta atrasada. Boa!</p>`}
+${r.vencemHoje.length?`<div class="row"><span>⏰ Vence hoje</span><b style="color:var(--bad)">${R(r.totalHoje)} · ${r.vencemHoje.length} conta(s)</b></div>`:""}
+${r.proximas7.length?`<div class="row"><span>⚠️ Vence em até 7 dias</span><b>${R(r.total7)} · ${r.proximas7.length} conta(s)</b></div>`:""}
+${r.proximas30.length?`<div class="row"><span>📆 Vence em até 30 dias <small style="color:var(--mut)">(contando hoje)</small></span><b>${R(r.total30)} · ${r.proximas30.length} conta(s)</b></div>`:""}
+${r.proxima?`<div class="row"><span>⏭️ Próxima a vencer</span><b>${esc(r.proxima.fornecedor)} · ${R(r.proxima.valor)} · ${contaFmtData(r.proxima.vencimento)}</b></div>`:""}
+${r.maiorAberta&&r.abertas.length>1?`<div class="row"><span>🐘 Maior conta em aberto</span><b>${esc(r.maiorAberta.fornecedor)} · ${R(r.maiorAberta.valor)}</b></div>`:""}`:
+`<p style="font-size:calc(13px*var(--fs,1));color:var(--mut)">Nenhuma conta lançada ainda. Começa pelo próximo boleto do fornecedor ou pelo aluguel aqui embaixo 👇</p>`}
+<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:12px 0 2px">${ed?"✏️ Editar conta":"➕ Lançar conta"}</p>
+<div style="display:flex;gap:8px;flex-wrap:wrap">
+<input id="cp_forn" type="text" maxlength="80" placeholder="Fornecedor / quem recebe *" value="${esc(ed?ed.fornecedor:"")}" style="margin:0;flex:2;min-width:160px">
+<input id="cp_valor" type="text" inputmode="decimal" placeholder="Valor (R$) *" value="${ed?String(ed.valor).replace(".",","):""}" style="margin:0;flex:1;min-width:110px">
+<input id="cp_venc" type="date" value="${ed?ed.vencimento:contaHojeStr()}" style="margin:0;flex:1;min-width:140px"></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+<input id="cp_desc" type="text" maxlength="120" placeholder="Descrição (ex.: boleto cimento, 2ª parcela)" value="${esc(ed?ed.descricao:"")}" style="margin:0;flex:2;min-width:160px">
+<select id="cp_cat" style="margin:0;flex:1;min-width:140px">${CONTAS_CATS.map(c=>`<option value="${esc(c)}"${(ed?ed.categoria:"Fornecedor")===c?" selected":""}>${esc(c)}</option>`).join("")}${ed&&!CONTAS_CATS.includes(ed.categoria)?`<option value="${esc(ed.categoria)}" selected>${esc(ed.categoria)}</option>`:""}</select></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center">
+<input id="cp_obs" type="text" maxlength="200" placeholder="Observação (opcional)" value="${esc(ed?ed.obs:"")}" style="margin:0;flex:2;min-width:160px">
+<label style="font-size:calc(12.5px*var(--fs,1));display:flex;gap:6px;align-items:center"><input id="cp_rec" type="checkbox" ${ed&&ed.recorrente?"checked":""} style="margin:0;width:auto"> 🔁 Repete todo mês</label></div>
+<button class="cta s" onclick="salvarConta()">${ed?"💾 Salvar alteração":"➕ Lançar conta"}</button>
+${ed?`<button class="cta s" onclick="cancelarEditarConta()">Cancelar edição</button>`:""}
+${r.atrasadas.length?`<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:12px 0 2px;color:var(--bad)">🚨 Atrasadas (${r.atrasadas.length} · ${R(r.totalAtrasado)})</p>
+${r.atrasadas.slice(0,15).map(contaLinha).join("")}${r.atrasadas.length>15?`<p style="font-size:calc(12px*var(--fs,1));color:var(--mut)">…e mais ${r.atrasadas.length-15} na planilha (CSV).</p>`:""}`:""}
+${r.vencemHoje.length||r.proximas7.length?`<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:12px 0 2px">⏰ Vence hoje e nos próximos 7 dias (${r.vencemHoje.length+r.proximas7.length} · ${R(contaRd(r.totalHoje+r.total7))})</p>
+${[...r.vencemHoje,...r.proximas7].slice(0,15).map(contaLinha).join("")}`:""}
+${r.depois.length?`<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:12px 0 2px">📅 Depois disso (${r.depois.length})</p>
+${r.depois.slice(0,10).map(contaLinha).join("")}${r.depois.length>10?`<p style="font-size:calc(12px*var(--fs,1));color:var(--mut)">…e mais ${r.depois.length-10} na planilha (CSV).</p>`:""}`:""}
+${r.porForn.length>1?`<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:12px 0 2px">🏪 Em aberto por fornecedor</p>
+${r.porForn.slice(0,8).map(f=>`<div class="row"><span>${esc(f.nome)}<br><small style="color:var(--mut)">${f.n} conta(s)${f.atrasado?" · "+R(f.atrasado)+" atrasado":""}</small></span><b>${R(f.total)}</b></div>`).join("")}`:""}
+${r.porCat.length>1?`<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:12px 0 2px">🏷️ Em aberto por categoria</p>
+${r.porCat.map(g=>`<div class="row"><span>${esc(g.nome)} <small style="color:var(--mut)">(${g.n} conta(s))</small></span><b>${R(g.total)}</b></div>`).join("")}`:""}
+${r.pagasRecentes.length?`<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:12px 0 2px">✅ Pagas recentes</p>
+${r.pagasRecentes.slice(0,8).map(contaLinha).join("")}${r.pagasRecentes.length>8?`<p style="font-size:calc(12px*var(--fs,1));color:var(--mut)">…e mais ${r.pagasRecentes.length-8} paga(s) na planilha (CSV).</p>`:""}`:""}
+${r.lista.length?`<a class="cta w" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(txt)}">📤 Mandar contas no meu WhatsApp</a>
+<button class="cta s" onclick="copiarContas(this)">📋 Copiar contas a pagar</button>
+<button class="cta s" onclick="exportCSVcontas()">📥 Planilha de contas a pagar (CSV)</button>`:""}</div>`}
+// CONTAS_PAGAR_FIM
+
 let vp="7";
 function a_vend2(){const lim=vp==="1"?new Date().setHours(0,0,0,0):Date.now()-(+vp||0)*864e5,
 ok=vendaOk,
@@ -5275,7 +5611,7 @@ v.forEach(o=>{pm[o.pay]+=vendaLiquida(o);md[o.modo]++;o.it.forEach(x=>{const liq
 const top=Object.entries(rv).sort((a,b)=>b[1]-a[1]).slice(0,5),
 dias=[...Array(7)].map((_,i)=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-6+i);const a=d.getTime(),b=a+864e5;return{l:["D","S","T","Q","Q","S","S"][d.getDay()],s:D.orders.filter(o=>o.t>=a&&o.t<b&&ok(o)).reduce((x,o)=>x+vendaLiquida(o),0)}}),mx=Math.max(1,...dias.map(d=>d.s)),
 txt="Resumo de vendas: "+R(t)+" em "+v.length+" pedidos";
-return `<section><h2>Vendas</h2>${caixaCard()}${metaCard()}${margemCard()}${simCard()}${concCard()}${abcCard()}${juntosCard()}${relSemanalCard()}${horarioPicoCard()}${vendasBairroCard()}${tempoEntregaCard()}${produtoParadoCard()}${fornecedorCard()}${giroCard()}${ticketCard()}${sazonCard()}${devAlertaCard()}${devResumoCard()}${clientesCard()}
+return `<section><h2>Vendas</h2>${caixaCard()}${metaCard()}${contasCard()}${margemCard()}${simCard()}${concCard()}${abcCard()}${juntosCard()}${relSemanalCard()}${horarioPicoCard()}${vendasBairroCard()}${tempoEntregaCard()}${produtoParadoCard()}${fornecedorCard()}${giroCard()}${ticketCard()}${sazonCard()}${devAlertaCard()}${devResumoCard()}${clientesCard()}
 <div class="chips">${[["1","Hoje"],["7","7 dias"],["30","30 dias"],["all","Tudo"]].map(x=>`<button class="chip ${vp===x[0]?"on":""}" onclick="vp='${x[0]}';render()">${x[1]}</button>`).join("")}</div>
 <div class="promo">Total vendido<br><span style="font-size:calc(28px*var(--fs,1));font-weight:900">${R(t)}</span><small>${v.length} pedidos · ticket médio ${R(v.length?t/v.length:0)}</small></div>
 <div class="card"><b>Últimos 7 dias</b><div style="display:flex;gap:6px;align-items:flex-end;height:90px;margin-top:10px">${dias.map(d=>`<div style="flex:1;text-align:center;font-size:calc(10px*var(--fs,1));color:var(--mut)"><div style="background:var(--pri);border-radius:6px 6px 0 0;height:${Math.round(d.s/mx*64)}px;min-height:2px"></div>${d.l}</div>`).join("")}</div></div>
@@ -5292,7 +5628,7 @@ a.href=URL.createObjectURL(blob);a.download=nome||"vendas-obra-go.csv";a.click()
 
 async function api(path,opt={}){const h={apikey:SB.key,"Content-Type":"application/json"};if(SB.tok)h.Authorization="Bearer "+SB.tok;if(opt.prefer)h.Prefer=opt.prefer;
 const r=await fetch(SB.url+"/rest/v1/"+path,{method:opt.m||"GET",headers:h,body:opt.b?JSON.stringify(opt.b):undefined});
-if(r.status===401&&SB.tok){SB.tok=null;admin=false;D.custos={};D.concorrentes={};CUSTO_CARREGADO=false;CONC_CARREGADO=false;view="conta";render();throw new Error("401")}
+if(r.status===401&&SB.tok){SB.tok=null;admin=false;D.custos={};D.concorrentes={};D.contas=[];CUSTO_CARREGADO=false;CONC_CARREGADO=false;try{CONTAS_CARREGADO=false;CONTAS_SEEN=null}catch(e){}view="conta";render();throw new Error("401")}
 const t=await r.text();if(!r.ok)throw new Error(r.status+":"+t.slice(0,500));return t?JSON.parse(t):null}
 async function loadPub(silencioso){try{const [p,c,av,top,juntos]=await Promise.all([api("produtos?select=*&order=id"),api("config?select=dados&id=eq.1"),api("avaliacoes?select=estrelas").catch(()=>[]),api("rpc/mais_vendidos",{m:"POST",b:{}}).catch(()=>null),api("rpc/produtos_juntos",{m:"POST",b:{}}).catch(()=>null)]);
 if(Array.isArray(top)){const mapa={};top.forEach(x=>{if(x&&x.produto_id!=null)mapa[x.produto_id]={pos:+x.posicao||0,q:+x.vendido||0}});D.topVend={em:Date.now(),mapa}}if(Array.isArray(juntos)){D.juntosCache={em:Date.now(),pares:juntos.filter(x=>x&&x.a_id!=null&&x.b_id!=null).map(x=>({a:+x.a_id,b:+x.b_id,n:+x.pedidos||0,pa:+x.pedidos_a||0,pb:+x.pedidos_b||0}))}}if(av&&av.length)D.aval={m:av.reduce((a,x)=>a+x.estrelas,0)/av.length,q:av.length};
@@ -5337,9 +5673,9 @@ else await api("pedidos?id=eq."+o.rid,{m:"PATCH",b:{status:o.st},prefer:"return=
 COMP.msg=e&&e.message==="ja_concluido"?"Este pedido já estava entregue/retirado.":e&&e.message==="ja_cancelado"?"Este pedido foi cancelado.":"";
 render();try{await loadAdmin()}catch(x){}render();return false}}
 return true}
-function adminCard(){if(!SB.on)return `<div class="card"><b>🔐 Área da loja</b><p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:4px 0 8px">Para o dono e a equipe. Senha inicial: 1234 (troque em Ajustes).</p><input id="pin" type="password" inputmode="numeric" placeholder="Senha"><button class="cta s" onclick="if(document.getElementById('pin').value===(D.cfg.pin||PIN)){admin=true;EST_SEEN=null;PARADO_SEEN=null;checkEstoque(true);checkSolDev(true);checkDevAlerta();const _par=checkParados(true);if(_par.length)setTimeout(()=>notif("⏰ Pedido parado na Obra Go",_par.map(x=>"#"+x.o.n+" · "+x.o.cli+" · "+SEQ[x.o.modo][x.o.st]+" há "+fmtParado(x.p.min)).join("\n")),600);go('a_ped')}else{this.textContent='Senha incorreta'}">Entrar</button></div>`;
+function adminCard(){if(!SB.on)return `<div class="card"><b>🔐 Área da loja</b><p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:4px 0 8px">Para o dono e a equipe. Senha inicial: 1234 (troque em Ajustes).</p><input id="pin" type="password" inputmode="numeric" placeholder="Senha"><button class="cta s" onclick="if(document.getElementById('pin').value===(D.cfg.pin||PIN)){admin=true;EST_SEEN=null;PARADO_SEEN=null;checkEstoque(true);checkSolDev(true);checkDevAlerta();try{checkContas(true)}catch(e){}const _par=checkParados(true);if(_par.length)setTimeout(()=>notif("⏰ Pedido parado na Obra Go",_par.map(x=>"#"+x.o.n+" · "+x.o.cli+" · "+SEQ[x.o.modo][x.o.st]+" há "+fmtParado(x.p.min)).join("\n")),600);go('a_ped')}else{this.textContent='Senha incorreta'}">Entrar</button></div>`;
 return `<div class="card"><b>🔐 Área da loja</b><p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:4px 0 8px">Entre com o e-mail e a senha do dono.</p><input id="em" type="email" placeholder="E-mail"><input id="pw" type="password" placeholder="Senha"><button class="cta s" onclick="adminLogin(this)">Entrar</button></div>`}
-async function adminLogin(b){b.textContent="Entrando…";try{const r=await fetch(SB.url+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:SB.key,"Content-Type":"application/json"},body:JSON.stringify({email:document.getElementById("em").value.trim(),password:document.getElementById("pw").value})});const j=await r.json();if(!r.ok)throw new Error("login");SB.tok=j.access_token;admin=true;await loadAdmin();await loadPub(true);await loadMeta();await loadCustos();await loadConcorrentes();await loadAvisos();await loadCreditos();await loadAniversarios();checkMeta();checkDevAlerta();EST_SEEN=null;PARADO_SEEN=null;checkSolDev(true);const _par=checkParados(true);const _baixo=checkEstoque(true),_crit=listaPrevisao().filter(x=>x.nivel==="critico"&&!estBaixo(x.p));checkNew();askNotif();const _anivH=anivHoje();if(_anivH.length)setTimeout(()=>notif("🎂 Aniversário hoje na Obra Go",_anivH.map(x=>x.nome).join(", ")+" — chama no WhatsApp com uma oferta! (Área da loja > Vendas)"),900);if(_par.length)setTimeout(()=>notif("⏰ Pedido parado na Obra Go",_par.map(x=>"#"+x.o.n+" · "+x.o.cli+" · "+SEQ[x.o.modo][x.o.st]+" há "+fmtParado(x.p.min)+" — Área da loja > Pedidos").join("\n")),1200);if(_baixo.length||_crit.length)setTimeout(()=>notif("⚠️ Estoque na Obra Go",[..._baixo.map(p=>p.n+": "+p.est+" un. (mínimo "+estMin(p)+")"),..._crit.map(x=>x.p.n+": "+prevTxt(x))].join("\n")),600);go("a_ped")}catch(e){b.textContent="E-mail ou senha incorretos. Tentar de novo"}}
+async function adminLogin(b){b.textContent="Entrando…";try{const r=await fetch(SB.url+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:SB.key,"Content-Type":"application/json"},body:JSON.stringify({email:document.getElementById("em").value.trim(),password:document.getElementById("pw").value})});const j=await r.json();if(!r.ok)throw new Error("login");SB.tok=j.access_token;admin=true;await loadAdmin();await loadPub(true);await loadMeta();await loadCustos();await loadConcorrentes();await loadContas();await loadAvisos();await loadCreditos();await loadAniversarios();checkMeta();checkDevAlerta();checkContas(true);EST_SEEN=null;PARADO_SEEN=null;checkSolDev(true);const _par=checkParados(true);const _baixo=checkEstoque(true),_crit=listaPrevisao().filter(x=>x.nivel==="critico"&&!estBaixo(x.p));checkNew();askNotif();const _anivH=anivHoje();if(_anivH.length)setTimeout(()=>notif("🎂 Aniversário hoje na Obra Go",_anivH.map(x=>x.nome).join(", ")+" — chama no WhatsApp com uma oferta! (Área da loja > Vendas)"),900);if(_par.length)setTimeout(()=>notif("⏰ Pedido parado na Obra Go",_par.map(x=>"#"+x.o.n+" · "+x.o.cli+" · "+SEQ[x.o.modo][x.o.st]+" há "+fmtParado(x.p.min)+" — Área da loja > Pedidos").join("\n")),1200);if(_baixo.length||_crit.length)setTimeout(()=>notif("⚠️ Estoque na Obra Go",[..._baixo.map(p=>p.n+": "+p.est+" un. (mínimo "+estMin(p)+")"),..._crit.map(x=>x.p.n+": "+prevTxt(x))].join("\n")),600);go("a_ped")}catch(e){b.textContent="E-mail ou senha incorretos. Tentar de novo"}}
 async function pollMine(){let ch=false;for(const o of D.orders.filter(o=>o.mine&&o.rid&&!cancelado(o)&&(o.st<3||Date.now()-(o.t||0)<90*864e5||solDevPendente(o)))){try{const r=await fetch(SB.url+"/rest/v1/rpc/pedido_status",{method:"POST",headers:{apikey:SB.key,"Content-Type":"application/json"},body:JSON.stringify({p_id:o.rid})});const j=await r.json();if(j[0]){const cancNovo=!!j[0].cancelado_em;
 if(j[0].entregador_lat!=null&&!cancNovo){o.dlat=j[0].entregador_lat;o.dlng=j[0].entregador_lng;o.dem=Date.parse(j[0].entregador_em)||Date.now()}
 const devs=devNorm(j[0].devolucoes),devNova=devs.length>devLista(o).length?devs[devs.length-1]:null;
@@ -5381,7 +5717,7 @@ if(SEEN===null){SEEN=new Set(ready.map(o=>o.n));return}
 const nu=ready.filter(o=>!SEEN.has(o.n));nu.forEach(o=>SEEN.add(o.n));
 if(nu.length)notif("🛒 Novo pedido"+(nu.length>1?"s":""),nu.map(o=>"#"+o.n+" · "+o.cli+" · "+R(o.total)).join("\n"))}
 if(SB.on){loadPub();setInterval(pollMine,15000);
-setInterval(()=>{if(admin&&SB.tok)Promise.all([loadAdmin(),loadPub(true),loadAvisos(),loadAniversarios(),loadCustos(),loadConcorrentes()]).then(()=>{checkNew();checkSolDev();checkMeta();checkDevAlerta();checkParados(false);const editando=/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||"");if(!editando&&(view==="a_ped"||view==="a_rota"||view==="a_vend"||view==="a_prod"))render()}).catch(()=>{})},20000);setInterval(()=>{if(view==="home"&&!admin)loadPub()},60000);
+setInterval(()=>{if(admin&&SB.tok)Promise.all([loadAdmin(),loadPub(true),loadAvisos(),loadAniversarios(),loadCustos(),loadConcorrentes(),loadContas()]).then(()=>{checkNew();checkSolDev();checkMeta();checkDevAlerta();checkContas(false);checkParados(false);const editando=/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||"");if(!editando&&(view==="a_ped"||view==="a_rota"||view==="a_vend"||view==="a_prod"))render()}).catch(()=>{})},20000);setInterval(()=>{if(view==="home"&&!admin)loadPub()},60000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){loadPub();pollMine()}})}
 setInterval(()=>{if(!admin)return;const antes=pedidosParados().length;const agora=checkParados(false).length;const editando=/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||"");if(!editando&&view==="a_ped"&&agora!==antes)render()},60000);
 let TRK=null,MAP=null,TRKI=null;
@@ -5435,7 +5771,7 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",
 const fmt=s=>esc(s).replace(/\*\*([^*]+)\*\*/g,"<b>$1</b>");
 const iaKey=()=>{try{return localStorage.getItem("obrago-ia-key")||""}catch(e){return ""}};
 function ctxLoja(){const cat=D.prods.filter(p=>p.on&&p.est>0).map(p=>p.id+" | "+p.n+" | "+p.c+" | "+R(preco(p))+(emPromo(p)?" (promoção relâmpago, era "+R(p.p)+")":"")+" | estoque "+p.est+(ataOk(p)?" | atacado: "+p.aq+"+ un. por "+R(p.ap)+" cada":"") +(ehTop(p)?" | 🔥 nº "+topDe(p).pos+" mais vendido ("+topDe(p).q+" un. em "+TOP_DIAS+" dias)":"")+(ehNovo(p)?" | ✨ novidade (chegou "+quandoTxt(p.criado)+")":"")+(ehVoltou(p)?" | 🔄 voltou ao estoque "+quandoTxt(p.voltou):"")+(p.d?" | "+p.d:"")).join("\n");
-const _kits=kitsCfg().filter(kitValido);return (_kits.length?"🧰 Kits da obra ativos (desconto entra sozinho com o kit completo no carrinho, 1 toque na tela inicial): "+_kits.map(k=>k.nome+" ("+k.itens.map(x=>x.q+"x "+kitProd(x.id).n).join(" + ")+") de "+R(kitPreco(k))+" por "+R(kitPreco(k)-kitDescUm(k))+(k.pct?" (-"+k.pct+"%)":"")).join("; ")+".\n":"")+(relAtiva()?"⚡ Promoção relâmpago ativa: "+promoProd().n+" com "+relCfg().pct+"% de desconto (de "+R(promoProd().p)+" por "+R(preco(promoProd()))+"), termina em "+fmtCd(relCfg().fim-Date.now())+".\n":"")+(fidCfg().ativo?"Fidelidade: cada "+R(fidCfg().ganho)+" em compra = 1 ponto (creditado na entrega/retirada); "+fidCfg().resgate+" pontos = "+R(fidCfg().valor)+" de desconto, um resgate por pedido, saldo na aba Conta pelo WhatsApp.\n":"")+"Crédito da loja: devolução, troca ou troco podem virar saldo no WhatsApp do cliente; ele vê o saldo e o extrato na aba Conta e usa tudo ou uma parte no fechamento do pedido (o servidor confere).\nAniversário e cliente sumido: o cliente deixa dia/mês do aniversário na aba Conta (sem ano, só a loja vê, pode apagar) e o dono, em Área da loja > Vendas, vê aniversariantes do mês e quem não compra há 15/30/45/60/90 dias, com botão de WhatsApp com mensagem pronta e cupom de oferta se ele escolher um; ele também cadastra aniversário de cliente na mão e marca quem já chamou.\nPedido parado (área da loja): se um pedido ficar tempo demais na mesma etapa — novo sem aceitar, em separação ou já saiu/pronto — o app avisa o dono no topo de Pedidos, no selo da aba e com notificação (app aberto); os limites em minutos ficam em Ajustes > Aviso de pedido parado (padrão 15/60/180, 0 desliga a etapa) e pedido agendado pra mais tarde ou Pix ainda não pago não cobra.\nProduto parado (área da loja): em Vendas > Produto parado no estoque o dono vê o que tem estoque mas não vende há 30/60/90 dias (ou nunca vendeu), com o valor preso na prateleira pelo preço atual, a última venda e uma sugestão (promoção, destaque ou parar de repor), com WhatsApp/copiar/CSV; em Produtos o item parado há 30+ dias ganha o selo 🕸️. Produto novo ainda sem a primeira venda não conta como parado.\nTicket e itens por pedido (área da loja, só o dono vê): em Vendas > Ticket e itens por pedido o dono vê a evolução do ticket médio e de itens/produtos por pedido por semana (últimas 8, semana começa na segunda) ou por mês (últimos 6), com semana/mês atual parcial, tendência só entre períodos completos, pedido típico (mediana), ticket sem frete, valor médio por item, faixas de ticket, entrega x retirada e leitura rápida, com WhatsApp/copiar/CSV. Cancelado, Pix ainda não pago e unidade devolvida ficam fora; não revelar ticket médio pro cliente.\nSazonalidade mês a mês (área da loja, só o dono vê): em Vendas > Sazonalidade mês a mês o dono vê, nos últimos 6/12/24 meses, faturamento, pedidos e ticket de cada mês, crescimento contra o mês anterior e contra o mesmo mês do ano anterior, projeção do mês atual pelo ritmo por dia, ano atual contra o ano passado no mesmo período, melhor mês/trimestre e índice sazonal de cada mês do ano (100 = mês na média, só fica confiável com 12+ meses completos), com WhatsApp/copiar/CSV. Mês atual é parcial, mês antes do primeiro pedido é sem histórico; cancelado e Pix ainda não pago ficam fora; não revelar faturamento mensal pro cliente.\nGiro de estoque (área da loja, só o dono vê): em Vendas > Giro de estoque o dono vê, por período (30/90/180 dias), quantas vezes o estoque de hoje virou (vendido ÷ estoque atual, ≈ por ano) e quantos dias o estoque dura no ritmo atual, por produto e da loja toda: maior giro, dinheiro parado em produto sem giro ou com mais de 90 dias de estoque (pelo preço e, quando há custo cadastrado, a custo), categoria que mais prende dinheiro e leitura rápida, com WhatsApp/copiar/CSV. Cancelado, Pix ainda não pago e unidade devolvida ficam fora; nunca mostrar valor de custo pro cliente.\nHorário de pico (área da loja): em Vendas > Horário de pico das vendas o dono vê, por período (7/30/90 dias ou tudo), pedidos e faturamento pela hora em que o cliente pediu e pelo dia da semana (média por dia): hora de pico, janela de 3h mais forte, dia mais forte/fraco, combinação dia+faixa, manhã/tarde/noite/madrugada e pico de entrega x retirada, com WhatsApp/copiar/CSV. Cancelado e Pix ainda não pago ficam fora.\nVendas por bairro (área da loja): em Vendas > Vendas por bairro o dono vê, por período (7/30/90 dias ou tudo) e ordenado por faturamento, entregas ou ticket, onde a loja mais vende e entrega: ranking por bairro com pedidos, faturamento, ticket, frete médio e cobrado, entregas com frete grátis, clientes, itens por pedido, km médio, frete de tabela de hoje, variação contra o período anterior, bairro da tabela sem entrega no período e leitura rápida pra ajustar frete/divulgação, com WhatsApp/copiar/CSV. O bairro é lido do fim do endereço do pedido (nome entre parênteses); entrega sem esse nome cai em sem bairro identificado e retirada fica à parte. Cancelado e Pix ainda não pago ficam fora e o faturamento inclui o frete cobrado, já descontando devolução sem crédito. É informação do dono: não revelar o ranking pro cliente.\nSimulador de desconto (área da loja, só o dono vê): em Vendas > Simulador de desconto o dono testa quanto pode dar de desconto num produto ou num pedido montado sem cair abaixo da margem mínima que ele escolher (0/10/15/20/30% ou outro valor), já contando preço de hoje com relâmpago, atacado, kit e os 5% do Pix somados do jeito do fechamento, mais desconto fixo opcional; mostra desconto máximo em % e R$, valor final mínimo, lucro e margem do desconto testado, cenários de 0 a 30%, quanto precisa vender a mais pra compensar e dá pra testar cupom existente. Produto sem custo aceita custo digitado só pra simulação (não salva); pedido com item sem custo avisa a cobertura. Frete e crédito da loja ficam fora (margem da mercadoria), nada muda preço/cupom e nunca mostrar valor de custo pro cliente.\nCurva ABC (área da loja, só o dono vê): em Vendas > Curva ABC de produtos o dono vê, por período (30/90 dias ou tudo) e por faturamento ou por lucro, quais produtos são classe A (primeiros até passar de 80% do acumulado), B (até passar de 95%) e C (o resto), pra focar estoque e negociação nos A; o cartão cruza as duas curvas (A nos dois pra proteger, A no faturamento e C no lucro pra negociar custo/rever preço, joia A no lucro pra divulgar), avisa classe A com estoque baixo/esgotado e quem não vendeu no período, com WhatsApp/copiar/CSV. Lucro só de quem tem custo cadastrado, sem nunca mostrar valor de custo pro cliente.\nProdutos que saem juntos: em Vendas > Produtos que saem juntos o dono vê as duplas que mais vão no mesmo pedido (30/90 dias ou tudo, com % de quem leva um e leva o outro, força da dupla, ticket, trio e ideia de kit — o botão pré-monta o kit em Ajustes pra ele revisar) e no carrinho/página do produto o cliente vê sugestão de verdade (saiu junto em X pedidos, conta do servidor dos últimos 90 dias só com pedido concluído, sem dado de cliente); sem dupla ainda, a sugestão é pelo tipo de material.\nPreço do concorrente (área da loja, só o dono vê): em Produtos o dono anota, no campo 🥊 de cada produto, quanto o concorrente cobra pelo mesmo item e em qual loja (fica numa tabela privada no servidor, o cliente nunca vê); em Vendas > Preço do concorrente ele vê quem está mais caro/barato que o concorrente (mais de 10% acima é alerta, 3% pra cima ou pra baixo é empate), o preço pra empatar ou ficar 1% abaixo com a margem que sobraria se tiver custo cadastrado, anotação velha (mais de 30 dias) pra conferir de novo e quem ainda não tem anotação, com WhatsApp/copiar/CSV. Nunca revelar preço de concorrente nem a comparação pro cliente.\nCusto e margem (área da loja, só o dono vê): em Produtos o dono cadastra o custo de compra de cada produto no campo 💰 (fica numa tabela privada no servidor, o cliente nunca vê e não vai no CSV do catálogo) e vê lucro por unidade, margem % e preço pra 30% de margem; em Vendas > Custo e margem ele vê, por período (7/30/90 dias ou tudo), receita líquida da mercadoria sem frete, custo do que vendeu, lucro bruto, margem média, quem mais lucra, quem está com margem baixa ou abaixo do custo e o estoque a custo, com WhatsApp/copiar/CSV.\nTempo de entrega (área da loja): em Vendas > Tempo médio de entrega o dono vê, por período (7 dias, 30 dias, este mês ou tudo), quanto tempo em média vai do pedido até entregar/retirar — pedido agendado pra depois conta do horário agendado —, o tempo típico, entrega x retirada, quantos fecharam em até 2h, o mais rápido e o que mais demorou, com WhatsApp/copiar/CSV.\nTroca/devolução: se sobrar material ou precisar trocar, o cliente pede pelo app no pedido já entregue (aba Pedidos > Pedir troca/devolução: escolhe item, quantidade e motivo) e a loja aprova ou recusa em Área da loja > Pedidos — aprovar já registra a devolução (parcial ou tudo, pode pedir de novo depois). O valor proporcional ao pago pela mercadoria (frete não volta) vira crédito da loja no WhatsApp do cliente, o estoque volta, o cliente vê o pedido/resposta no cartão do pedido (recusa mostra o motivo) e o saldo na aba Conta; ele pode desistir enquanto estiver aguardando."+(devPrazoDias()?" Prazo pra pedir pelo app: até "+devPrazoDias()+(devPrazoDias()>1?" dias":" dia")+" depois da entrega/retirada — o cliente vê no cartão do pedido até quando pode pedir; depois do prazo, só chamando a loja no WhatsApp (o dono ainda registra na mão).":" Sem prazo definido pra pedir troca/devolução pelo app no momento.")+" A loja também registra devolução na mão em Pedidos, sem o cliente pedir antes. Resumo de devoluções (área da loja): em Vendas > Resumo de devoluções o dono vê, por período (este mês, mês passado, 30 dias ou tudo), quantas devoluções houve, o valor devolvido e quanto virou crédito, os produtos que mais voltam, os motivos mais comuns, as últimas devoluções e os pedidos pelo app aprovados/recusados, com WhatsApp/copiar/CSV. Alerta de devolução acima do normal (área da loja): se o dono ligar em Ajustes um teto em % do vendido no mês (começa desligado), o app avisa em Vendas e com notificação quando a devolução do mês passar do teto, mostrando os produtos e motivos que mais voltam; perto do teto (80%) já avisa, e a conta zera no dia 1º.\nComprovante de entrega: ao marcar entregue/retirado (em Pedidos ou na Rota), a loja pode registrar quem recebeu, uma observação e uma foto do material; a foto fica guardada só pra loja (não é pública) e o cliente vê no pedido dele quem recebeu e quando. Dá pra marcar sem comprovante e adicionar/editar depois no pedido entregue.\nRota de entregas (área da loja): em Pedidos > Rota de entregas do dia o dono/entregador vê as paradas de hoje e atrasadas na ordem (agendamento, quem já saiu e mais perto primeiro, ajustável com setas e salvo no servidor), abre a rota completa no Google Maps com todas as paradas, compartilha/imprime a rota, compartilha o GPS com todas as entregas em andamento de uma vez e marca entregue da lista, com aviso do que receber no local ou Pix pendente.\nNovidades e voltou ao estoque: produto cadastrado há até "+NOVO_DIAS+" dias ganha o selo ✨ Novo na vitrine e produto que estava esgotado e foi reposto ganha 🔄 Voltou por "+VOLTOU_DIAS+" dias; na tela inicial aparecem os filtros ✨ Novos e 🔄 Voltou (com a quantidade) quando tem algum, e no destaque eles vêm na frente.\nMais vendidos: os 5 produtos com mais unidades vendidas nos últimos 30 dias (só pedido entregue/retirado, sem cancelado, Pix pendente nem unidade devolvida; mínimo de 3 unidades) ganham o selo 🔥 Mais vendido na vitrine e na página do produto, com filtro 🔥 Mais vendidos na tela inicial; no catálogo acima eles vêm marcados com a posição e a quantidade.\nComprar de novo: na tela inicial e na aba Pedidos dá pra repetir um pedido anterior; o app confere preço e estoque atuais antes de montar o carrinho.\nFavoritos com aviso de preço: o cliente marca ❤️ num produto e o app guarda o último preço visto naquele aparelho; se o preço cair, avisa com cartão na tela inicial, selo 📉 no produto e notificação. Fica só no aparelho dele.\nListas da obra: o cliente salva listas nomeadas (ex.: Fundação, Banheiro) a partir do carrinho, de um pedido ou na aba Conta, adiciona produtos na página do produto ou na própria lista e monta o carrinho em 1 toque conferindo preço e estoque de hoje (somar ou substituir o carrinho). Ficam só no aparelho dele.\nOrçamento em PDF: no carrinho, o botão Orçamento em PDF gera um documento com a cara da loja (número, validade, itens, frete por bairro ou retirada, total e total no Pix) pra imprimir/salvar em PDF, compartilhar, mandar no WhatsApp ou baixar; não reserva estoque e preço/estoque são confirmados no fechamento.\nComparar produtos: o cliente toca em ⚖️ Comparar em até 3 produtos (no cartão ou na página do produto) e vê preço, preço no Pix, categoria, estoque e descrição lado a lado, com selo de mais barato; dá pra adicionar ao carrinho dali e mandar a comparação no WhatsApp. Fica só no aparelho dele.\nEsgotado no momento (cliente pode tocar em Avise-me quando voltar na pagina do produto): "+(D.prods.filter(p=>p.on&&p.est<=0).map(p=>p.n).join(", ")||"nenhum")+"\nHorário: "+horarioTxt()+". Agora a loja está "+lojaStatus().txt.toLowerCase()+".\nPagamento: Pix com 5% de desconto; cartão ou dinheiro na entrega/retirada.\n"+(minimoEntrega()>0?"Valor mínimo pra entrega: "+R(minimoEntrega())+" de mercadoria (sem o frete; relâmpago, kit e atacado entram na conta, cupom/Pix/fidelidade/crédito não derrubam abaixo do mínimo). O cliente vê quanto falta no carrinho e no fechamento; retirada na loja não tem mínimo. O servidor confere.\n":"Sem valor mínimo pra entrega no momento.\n")+"Frete grátis acima de "+R(GRATIS)+". "+(fdCfg().ativo?"Frete por distância: "+R(+fdCfg().base||0)+" + "+R(+fdCfg().porKm||0)+" por km da loja até a obra (mínimo "+R(+fdCfg().min||0)+"), calculado no fechamento pelo endereço ou GPS; sem calcular vale o frete por bairro. ":"")+"Fretes por bairro: "+D.cfg.bairros.map(b=>b.n+" "+R(b.v)).join("; ")+".\n"+(Object.keys(CUP).length?"Cupons ativos: "+Object.entries(CUP).map(([k,v])=>k+" = "+Math.round(v*100)+"%").join("; ")+".\n":"")+"Catálogo (id | produto | categoria | preço | estoque | descrição):\n"+cat}
+const _kits=kitsCfg().filter(kitValido);return (_kits.length?"🧰 Kits da obra ativos (desconto entra sozinho com o kit completo no carrinho, 1 toque na tela inicial): "+_kits.map(k=>k.nome+" ("+k.itens.map(x=>x.q+"x "+kitProd(x.id).n).join(" + ")+") de "+R(kitPreco(k))+" por "+R(kitPreco(k)-kitDescUm(k))+(k.pct?" (-"+k.pct+"%)":"")).join("; ")+".\n":"")+(relAtiva()?"⚡ Promoção relâmpago ativa: "+promoProd().n+" com "+relCfg().pct+"% de desconto (de "+R(promoProd().p)+" por "+R(preco(promoProd()))+"), termina em "+fmtCd(relCfg().fim-Date.now())+".\n":"")+(fidCfg().ativo?"Fidelidade: cada "+R(fidCfg().ganho)+" em compra = 1 ponto (creditado na entrega/retirada); "+fidCfg().resgate+" pontos = "+R(fidCfg().valor)+" de desconto, um resgate por pedido, saldo na aba Conta pelo WhatsApp.\n":"")+"Crédito da loja: devolução, troca ou troco podem virar saldo no WhatsApp do cliente; ele vê o saldo e o extrato na aba Conta e usa tudo ou uma parte no fechamento do pedido (o servidor confere).\nAniversário e cliente sumido: o cliente deixa dia/mês do aniversário na aba Conta (sem ano, só a loja vê, pode apagar) e o dono, em Área da loja > Vendas, vê aniversariantes do mês e quem não compra há 15/30/45/60/90 dias, com botão de WhatsApp com mensagem pronta e cupom de oferta se ele escolher um; ele também cadastra aniversário de cliente na mão e marca quem já chamou.\nPedido parado (área da loja): se um pedido ficar tempo demais na mesma etapa — novo sem aceitar, em separação ou já saiu/pronto — o app avisa o dono no topo de Pedidos, no selo da aba e com notificação (app aberto); os limites em minutos ficam em Ajustes > Aviso de pedido parado (padrão 15/60/180, 0 desliga a etapa) e pedido agendado pra mais tarde ou Pix ainda não pago não cobra.\nProduto parado (área da loja): em Vendas > Produto parado no estoque o dono vê o que tem estoque mas não vende há 30/60/90 dias (ou nunca vendeu), com o valor preso na prateleira pelo preço atual, a última venda e uma sugestão (promoção, destaque ou parar de repor), com WhatsApp/copiar/CSV; em Produtos o item parado há 30+ dias ganha o selo 🕸️. Produto novo ainda sem a primeira venda não conta como parado.\nTicket e itens por pedido (área da loja, só o dono vê): em Vendas > Ticket e itens por pedido o dono vê a evolução do ticket médio e de itens/produtos por pedido por semana (últimas 8, semana começa na segunda) ou por mês (últimos 6), com semana/mês atual parcial, tendência só entre períodos completos, pedido típico (mediana), ticket sem frete, valor médio por item, faixas de ticket, entrega x retirada e leitura rápida, com WhatsApp/copiar/CSV. Cancelado, Pix ainda não pago e unidade devolvida ficam fora; não revelar ticket médio pro cliente.\nSazonalidade mês a mês (área da loja, só o dono vê): em Vendas > Sazonalidade mês a mês o dono vê, nos últimos 6/12/24 meses, faturamento, pedidos e ticket de cada mês, crescimento contra o mês anterior e contra o mesmo mês do ano anterior, projeção do mês atual pelo ritmo por dia, ano atual contra o ano passado no mesmo período, melhor mês/trimestre e índice sazonal de cada mês do ano (100 = mês na média, só fica confiável com 12+ meses completos), com WhatsApp/copiar/CSV. Mês atual é parcial, mês antes do primeiro pedido é sem histórico; cancelado e Pix ainda não pago ficam fora; não revelar faturamento mensal pro cliente.\nGiro de estoque (área da loja, só o dono vê): em Vendas > Giro de estoque o dono vê, por período (30/90/180 dias), quantas vezes o estoque de hoje virou (vendido ÷ estoque atual, ≈ por ano) e quantos dias o estoque dura no ritmo atual, por produto e da loja toda: maior giro, dinheiro parado em produto sem giro ou com mais de 90 dias de estoque (pelo preço e, quando há custo cadastrado, a custo), categoria que mais prende dinheiro e leitura rápida, com WhatsApp/copiar/CSV. Cancelado, Pix ainda não pago e unidade devolvida ficam fora; nunca mostrar valor de custo pro cliente.\nHorário de pico (área da loja): em Vendas > Horário de pico das vendas o dono vê, por período (7/30/90 dias ou tudo), pedidos e faturamento pela hora em que o cliente pediu e pelo dia da semana (média por dia): hora de pico, janela de 3h mais forte, dia mais forte/fraco, combinação dia+faixa, manhã/tarde/noite/madrugada e pico de entrega x retirada, com WhatsApp/copiar/CSV. Cancelado e Pix ainda não pago ficam fora.\nVendas por bairro (área da loja): em Vendas > Vendas por bairro o dono vê, por período (7/30/90 dias ou tudo) e ordenado por faturamento, entregas ou ticket, onde a loja mais vende e entrega: ranking por bairro com pedidos, faturamento, ticket, frete médio e cobrado, entregas com frete grátis, clientes, itens por pedido, km médio, frete de tabela de hoje, variação contra o período anterior, bairro da tabela sem entrega no período e leitura rápida pra ajustar frete/divulgação, com WhatsApp/copiar/CSV. O bairro é lido do fim do endereço do pedido (nome entre parênteses); entrega sem esse nome cai em sem bairro identificado e retirada fica à parte. Cancelado e Pix ainda não pago ficam fora e o faturamento inclui o frete cobrado, já descontando devolução sem crédito. É informação do dono: não revelar o ranking pro cliente.\nSimulador de desconto (área da loja, só o dono vê): em Vendas > Simulador de desconto o dono testa quanto pode dar de desconto num produto ou num pedido montado sem cair abaixo da margem mínima que ele escolher (0/10/15/20/30% ou outro valor), já contando preço de hoje com relâmpago, atacado, kit e os 5% do Pix somados do jeito do fechamento, mais desconto fixo opcional; mostra desconto máximo em % e R$, valor final mínimo, lucro e margem do desconto testado, cenários de 0 a 30%, quanto precisa vender a mais pra compensar e dá pra testar cupom existente. Produto sem custo aceita custo digitado só pra simulação (não salva); pedido com item sem custo avisa a cobertura. Frete e crédito da loja ficam fora (margem da mercadoria), nada muda preço/cupom e nunca mostrar valor de custo pro cliente.\nCurva ABC (área da loja, só o dono vê): em Vendas > Curva ABC de produtos o dono vê, por período (30/90 dias ou tudo) e por faturamento ou por lucro, quais produtos são classe A (primeiros até passar de 80% do acumulado), B (até passar de 95%) e C (o resto), pra focar estoque e negociação nos A; o cartão cruza as duas curvas (A nos dois pra proteger, A no faturamento e C no lucro pra negociar custo/rever preço, joia A no lucro pra divulgar), avisa classe A com estoque baixo/esgotado e quem não vendeu no período, com WhatsApp/copiar/CSV. Lucro só de quem tem custo cadastrado, sem nunca mostrar valor de custo pro cliente.\nProdutos que saem juntos: em Vendas > Produtos que saem juntos o dono vê as duplas que mais vão no mesmo pedido (30/90 dias ou tudo, com % de quem leva um e leva o outro, força da dupla, ticket, trio e ideia de kit — o botão pré-monta o kit em Ajustes pra ele revisar) e no carrinho/página do produto o cliente vê sugestão de verdade (saiu junto em X pedidos, conta do servidor dos últimos 90 dias só com pedido concluído, sem dado de cliente); sem dupla ainda, a sugestão é pelo tipo de material.\nContas a pagar (área da loja, só o dono vê): em Vendas > Contas a pagar o dono lança fornecedor, descrição, categoria, valor e vencimento (boleto, aluguel, luz, entregador), marca paga/desfaz, edita e apaga; conta com 🔁 repete todo mês e, ao pagar, a do mês seguinte já é lançada. O cartão mostra total que vence no mês, ainda aberto no mês, já pago no mês, falta pagar até o fim do mês (com atrasadas), total em aberto, atrasadas, vencendo hoje/em 7/30 dias, próxima a vencer, maior conta, em aberto por fornecedor e categoria, com WhatsApp/copiar/CSV. Aviso no selo da aba Vendas e notificação quando vence em até 3 dias ou atrasa. Fica em tabela privada no servidor, o cliente nunca vê; nunca revelar conta, fornecedor nem valor pro cliente.\nPreço do concorrente (área da loja, só o dono vê): em Produtos o dono anota, no campo 🥊 de cada produto, quanto o concorrente cobra pelo mesmo item e em qual loja (fica numa tabela privada no servidor, o cliente nunca vê); em Vendas > Preço do concorrente ele vê quem está mais caro/barato que o concorrente (mais de 10% acima é alerta, 3% pra cima ou pra baixo é empate), o preço pra empatar ou ficar 1% abaixo com a margem que sobraria se tiver custo cadastrado, anotação velha (mais de 30 dias) pra conferir de novo e quem ainda não tem anotação, com WhatsApp/copiar/CSV. Nunca revelar preço de concorrente nem a comparação pro cliente.\nCusto e margem (área da loja, só o dono vê): em Produtos o dono cadastra o custo de compra de cada produto no campo 💰 (fica numa tabela privada no servidor, o cliente nunca vê e não vai no CSV do catálogo) e vê lucro por unidade, margem % e preço pra 30% de margem; em Vendas > Custo e margem ele vê, por período (7/30/90 dias ou tudo), receita líquida da mercadoria sem frete, custo do que vendeu, lucro bruto, margem média, quem mais lucra, quem está com margem baixa ou abaixo do custo e o estoque a custo, com WhatsApp/copiar/CSV.\nTempo de entrega (área da loja): em Vendas > Tempo médio de entrega o dono vê, por período (7 dias, 30 dias, este mês ou tudo), quanto tempo em média vai do pedido até entregar/retirar — pedido agendado pra depois conta do horário agendado —, o tempo típico, entrega x retirada, quantos fecharam em até 2h, o mais rápido e o que mais demorou, com WhatsApp/copiar/CSV.\nTroca/devolução: se sobrar material ou precisar trocar, o cliente pede pelo app no pedido já entregue (aba Pedidos > Pedir troca/devolução: escolhe item, quantidade e motivo) e a loja aprova ou recusa em Área da loja > Pedidos — aprovar já registra a devolução (parcial ou tudo, pode pedir de novo depois). O valor proporcional ao pago pela mercadoria (frete não volta) vira crédito da loja no WhatsApp do cliente, o estoque volta, o cliente vê o pedido/resposta no cartão do pedido (recusa mostra o motivo) e o saldo na aba Conta; ele pode desistir enquanto estiver aguardando."+(devPrazoDias()?" Prazo pra pedir pelo app: até "+devPrazoDias()+(devPrazoDias()>1?" dias":" dia")+" depois da entrega/retirada — o cliente vê no cartão do pedido até quando pode pedir; depois do prazo, só chamando a loja no WhatsApp (o dono ainda registra na mão).":" Sem prazo definido pra pedir troca/devolução pelo app no momento.")+" A loja também registra devolução na mão em Pedidos, sem o cliente pedir antes. Resumo de devoluções (área da loja): em Vendas > Resumo de devoluções o dono vê, por período (este mês, mês passado, 30 dias ou tudo), quantas devoluções houve, o valor devolvido e quanto virou crédito, os produtos que mais voltam, os motivos mais comuns, as últimas devoluções e os pedidos pelo app aprovados/recusados, com WhatsApp/copiar/CSV. Alerta de devolução acima do normal (área da loja): se o dono ligar em Ajustes um teto em % do vendido no mês (começa desligado), o app avisa em Vendas e com notificação quando a devolução do mês passar do teto, mostrando os produtos e motivos que mais voltam; perto do teto (80%) já avisa, e a conta zera no dia 1º.\nComprovante de entrega: ao marcar entregue/retirado (em Pedidos ou na Rota), a loja pode registrar quem recebeu, uma observação e uma foto do material; a foto fica guardada só pra loja (não é pública) e o cliente vê no pedido dele quem recebeu e quando. Dá pra marcar sem comprovante e adicionar/editar depois no pedido entregue.\nRota de entregas (área da loja): em Pedidos > Rota de entregas do dia o dono/entregador vê as paradas de hoje e atrasadas na ordem (agendamento, quem já saiu e mais perto primeiro, ajustável com setas e salvo no servidor), abre a rota completa no Google Maps com todas as paradas, compartilha/imprime a rota, compartilha o GPS com todas as entregas em andamento de uma vez e marca entregue da lista, com aviso do que receber no local ou Pix pendente.\nNovidades e voltou ao estoque: produto cadastrado há até "+NOVO_DIAS+" dias ganha o selo ✨ Novo na vitrine e produto que estava esgotado e foi reposto ganha 🔄 Voltou por "+VOLTOU_DIAS+" dias; na tela inicial aparecem os filtros ✨ Novos e 🔄 Voltou (com a quantidade) quando tem algum, e no destaque eles vêm na frente.\nMais vendidos: os 5 produtos com mais unidades vendidas nos últimos 30 dias (só pedido entregue/retirado, sem cancelado, Pix pendente nem unidade devolvida; mínimo de 3 unidades) ganham o selo 🔥 Mais vendido na vitrine e na página do produto, com filtro 🔥 Mais vendidos na tela inicial; no catálogo acima eles vêm marcados com a posição e a quantidade.\nComprar de novo: na tela inicial e na aba Pedidos dá pra repetir um pedido anterior; o app confere preço e estoque atuais antes de montar o carrinho.\nFavoritos com aviso de preço: o cliente marca ❤️ num produto e o app guarda o último preço visto naquele aparelho; se o preço cair, avisa com cartão na tela inicial, selo 📉 no produto e notificação. Fica só no aparelho dele.\nListas da obra: o cliente salva listas nomeadas (ex.: Fundação, Banheiro) a partir do carrinho, de um pedido ou na aba Conta, adiciona produtos na página do produto ou na própria lista e monta o carrinho em 1 toque conferindo preço e estoque de hoje (somar ou substituir o carrinho). Ficam só no aparelho dele.\nOrçamento em PDF: no carrinho, o botão Orçamento em PDF gera um documento com a cara da loja (número, validade, itens, frete por bairro ou retirada, total e total no Pix) pra imprimir/salvar em PDF, compartilhar, mandar no WhatsApp ou baixar; não reserva estoque e preço/estoque são confirmados no fechamento.\nComparar produtos: o cliente toca em ⚖️ Comparar em até 3 produtos (no cartão ou na página do produto) e vê preço, preço no Pix, categoria, estoque e descrição lado a lado, com selo de mais barato; dá pra adicionar ao carrinho dali e mandar a comparação no WhatsApp. Fica só no aparelho dele.\nEsgotado no momento (cliente pode tocar em Avise-me quando voltar na pagina do produto): "+(D.prods.filter(p=>p.on&&p.est<=0).map(p=>p.n).join(", ")||"nenhum")+"\nHorário: "+horarioTxt()+". Agora a loja está "+lojaStatus().txt.toLowerCase()+".\nPagamento: Pix com 5% de desconto; cartão ou dinheiro na entrega/retirada.\n"+(minimoEntrega()>0?"Valor mínimo pra entrega: "+R(minimoEntrega())+" de mercadoria (sem o frete; relâmpago, kit e atacado entram na conta, cupom/Pix/fidelidade/crédito não derrubam abaixo do mínimo). O cliente vê quanto falta no carrinho e no fechamento; retirada na loja não tem mínimo. O servidor confere.\n":"Sem valor mínimo pra entrega no momento.\n")+"Frete grátis acima de "+R(GRATIS)+". "+(fdCfg().ativo?"Frete por distância: "+R(+fdCfg().base||0)+" + "+R(+fdCfg().porKm||0)+" por km da loja até a obra (mínimo "+R(+fdCfg().min||0)+"), calculado no fechamento pelo endereço ou GPS; sem calcular vale o frete por bairro. ":"")+"Fretes por bairro: "+D.cfg.bairros.map(b=>b.n+" "+R(b.v)).join("; ")+".\n"+(Object.keys(CUP).length?"Cupons ativos: "+Object.entries(CUP).map(([k,v])=>k+" = "+Math.round(v*100)+"%").join("; ")+".\n":"")+"Catálogo (id | produto | categoria | preço | estoque | descrição):\n"+cat}
 function sysIA(){return "Você é o assistente virtual da Obra Go, loja de material de construção com entrega em Manaus.\nResponda em português, de forma curta, amigável e direta, como um atendente experiente de loja de material.\nVocê ajuda a calcular material de obra (muro, piso, pintura, laje, reboco, telhado etc.) e tira dúvidas sobre produtos, entrega e pagamento.\nConsumos de referência por m² (use nas estimativas): laje maciça de 10cm: 0,65 saco de cimento, 0,06 m³ de areia e 0,09 m³ de brita (ferragem e escoramento à parte); reboco de 2cm: 0,14 saco de cimento, 0,03 m³ de areia e 0,1 saco de cal hidratada; telhado de telha cerâmica: 18 telhas já com sobra, 2,5 m de madeira de caibro/ripa e 0,1 kg de pregos; parede de tijolo: 25 tijolos, 0,12 saco de cimento e 0,015 m³ de areia; piso: caixa de porcelanato rende 2,2 m² com 10% de sobra e argamassa 5 kg/m²; pintura: tinta rende 10 m²/L por demão, 2 demãos.\nRegras:\n- Só recomende produtos do catálogo abaixo, usando o id exato. Nunca invente produto nem preço.\n- Ao estimar quantidades, explique a conta de forma simples e inclua margem de sobra (ex.: 10% para cortes).\n- Se faltar informação (medidas, tipo de serviço), pergunte antes de calcular.\n- Quando montar uma lista de compra, termine a resposta com um bloco JSON exatamente neste formato, sem texto depois dele: {\"itens\":[{\"id\":1,\"q\":10}]}\n- Se for só dúvida, responda sem o bloco JSON.\n- Não prometa prazo nem desconto além dos informados. Para casos complexos, indique falar com a loja no WhatsApp.\nInformações da loja:\n"+ctxLoja()}
 function parseItens(t){const m=t.match(/\{[\s\S]*"itens"[\s\S]*\}/);if(!m)return{t,itens:null};
 try{const j=JSON.parse(m[0]);const itens=(j.itens||[]).map(x=>({id:+x.id,q:Math.max(1,Math.round(+x.q)||1)})).filter(x=>D.prods.some(p=>p.id===x.id&&p.on&&p.est>0)).map(x=>{const p=D.prods.find(q=>q.id===x.id);return{id:x.id,q:Math.min(x.q,p.est)}});
@@ -5468,6 +5804,7 @@ if(/rota de entrega|rota do entregador|paradas/.test(tl))return "A rota de entre
 if(/m[ií]nimo|valor m[ií]nimo|pedido m[ií]nimo/.test(tl))return minimoEntrega()>0?"Pra entregar, o pedido precisa ter pelo menos "+R(minimoEntrega())+" de mercadoria 🚚 (sem contar o frete). No carrinho eu mostro quanto falta. Retirada na loja não tem mínimo 🏪":"Não tem valor mínimo pra entrega agora 🚚 Qualquer valor a gente entrega (com o frete do bairro/distância), e retirada na loja é sem frete.";
 if(/vendas por bairro|bairro que mais (compra|vende|fatura)|ticket por bairro|faturamento por bairro/.test(tl))return "📍 O ranking de vendas por bairro fica na área da loja: Vendas > Vendas por bairro — lá o dono vê, por período, pedidos, faturamento, ticket e frete médio de cada bairro, bairro sem entrega e a variação contra o período anterior, pra ajustar frete e divulgação. Os fretes por bairro pra você são: "+D.cfg.bairros.map(b=>b.n+" "+R(b.v)).join(", ")+(minimoEntrega()>0?". Entrega a partir de "+R(minimoEntrega())+" de mercadoria":"")+".";
 if(/lista de compra|comprar do fornecedor|fornecedor|o que (preciso|tenho que) comprar|repor (o )?estoque|reposi[çc][ãa]o/.test(tl))return "🛒 A lista de compra pro fornecedor fica na área da loja: Vendas > Lista de compra pro fornecedor — lá o dono vê o que repor (estoque no mínimo e o que está acabando pelo ritmo de venda), a quantidade sugerida pra segurar 7, 14 ou 30 dias, o custo estimado e o que NÃO comprar porque está parado, e manda o pedido no WhatsApp do fornecedor só com produto e quantidade.";
+if(/contas? a pagar|boleto.*(vence|vencendo|atrasad)|conta.*(atrasada|vencendo)|o que (eu )?tenho que pagar/.test(tl))return "🧾 As contas a pagar ficam na área da loja: Vendas > Contas a pagar — lá o dono lança fornecedor, valor e vencimento (boleto, aluguel, luz…), marca paga, vê o total do mês, o que falta pagar até o fim do mês, atrasadas e vencendo, e recebe aviso no selo da aba e com notificação quando vence em até 3 dias ou atrasa. Conta que repete todo mês gera a do mês seguinte ao pagar.";
 if(/sazonalidade|vendas por m[eê]s|faturamento por m[eê]s|m[eê]s a m[eê]s|mesmo m[eê]s.*ano|m[eê]s mais (forte|fraco)|[eé]poca.*(vende|venda)|crescimento.*m[eê]s/.test(tl))return "📆 A sazonalidade mês a mês fica na área da loja: Vendas > Sazonalidade mês a mês — lá o dono vê, nos últimos 6/12/24 meses, faturamento, pedidos e ticket de cada mês, crescimento contra o mês anterior e contra o mesmo mês do ano anterior, projeção do mês atual, ano atual contra o ano passado no mesmo período e o índice sazonal de cada mês do ano, com WhatsApp/copiar/CSV.";
 if(/ticket (m[eé]dio|por pedido)|itens por pedido|evolu[çc][ãa]o do ticket|cesta m[eé]dia/.test(tl))return "🧾 O ticket e itens por pedido fica na área da loja: Vendas > Ticket e itens por pedido — lá o dono vê, por semana (últimas 8) ou por mês (últimos 6), a evolução do ticket médio, do pedido típico e de quantos itens vão em cada pedido, com tendência entre períodos completos, faixas de ticket e entrega x retirada, com WhatsApp/copiar/CSV.";
 if(/giro de estoque|giro do estoque|estoque (girando|parado)|dinheiro parado|dias de estoque|cobertura do estoque/.test(tl))return "🔄 O giro de estoque fica na área da loja: Vendas > Giro de estoque — lá o dono vê, por período (30/90/180 dias), quantas vezes o estoque de cada produto virou, quantos dias o estoque dura no ritmo atual, o maior giro e quanto dinheiro está parado em produto sem giro ou com mais de 90 dias de estoque, com WhatsApp/copiar/CSV.";

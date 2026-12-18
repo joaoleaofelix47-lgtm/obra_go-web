@@ -2990,6 +2990,306 @@ ${D.orders.length>=500?'<p style="font-size:calc(11.5px*var(--fs,1));color:var(-
 <button class="cta s" onclick="copiarGiro(this)">📋 Copiar giro de estoque</button>
 <button class="cta s" onclick="exportCSVgiro()">📥 Planilha do giro de estoque (CSV)</button></div>`}
 // GIRO_ESTOQUE_FIM
+// TICKET_ITENS_INICIO
+// Ticket e itens por pedido em Vendas: evolucao do ticket medio e de
+// quantos itens/produtos vao em cada pedido, por semana (ultimas 8,
+// semana comecando na segunda) ou por mes (ultimos 6). A semana/mes
+// atual entra marcada como parcial e a tendencia compara so periodos
+// completos (ultimos contra anteriores), pra nao cair na armadilha de
+// comparar semana cheia com semana que mal comecou. Ticket e o mesmo
+// dos outros cartoes (vendaLiquida: total menos devolucao sem credito,
+// frete cobrado dentro; o cartao separa o ticket sem frete). Itens sao
+// unidades liquidas (devolvida nao conta) e produtos sao linhas
+// diferentes do pedido. Mediana mostra o pedido tipico, que a media
+// esconde quando um pedido grande puxa tudo. Cancelado e Pix ainda nao
+// pago ficam fora. Usa os pedidos ja carregados; sem mexer no banco.
+let TICKET_GRAN="semana";
+const ticketRd=v=>Math.round((+v||0)*100)/100;
+const ticketNum1=v=>v==null||!isFinite(v)?"—":
+(Math.round(v*10)/10).toLocaleString("pt-BR",
+{minimumFractionDigits:1,maximumFractionDigits:1});
+const ticketPctTxt=v=>v==null||!isFinite(v)?"—":
+(v>0?"+":"")+(Math.round(v*10)/10).toLocaleString("pt-BR",
+{minimumFractionDigits:1,maximumFractionDigits:1})+"%";
+const TICKET_MESES=["jan","fev","mar","abr","mai","jun","jul","ago",
+"set","out","nov","dez"];
+const ticketDataTxt=t=>new Date(t).toLocaleDateString("pt-BR",
+{day:"2-digit",month:"2-digit"});
+function ticketInicioSemana(t){const d=new Date(t);d.setHours(0,0,0,0);
+d.setDate(d.getDate()-((d.getDay()+6)%7));return d.getTime()}
+function ticketMediana(lista){if(!lista.length)return null;
+const s=[...lista].sort((a,b)=>a-b),m=Math.floor(s.length/2);
+return ticketRd(s.length%2?s[m]:(s[m-1]+s[m])/2)}
+function ticketBaldes(gran,agora){const qtd=gran==="mes"?6:8,baldes=[];
+if(gran==="mes"){const base=new Date(agora);
+for(let i=qtd-1;i>=0;i--){const ini=new Date(base.getFullYear(),
+base.getMonth()-i,1),fim=new Date(base.getFullYear(),
+base.getMonth()-i+1,1);
+baldes.push({ini:ini.getTime(),fim:fim.getTime(),atual:i===0,
+rotulo:TICKET_MESES[ini.getMonth()]+"/"+ini.getFullYear(),
+curto:TICKET_MESES[ini.getMonth()]})}}
+else{const atual=ticketInicioSemana(agora);
+for(let i=qtd-1;i>=0;i--){const iniD=new Date(atual);
+iniD.setDate(iniD.getDate()-7*i);const ini=iniD.getTime(),
+fimD=new Date(ini);fimD.setDate(fimD.getDate()+7);
+const fim=fimD.getTime();
+baldes.push({ini,fim,atual:i===0,
+rotulo:ticketDataTxt(ini)+"–"+ticketDataTxt(fim-864e5),
+curto:ticketDataTxt(ini)})}}
+return baldes.map(b=>({...b,n:0,valor:0,frete:0,itens:0,produtos:0,
+_tickets:[]}))}
+function ticketFechar(b){const semFrete=ticketRd(b.valor-b.frete);
+return{ini:b.ini,fim:b.fim,atual:b.atual,rotulo:b.rotulo,curto:b.curto,
+n:b.n,valor:ticketRd(b.valor),frete:ticketRd(b.frete),semFrete,
+ticket:b.n?ticketRd(b.valor/b.n):null,
+ticketSemFrete:b.n?ticketRd(semFrete/b.n):null,
+mediana:ticketMediana(b._tickets),
+itens:b.itens,produtos:b.produtos,
+itensPorPedido:b.n?b.itens/b.n:null,
+produtosPorPedido:b.n?b.produtos/b.n:null,
+valorPorItem:b.itens>0?ticketRd(semFrete/b.itens):null}}
+function ticketCalc(gran,agora){gran=gran==="mes"?"mes":"semana";
+agora=agora||Date.now();
+const baldes=ticketBaldes(gran,agora),ini=baldes[0].ini,
+faixas=[[0,50,"Menos de R$ 50"],[50,100,"R$ 50–100"],[100,200,"R$ 100–200"],
+[200,500,"R$ 200–500"],[500,Infinity,"Acima de R$ 500"]]
+.map(f=>({de:f[0],ate:f[1],rotulo:f[2],n:0,valor:0})),
+modos={entrega:{n:0,valor:0,itens:0,produtos:0},
+retirada:{n:0,valor:0,itens:0,produtos:0}},todosTickets=[];
+let n=0,valor=0,frete=0,itens=0,produtos=0,umProduto=0,doisMais=0,
+tresMais=0,maior=null,menor=null,primeiro=Infinity;
+(D.orders||[]).forEach(o=>{if(!vendaOk(o)||!(+o.t>0)||+o.t>agora)return;
+primeiro=Math.min(primeiro,+o.t);if(+o.t<ini)return;
+let idx;
+if(gran==="mes"){const d=new Date(+o.t),b0=new Date(ini);
+idx=(d.getFullYear()-b0.getFullYear())*12+d.getMonth()-b0.getMonth()}
+else idx=Math.round((ticketInicioSemana(+o.t)-ini)/(7*864e5));
+if(idx<0||idx>=baldes.length)return;
+const b=baldes[idx],v=vendaLiquida(o),
+f=o.modo==="entrega"&&o.frete!=null&&isFinite(+o.frete)?
+Math.max(0,+o.frete):0;
+let un=0,prod=0;(o.it||[]).forEach(x=>{
+const liq=Math.max(0,(+x.q||0)-devJa(o,+x.id));
+if(liq>0){un+=liq;prod++}});
+b.n++;b.valor=ticketRd(b.valor+v);b.frete=ticketRd(b.frete+f);
+b.itens+=un;b.produtos+=prod;b._tickets.push(v);
+n++;valor=ticketRd(valor+v);frete=ticketRd(frete+f);
+itens+=un;produtos+=prod;todosTickets.push(v);
+if(prod<=1)umProduto++;if(prod>=2)doisMais++;if(prod>=3)tresMais++;
+const md=modos[o.modo==="entrega"?"entrega":"retirada"];
+md.n++;md.valor=ticketRd(md.valor+v);md.itens+=un;md.produtos+=prod;
+faixas.forEach(fx=>{if(v>=fx.de&&v<fx.ate){fx.n++;
+fx.valor=ticketRd(fx.valor+v)}});
+if(!maior||v>maior.valor)maior={num:o.n,valor:v,t:+o.t,itens:un};
+if(!menor||v<menor.valor)menor={num:o.n,valor:v,t:+o.t,itens:un}});
+const serie=baldes.map(ticketFechar);
+serie.forEach((s,i)=>{const ant=i>0?serie[i-1]:null;
+s.deltaTicket=ant&&s.ticket!=null&&ant.ticket>0?
+(s.ticket-ant.ticket)/ant.ticket*100:null;
+s.deltaItens=ant&&s.itensPorPedido!=null&&ant.itensPorPedido>0?
+(s.itensPorPedido-ant.itensPorPedido)/ant.itensPorPedido*100:null});
+const completos=serie.filter(s=>!s.atual),
+comVenda=serie.filter(s=>s.n>0),
+k=Math.min(gran==="mes"?3:4,Math.floor(completos.length/2));
+let tendencia=null;
+if(k>=1){const soma=lista=>lista.reduce((a,s)=>({n:a.n+s.n,
+valor:ticketRd(a.valor+s.valor),itens:a.itens+s.itens,
+produtos:a.produtos+s.produtos}),{n:0,valor:0,itens:0,produtos:0}),
+recentes=soma(completos.slice(-k)),
+anteriores=soma(completos.slice(-2*k,-k));
+if(recentes.n>0&&anteriores.n>0){
+const fecha=x=>({...x,ticket:ticketRd(x.valor/x.n),
+itensPorPedido:x.itens/x.n,produtosPorPedido:x.produtos/x.n});
+const rec=fecha(recentes),ant=fecha(anteriores);
+tendencia={k,recentes:rec,anteriores:ant,
+deltaTicket:(rec.ticket-ant.ticket)/ant.ticket*100,
+deltaItens:ant.itensPorPedido>0?
+(rec.itensPorPedido-ant.itensPorPedido)/ant.itensPorPedido*100:null,
+deltaPedidos:(rec.n-ant.n)/ant.n*100}}}
+const ultCompleto=[...completos].reverse().find(s=>s.n>0)||null,
+antCompleto=ultCompleto?[...completos]
+.slice(0,completos.indexOf(ultCompleto)).reverse()
+.find(s=>s.n>0)||null:null,
+atual=serie[serie.length-1],
+comAmostra=completos.filter(s=>s.n>=3),
+melhor=comAmostra.length?[...comAmostra]
+.sort((a,b)=>b.ticket-a.ticket)[0]:null,
+pior=comAmostra.length>1?[...comAmostra]
+.sort((a,b)=>a.ticket-b.ticket)[0]:null,
+semFrete=ticketRd(valor-frete),
+fechaModo=md=>({...md,ticket:md.n?ticketRd(md.valor/md.n):null,
+itensPorPedido:md.n?md.itens/md.n:null}),
+entrega=fechaModo(modos.entrega),retirada=fechaModo(modos.retirada),
+res={gran,qtd:serie.length,serie,completos,atual,n,valor,frete,semFrete,
+ticket:n?ticketRd(valor/n):null,
+ticketSemFrete:n?ticketRd(semFrete/n):null,
+mediana:ticketMediana(todosTickets),itens,produtos,
+itensPorPedido:n?itens/n:null,produtosPorPedido:n?produtos/n:null,
+valorPorItem:itens>0?ticketRd(semFrete/itens):null,
+umProduto,doisMais,tresMais,maior,menor,faixas,entrega,retirada,
+tendencia,ultCompleto,antCompleto,melhor,pior,
+periodoTxt:gran==="mes"?"últimos 6 meses":"últimas 8 semanas",
+unidade:gran==="mes"?"mês":"semana",
+historicoDias:isFinite(primeiro)?
+Math.floor((agora-primeiro)/864e5):null};
+res.leitura=[];
+const t=tendencia;
+if(t&&Math.abs(t.deltaTicket)>=5){
+const subiu=t.deltaTicket>0;
+res.leitura.push((subiu?"📈":"📉")+" O ticket médio "+
+(subiu?"subiu ":"caiu ")+ticketPctTxt(Math.abs(t.deltaTicket)).replace("+","")+
+" "+(gran==="mes"?"nos últimos ":"nas últimas ")+k+" "+(gran==="mes"?"meses completos":"semanas completas")+
+" contra as "+k+" anteriores ("+R(t.recentes.ticket)+" contra "+
+R(t.anteriores.ticket)+"), com itens por pedido de "+
+ticketNum1(t.anteriores.itensPorPedido)+" pra "+
+ticketNum1(t.recentes.itensPorPedido)+". "+
+(subiu?(t.deltaItens!=null&&t.deltaItens>=5?
+"A cesta está crescendo: kit, sugestão do que sai junto e frete grátis acima de um valor ajudam a segurar esse ritmo.":
+"Não foi a cesta que cresceu, foi o valor por item (mix mais caro ou preço): confere se a margem acompanhou no cartão Custo e margem."):
+(t.deltaItens!=null&&t.deltaItens<=-5?
+"A cesta encolheu: vale montar kit, divulgar o que sai junto e lembrar do frete grátis pra puxar o segundo item.":
+"A cesta se manteve e o valor por item caiu (mix mais barato ou desconto): confere margem e cupom no cartão Custo e margem.")))}
+else if(t)res.leitura.push("➡️ Ticket médio estável: "+
+R(t.recentes.ticket)+" "+(gran==="mes"?"nos últimos ":"nas últimas ")+k+" "+
+(gran==="mes"?"meses completos":"semanas completas")+" contra "+
+R(t.anteriores.ticket)+" nas "+k+" anteriores ("+
+ticketPctTxt(t.deltaTicket)+"), com "+
+ticketNum1(t.recentes.itensPorPedido)+" itens por pedido.");
+if(n>=10&&umProduto/n>=0.5)res.leitura.push("🛒 "+
+Math.round(umProduto/n*100)+"% dos pedidos levam 1 produto só ("+
+umProduto+" de "+n+"): é o maior espaço pra crescer o ticket sem cliente novo — kit da obra e a sugestão do que sai junto no carrinho atacam exatamente isso.");
+if(res.mediana!=null&&res.ticket>0&&res.mediana<res.ticket*0.7)
+res.leitura.push("🎟️ O pedido típico (mediana "+R(res.mediana)+
+") é bem menor que o ticket médio ("+R(res.ticket)+
+"): poucos pedidos grandes puxam a média pra cima, então acompanha os dois números, não só a média.");
+if(entrega.n>=5&&retirada.n>=5&&entrega.ticket>0&&retirada.ticket>0&&
+Math.abs(entrega.ticket-retirada.ticket)/
+Math.min(entrega.ticket,retirada.ticket)>=0.3){
+const maiorModo=entrega.ticket>retirada.ticket?
+"entrega":"retirada",menorModo=maiorModo==="entrega"?
+"retirada":"entrega";
+res.leitura.push("🚚 Ticket de "+maiorModo+" ("+
+R(maiorModo==="entrega"?entrega.ticket:retirada.ticket)+") bem acima do de "+
+menorModo+" ("+R(menorModo==="entrega"?entrega.ticket:retirada.ticket)+
+"): "+(maiorModo==="entrega"?
+"quem pede entrega compra maior — divulgar entrega e o frete grátis pode levantar o ticket de quem hoje retira.":
+"quem retira compra maior — na loja dá pra sugerir o item que falta; na entrega, kit e frete grátis ajudam a fechar a diferença."))}
+if(atual.n>=5&&ultCompleto&&ultCompleto.ticket>0&&
+Math.abs(atual.ticket-ultCompleto.ticket)/ultCompleto.ticket>=0.15)
+res.leitura.push("⏳ "+(gran==="mes"?"O mês atual":"A semana atual")+
+" (ainda parcial, "+atual.n+" pedido(s)) está com ticket de "+
+R(atual.ticket)+", contra "+R(ultCompleto.ticket)+" "+
+(gran==="mes"?"no mês passado":"na semana passada")+
+" — é só um sinal por enquanto, fecha "+(gran==="mes"?"o mês":"a semana")+
+" pra confirmar.");
+if(n>0&&n<10)res.leitura.push("ℹ️ Ainda são poucos pedidos ("+n+
+") na janela: o ticket balança muito com um pedido grande ou pequeno, então lê a tendência com calma até juntar mais venda.");
+if(!res.leitura.length)res.leitura.push(
+"Conforme os pedidos entrarem, aqui aparece se o ticket está subindo ou caindo e quantos itens vão em cada pedido.");
+return res}
+function ticketTxt(r){r=r||ticketCalc();
+const L=["🧾 *Ticket e itens por pedido Obra Go*",
+"🗓️ "+(r.gran==="mes"?"Por mês":"Por semana")+" · "+r.periodoTxt+
+" ("+(r.gran==="mes"?"mês atual parcial":"semana atual parcial, começa na segunda")+")",""];
+if(!r.n){L.push("Nenhum pedido válido na janela ainda "+
+"(cancelado e Pix ainda não pago ficam fora).");
+return L.join("\n")}
+L.push("🧾 "+r.n+" pedido(s) · "+R(r.valor)+" · ticket médio "+
+R(r.ticket)+" · pedido típico (mediana) "+R(r.mediana),
+"🎟️ Ticket sem frete: "+R(r.ticketSemFrete)+
+" · valor médio por item: "+R(r.valorPorItem),
+"📦 Itens por pedido: "+ticketNum1(r.itensPorPedido)+
+" un. · "+ticketNum1(r.produtosPorPedido)+" produto(s) diferente(s) · "+
+r.itens+" un. no total",
+"🛒 1 produto só: "+r.umProduto+" pedido(s) ("+
+Math.round(r.umProduto/r.n*100)+"%) · 2+ produtos: "+r.doisMais+
+" · 3+ produtos: "+r.tresMais);
+if(r.tendencia)L.push((r.tendencia.deltaTicket>=0?"📈":"📉")+
+" Tendência (períodos completos): últimas "+r.tendencia.k+" "+
+(r.gran==="mes"?"meses":"semanas")+" ticket "+
+R(r.tendencia.recentes.ticket)+" ("+
+ticketPctTxt(r.tendencia.deltaTicket)+") · itens/pedido "+
+ticketNum1(r.tendencia.recentes.itensPorPedido)+" ("+
+ticketPctTxt(r.tendencia.deltaItens)+") contra as "+
+r.tendencia.k+" anteriores");
+if(r.melhor)L.push("🏆 Melhor "+r.unidade+" de ticket (3+ pedidos): "+
+r.melhor.rotulo+" · "+R(r.melhor.ticket)+" em "+r.melhor.n+" pedido(s)");
+L.push("","📊 *Evolução*");
+[...r.serie].reverse().forEach(s=>L.push("• "+s.rotulo+
+(s.atual?" (parcial)":"")+": "+(s.n?s.n+" pedido(s) · "+R(s.valor)+
+" · ticket "+R(s.ticket)+" · "+ticketNum1(s.itensPorPedido)+
+" itens/pedido"+(s.deltaTicket!=null?" · ticket "+
+ticketPctTxt(s.deltaTicket)+" vs anterior":""):"sem pedido")));
+L.push("","💰 *Faixas de ticket*");
+r.faixas.forEach(f=>L.push("• "+f.rotulo+": "+f.n+" pedido(s) ("+
+Math.round(f.n/r.n*100)+"%) · "+R(f.valor)));
+if(r.entrega.n||r.retirada.n)L.push("","🚚 Entrega: "+r.entrega.n+
+" pedido(s) · ticket "+R(r.entrega.ticket||0)+" · "+
+ticketNum1(r.entrega.itensPorPedido)+" itens/pedido · 🏪 Retirada: "+
+r.retirada.n+" pedido(s) · ticket "+R(r.retirada.ticket||0)+" · "+
+ticketNum1(r.retirada.itensPorPedido)+" itens/pedido");
+L.push("","💡 "+r.leitura.join(" "));
+return L.join("\n")}
+async function copiarTicket(b){try{await navigator.clipboard
+.writeText(ticketTxt());b.textContent="Ticket copiado ✓"}
+catch(e){b.textContent="Não consegui copiar — usa o botão do WhatsApp"}}
+function exportCSVticket(){const r=ticketCalc(),
+esc2=v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"',
+num=v=>v==null||!isFinite(v)?"":
+String(Math.round(v*100)/100).replace(".",","),
+lin=[["tipo","periodo","inicio","parcial","pedidos","faturamento",
+"frete","ticket_medio","ticket_sem_frete","ticket_mediana",
+"itens","itens_por_pedido","produtos_diferentes",
+"produtos_por_pedido","valor_medio_por_item",
+"variacao_ticket_pct_vs_anterior",
+"variacao_itens_pct_vs_anterior"].join(";")];
+r.serie.forEach(s=>lin.push([r.gran,esc2(s.rotulo),
+esc2(new Date(s.ini).toLocaleDateString("pt-BR")),
+s.atual?"sim":"não",s.n,num(s.valor),num(s.frete),num(s.ticket),
+num(s.ticketSemFrete),num(s.mediana),s.itens,
+num(s.itensPorPedido),s.produtos,num(s.produtosPorPedido),
+num(s.valorPorItem),num(s.deltaTicket),num(s.deltaItens)].join(";")));
+lin.push(["janela",esc2(r.periodoTxt),"","",r.n,num(r.valor),
+num(r.frete),num(r.ticket),num(r.ticketSemFrete),num(r.mediana),
+r.itens,num(r.itensPorPedido),r.produtos,num(r.produtosPorPedido),
+num(r.valorPorItem),"",""].join(";"));
+r.faixas.forEach(f=>lin.push(["faixa_ticket",esc2(f.rotulo),"","",
+f.n,num(f.valor),"","","","","","","","","","",""].join(";")));
+const blob=new Blob(["\ufeff"+lin.join("\n")],
+{type:"text/csv;charset=utf-8"}),a=document.createElement("a");
+a.href=URL.createObjectURL(blob);
+a.download="ticket-e-itens-por-"+r.gran+".csv";a.click();
+setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+function ticketCard(){const r=ticketCalc(),txt=ticketTxt(r),
+mx=Math.max(1,...r.serie.map(s=>s.ticket||0));
+return `<div class="card" style="border-color:${r.n?"var(--pri)":"var(--bd)"}"><b>🧾 Ticket e itens por pedido</b> <span class="tag">${esc(r.periodoTxt)}</span> <span class="tag">só você vê</span>
+<div class="chips" style="margin-top:8px">${[["semana","📅 Por semana"],["mes","🗓️ Por mês"]].map(x=>`<button class="chip ${TICKET_GRAN===x[0]?"on":""}" onclick="TICKET_GRAN='${x[0]}';render()">${x[1]}</button>`).join("")}</div>
+<p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:2px 0 6px">Como o <b>ticket médio</b> e <b>quantos itens vão em cada pedido</b> evoluem ${r.gran==="mes"?"mês a mês":"semana a semana (semana começa na segunda)"}. ${r.gran==="mes"?"O mês":"A semana"} atual entra como <b>parcial</b> e a tendência compara só períodos completos. Ticket inclui o frete cobrado (o sem frete aparece separado); item devolvido não conta, cancelado e Pix ainda não pago ficam fora.</p>
+${r.n?`<div class="row"><span>🧾 <b>Ticket médio</b> <small style="color:var(--mut)">(${r.n} pedido(s) · ${R(r.valor)})</small></span><b style="color:var(--pri)">${R(r.ticket)}</b></div>
+<div class="row"><span>🎟️ Pedido típico <small style="color:var(--mut)">(mediana — metade abaixo, metade acima)</small></span><b>${R(r.mediana)}</b></div>
+<div class="row"><span>🚚 Ticket sem frete · valor médio por item</span><b>${R(r.ticketSemFrete)} · ${R(r.valorPorItem)}</b></div>
+<div class="row"><span>📦 <b>Itens por pedido</b> <small style="color:var(--mut)">(${r.itens} un. no total)</small></span><b style="color:var(--pri)">${ticketNum1(r.itensPorPedido)} un.</b></div>
+<div class="row"><span>🧺 Produtos diferentes por pedido</span><b>${ticketNum1(r.produtosPorPedido)}</b></div>
+<div class="row"><span>🛒 1 produto só · 2+ · 3+ produtos</span><b>${r.umProduto} (${Math.round(r.umProduto/r.n*100)}%) · ${r.doisMais} · ${r.tresMais} pedido(s)</b></div>
+${r.tendencia?`<div class="row"><span>${r.tendencia.deltaTicket>=0?"📈":"📉"} <b>Tendência</b> <small style="color:var(--mut)">(últimas ${r.tendencia.k} ${r.gran==="mes"?"meses completos":"semanas completas"} x ${r.tendencia.k} anteriores)</small></span><b>ticket ${ticketPctTxt(r.tendencia.deltaTicket)} · itens ${ticketPctTxt(r.tendencia.deltaItens)}</b></div>
+<div class="row"><span>↔️ Ticket recente x anterior</span><b>${R(r.tendencia.recentes.ticket)} x ${R(r.tendencia.anteriores.ticket)}</b></div>`:""}
+${r.melhor?`<div class="row"><span>🏆 Melhor ${r.unidade} de ticket <small style="color:var(--mut)">(completa, 3+ pedidos)</small></span><b>${esc(r.melhor.rotulo)} · ${R(r.melhor.ticket)}</b></div>`:""}
+${r.maior?`<div class="row"><span>💰 Maior pedido da janela</span><b>#${r.maior.num} · ${R(r.maior.valor)} · ${r.maior.itens} un.</b></div>`:""}
+<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:10px 0 2px">📊 Ticket médio ${r.gran==="mes"?"por mês":"por semana"}</p>
+<div style="display:flex;gap:6px;align-items:flex-end;height:96px;margin-top:6px">${r.serie.map(s=>`<div style="flex:1;text-align:center;font-size:calc(10px*var(--fs,1));color:var(--mut)"><div style="font-weight:800;color:var(--txt)">${s.ticket==null?"—":Math.round(s.ticket)}</div><div style="background:${s.atual?"var(--mut)":"var(--pri)"};border-radius:6px 6px 0 0;height:${s.ticket==null?2:Math.max(4,Math.round(s.ticket/mx*58))}px;margin-top:2px"></div>${esc(s.curto)}${s.atual?"*":""}</div>`).join("")}</div>
+<p style="font-size:calc(11px*var(--fs,1));color:var(--mut);margin-top:2px">Valor em R$ no topo da barra · * período atual, ainda parcial.</p>
+${[...r.serie].reverse().map(s=>`<div class="row" style="align-items:flex-start"><span style="flex:1"><b>${esc(s.rotulo)}</b>${s.atual?' <span class="tag">parcial</span>':""}<br><small style="color:var(--mut)">${s.n?`${s.n} pedido(s) · ${R(s.valor)} · mediana ${R(s.mediana)} · ${ticketNum1(s.itensPorPedido)} itens/pedido · ${ticketNum1(s.produtosPorPedido)} produto(s)/pedido${s.deltaTicket!=null?"<br>ticket "+ticketPctTxt(s.deltaTicket)+" vs anterior · itens "+ticketPctTxt(s.deltaItens):""}`:"sem pedido válido"}</small><span style="display:block;background:var(--bd);border-radius:4px;height:6px;margin-top:4px"><span style="display:block;background:var(--pri);border-radius:4px;height:6px;width:${s.ticket==null?0:Math.round(s.ticket/mx*100)}%"></span></span></span><b style="flex-shrink:0;margin-left:8px">${s.ticket==null?"—":R(s.ticket)}</b></div>`).join("")}
+<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:10px 0 2px">💰 Faixas de ticket na janela</p>
+${r.faixas.map(f=>`<div class="row" style="align-items:flex-start"><span style="flex:1">${esc(f.rotulo)}<br><small style="color:var(--mut)">${f.n} pedido(s) · ${R(f.valor)}</small><span style="display:block;background:var(--bd);border-radius:4px;height:6px;margin-top:4px"><span style="display:block;background:var(--pri);border-radius:4px;height:6px;width:${Math.round(f.n/r.n*100)}%"></span></span></span><b style="flex-shrink:0;margin-left:8px">${Math.round(f.n/r.n*100)}%</b></div>`).join("")}
+${r.entrega.n||r.retirada.n?`<div class="row" style="margin-top:8px"><span>🚚 Entrega <small style="color:var(--mut)">(${r.entrega.n} pedido(s) · ${ticketNum1(r.entrega.itensPorPedido)} itens/pedido)</small></span><b>ticket ${R(r.entrega.ticket||0)}</b></div>
+<div class="row"><span>🏪 Retirada <small style="color:var(--mut)">(${r.retirada.n} pedido(s) · ${ticketNum1(r.retirada.itensPorPedido)} itens/pedido)</small></span><b>ticket ${R(r.retirada.ticket||0)}</b></div>`:""}
+<p style="font-size:calc(12.5px*var(--fs,1));margin:8px 0 2px">💡 ${esc(r.leitura.join(" "))}</p>`:
+`<p style="font-size:calc(13px*var(--fs,1));color:var(--mut)">Nenhum pedido válido ${r.gran==="mes"?"nos últimos 6 meses":"nas últimas 8 semanas"} ainda (cancelado e Pix ainda não pago ficam fora). Assim que os pedidos entrarem, a evolução do ticket e dos itens por pedido aparece aqui sozinha.</p>`}
+${D.orders.length>=500?'<p style="font-size:calc(11.5px*var(--fs,1));color:var(--mut);margin-top:6px">⚠️ Conta feita com os 500 pedidos mais recentes carregados no app.</p>':""}
+<a class="cta w" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(txt)}">📤 Mandar ticket e itens no WhatsApp</a>
+<button class="cta s" onclick="copiarTicket(this)">📋 Copiar ticket e itens</button>
+<button class="cta s" onclick="exportCSVticket()">📥 Planilha do ticket e itens (CSV)</button></div>`}
+// TICKET_ITENS_FIM
 // HORARIO_PICO_INICIO
 // Horario de pico das vendas em Vendas: pedidos e faturamento (liquido,
 // sem cancelado nem Pix nao pago) pela hora em que o cliente pediu
@@ -4361,7 +4661,7 @@ v.forEach(o=>{pm[o.pay]+=vendaLiquida(o);md[o.modo]++;o.it.forEach(x=>{const liq
 const top=Object.entries(rv).sort((a,b)=>b[1]-a[1]).slice(0,5),
 dias=[...Array(7)].map((_,i)=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-6+i);const a=d.getTime(),b=a+864e5;return{l:["D","S","T","Q","Q","S","S"][d.getDay()],s:D.orders.filter(o=>o.t>=a&&o.t<b&&ok(o)).reduce((x,o)=>x+vendaLiquida(o),0)}}),mx=Math.max(1,...dias.map(d=>d.s)),
 txt="Resumo de vendas: "+R(t)+" em "+v.length+" pedidos";
-return `<section><h2>Vendas</h2>${caixaCard()}${metaCard()}${margemCard()}${simCard()}${abcCard()}${juntosCard()}${relSemanalCard()}${horarioPicoCard()}${vendasBairroCard()}${tempoEntregaCard()}${produtoParadoCard()}${fornecedorCard()}${giroCard()}${devAlertaCard()}${devResumoCard()}${clientesCard()}
+return `<section><h2>Vendas</h2>${caixaCard()}${metaCard()}${margemCard()}${simCard()}${abcCard()}${juntosCard()}${relSemanalCard()}${horarioPicoCard()}${vendasBairroCard()}${tempoEntregaCard()}${produtoParadoCard()}${fornecedorCard()}${giroCard()}${ticketCard()}${devAlertaCard()}${devResumoCard()}${clientesCard()}
 <div class="chips">${[["1","Hoje"],["7","7 dias"],["30","30 dias"],["all","Tudo"]].map(x=>`<button class="chip ${vp===x[0]?"on":""}" onclick="vp='${x[0]}';render()">${x[1]}</button>`).join("")}</div>
 <div class="promo">Total vendido<br><span style="font-size:calc(28px*var(--fs,1));font-weight:900">${R(t)}</span><small>${v.length} pedidos · ticket médio ${R(v.length?t/v.length:0)}</small></div>
 <div class="card"><b>Últimos 7 dias</b><div style="display:flex;gap:6px;align-items:flex-end;height:90px;margin-top:10px">${dias.map(d=>`<div style="flex:1;text-align:center;font-size:calc(10px*var(--fs,1));color:var(--mut)"><div style="background:var(--pri);border-radius:6px 6px 0 0;height:${Math.round(d.s/mx*64)}px;min-height:2px"></div>${d.l}</div>`).join("")}</div></div>
@@ -4521,7 +4821,7 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",
 const fmt=s=>esc(s).replace(/\*\*([^*]+)\*\*/g,"<b>$1</b>");
 const iaKey=()=>{try{return localStorage.getItem("obrago-ia-key")||""}catch(e){return ""}};
 function ctxLoja(){const cat=D.prods.filter(p=>p.on&&p.est>0).map(p=>p.id+" | "+p.n+" | "+p.c+" | "+R(preco(p))+(emPromo(p)?" (promoção relâmpago, era "+R(p.p)+")":"")+" | estoque "+p.est+(ataOk(p)?" | atacado: "+p.aq+"+ un. por "+R(p.ap)+" cada":"") +(ehTop(p)?" | 🔥 nº "+topDe(p).pos+" mais vendido ("+topDe(p).q+" un. em "+TOP_DIAS+" dias)":"")+(ehNovo(p)?" | ✨ novidade (chegou "+quandoTxt(p.criado)+")":"")+(ehVoltou(p)?" | 🔄 voltou ao estoque "+quandoTxt(p.voltou):"")+(p.d?" | "+p.d:"")).join("\n");
-const _kits=kitsCfg().filter(kitValido);return (_kits.length?"🧰 Kits da obra ativos (desconto entra sozinho com o kit completo no carrinho, 1 toque na tela inicial): "+_kits.map(k=>k.nome+" ("+k.itens.map(x=>x.q+"x "+kitProd(x.id).n).join(" + ")+") de "+R(kitPreco(k))+" por "+R(kitPreco(k)-kitDescUm(k))+(k.pct?" (-"+k.pct+"%)":"")).join("; ")+".\n":"")+(relAtiva()?"⚡ Promoção relâmpago ativa: "+promoProd().n+" com "+relCfg().pct+"% de desconto (de "+R(promoProd().p)+" por "+R(preco(promoProd()))+"), termina em "+fmtCd(relCfg().fim-Date.now())+".\n":"")+(fidCfg().ativo?"Fidelidade: cada "+R(fidCfg().ganho)+" em compra = 1 ponto (creditado na entrega/retirada); "+fidCfg().resgate+" pontos = "+R(fidCfg().valor)+" de desconto, um resgate por pedido, saldo na aba Conta pelo WhatsApp.\n":"")+"Crédito da loja: devolução, troca ou troco podem virar saldo no WhatsApp do cliente; ele vê o saldo e o extrato na aba Conta e usa tudo ou uma parte no fechamento do pedido (o servidor confere).\nAniversário e cliente sumido: o cliente deixa dia/mês do aniversário na aba Conta (sem ano, só a loja vê, pode apagar) e o dono, em Área da loja > Vendas, vê aniversariantes do mês e quem não compra há 15/30/45/60/90 dias, com botão de WhatsApp com mensagem pronta e cupom de oferta se ele escolher um; ele também cadastra aniversário de cliente na mão e marca quem já chamou.\nPedido parado (área da loja): se um pedido ficar tempo demais na mesma etapa — novo sem aceitar, em separação ou já saiu/pronto — o app avisa o dono no topo de Pedidos, no selo da aba e com notificação (app aberto); os limites em minutos ficam em Ajustes > Aviso de pedido parado (padrão 15/60/180, 0 desliga a etapa) e pedido agendado pra mais tarde ou Pix ainda não pago não cobra.\nProduto parado (área da loja): em Vendas > Produto parado no estoque o dono vê o que tem estoque mas não vende há 30/60/90 dias (ou nunca vendeu), com o valor preso na prateleira pelo preço atual, a última venda e uma sugestão (promoção, destaque ou parar de repor), com WhatsApp/copiar/CSV; em Produtos o item parado há 30+ dias ganha o selo 🕸️. Produto novo ainda sem a primeira venda não conta como parado.\nGiro de estoque (área da loja, só o dono vê): em Vendas > Giro de estoque o dono vê, por período (30/90/180 dias), quantas vezes o estoque de hoje virou (vendido ÷ estoque atual, ≈ por ano) e quantos dias o estoque dura no ritmo atual, por produto e da loja toda: maior giro, dinheiro parado em produto sem giro ou com mais de 90 dias de estoque (pelo preço e, quando há custo cadastrado, a custo), categoria que mais prende dinheiro e leitura rápida, com WhatsApp/copiar/CSV. Cancelado, Pix ainda não pago e unidade devolvida ficam fora; nunca mostrar valor de custo pro cliente.\nHorário de pico (área da loja): em Vendas > Horário de pico das vendas o dono vê, por período (7/30/90 dias ou tudo), pedidos e faturamento pela hora em que o cliente pediu e pelo dia da semana (média por dia): hora de pico, janela de 3h mais forte, dia mais forte/fraco, combinação dia+faixa, manhã/tarde/noite/madrugada e pico de entrega x retirada, com WhatsApp/copiar/CSV. Cancelado e Pix ainda não pago ficam fora.\nVendas por bairro (área da loja): em Vendas > Vendas por bairro o dono vê, por período (7/30/90 dias ou tudo) e ordenado por faturamento, entregas ou ticket, onde a loja mais vende e entrega: ranking por bairro com pedidos, faturamento, ticket, frete médio e cobrado, entregas com frete grátis, clientes, itens por pedido, km médio, frete de tabela de hoje, variação contra o período anterior, bairro da tabela sem entrega no período e leitura rápida pra ajustar frete/divulgação, com WhatsApp/copiar/CSV. O bairro é lido do fim do endereço do pedido (nome entre parênteses); entrega sem esse nome cai em sem bairro identificado e retirada fica à parte. Cancelado e Pix ainda não pago ficam fora e o faturamento inclui o frete cobrado, já descontando devolução sem crédito. É informação do dono: não revelar o ranking pro cliente.\nSimulador de desconto (área da loja, só o dono vê): em Vendas > Simulador de desconto o dono testa quanto pode dar de desconto num produto ou num pedido montado sem cair abaixo da margem mínima que ele escolher (0/10/15/20/30% ou outro valor), já contando preço de hoje com relâmpago, atacado, kit e os 5% do Pix somados do jeito do fechamento, mais desconto fixo opcional; mostra desconto máximo em % e R$, valor final mínimo, lucro e margem do desconto testado, cenários de 0 a 30%, quanto precisa vender a mais pra compensar e dá pra testar cupom existente. Produto sem custo aceita custo digitado só pra simulação (não salva); pedido com item sem custo avisa a cobertura. Frete e crédito da loja ficam fora (margem da mercadoria), nada muda preço/cupom e nunca mostrar valor de custo pro cliente.\nCurva ABC (área da loja, só o dono vê): em Vendas > Curva ABC de produtos o dono vê, por período (30/90 dias ou tudo) e por faturamento ou por lucro, quais produtos são classe A (primeiros até passar de 80% do acumulado), B (até passar de 95%) e C (o resto), pra focar estoque e negociação nos A; o cartão cruza as duas curvas (A nos dois pra proteger, A no faturamento e C no lucro pra negociar custo/rever preço, joia A no lucro pra divulgar), avisa classe A com estoque baixo/esgotado e quem não vendeu no período, com WhatsApp/copiar/CSV. Lucro só de quem tem custo cadastrado, sem nunca mostrar valor de custo pro cliente.\nProdutos que saem juntos: em Vendas > Produtos que saem juntos o dono vê as duplas que mais vão no mesmo pedido (30/90 dias ou tudo, com % de quem leva um e leva o outro, força da dupla, ticket, trio e ideia de kit — o botão pré-monta o kit em Ajustes pra ele revisar) e no carrinho/página do produto o cliente vê sugestão de verdade (saiu junto em X pedidos, conta do servidor dos últimos 90 dias só com pedido concluído, sem dado de cliente); sem dupla ainda, a sugestão é pelo tipo de material.\nCusto e margem (área da loja, só o dono vê): em Produtos o dono cadastra o custo de compra de cada produto no campo 💰 (fica numa tabela privada no servidor, o cliente nunca vê e não vai no CSV do catálogo) e vê lucro por unidade, margem % e preço pra 30% de margem; em Vendas > Custo e margem ele vê, por período (7/30/90 dias ou tudo), receita líquida da mercadoria sem frete, custo do que vendeu, lucro bruto, margem média, quem mais lucra, quem está com margem baixa ou abaixo do custo e o estoque a custo, com WhatsApp/copiar/CSV.\nTempo de entrega (área da loja): em Vendas > Tempo médio de entrega o dono vê, por período (7 dias, 30 dias, este mês ou tudo), quanto tempo em média vai do pedido até entregar/retirar — pedido agendado pra depois conta do horário agendado —, o tempo típico, entrega x retirada, quantos fecharam em até 2h, o mais rápido e o que mais demorou, com WhatsApp/copiar/CSV.\nTroca/devolução: se sobrar material ou precisar trocar, o cliente pede pelo app no pedido já entregue (aba Pedidos > Pedir troca/devolução: escolhe item, quantidade e motivo) e a loja aprova ou recusa em Área da loja > Pedidos — aprovar já registra a devolução (parcial ou tudo, pode pedir de novo depois). O valor proporcional ao pago pela mercadoria (frete não volta) vira crédito da loja no WhatsApp do cliente, o estoque volta, o cliente vê o pedido/resposta no cartão do pedido (recusa mostra o motivo) e o saldo na aba Conta; ele pode desistir enquanto estiver aguardando."+(devPrazoDias()?" Prazo pra pedir pelo app: até "+devPrazoDias()+(devPrazoDias()>1?" dias":" dia")+" depois da entrega/retirada — o cliente vê no cartão do pedido até quando pode pedir; depois do prazo, só chamando a loja no WhatsApp (o dono ainda registra na mão).":" Sem prazo definido pra pedir troca/devolução pelo app no momento.")+" A loja também registra devolução na mão em Pedidos, sem o cliente pedir antes. Resumo de devoluções (área da loja): em Vendas > Resumo de devoluções o dono vê, por período (este mês, mês passado, 30 dias ou tudo), quantas devoluções houve, o valor devolvido e quanto virou crédito, os produtos que mais voltam, os motivos mais comuns, as últimas devoluções e os pedidos pelo app aprovados/recusados, com WhatsApp/copiar/CSV. Alerta de devolução acima do normal (área da loja): se o dono ligar em Ajustes um teto em % do vendido no mês (começa desligado), o app avisa em Vendas e com notificação quando a devolução do mês passar do teto, mostrando os produtos e motivos que mais voltam; perto do teto (80%) já avisa, e a conta zera no dia 1º.\nComprovante de entrega: ao marcar entregue/retirado (em Pedidos ou na Rota), a loja pode registrar quem recebeu, uma observação e uma foto do material; a foto fica guardada só pra loja (não é pública) e o cliente vê no pedido dele quem recebeu e quando. Dá pra marcar sem comprovante e adicionar/editar depois no pedido entregue.\nRota de entregas (área da loja): em Pedidos > Rota de entregas do dia o dono/entregador vê as paradas de hoje e atrasadas na ordem (agendamento, quem já saiu e mais perto primeiro, ajustável com setas e salvo no servidor), abre a rota completa no Google Maps com todas as paradas, compartilha/imprime a rota, compartilha o GPS com todas as entregas em andamento de uma vez e marca entregue da lista, com aviso do que receber no local ou Pix pendente.\nNovidades e voltou ao estoque: produto cadastrado há até "+NOVO_DIAS+" dias ganha o selo ✨ Novo na vitrine e produto que estava esgotado e foi reposto ganha 🔄 Voltou por "+VOLTOU_DIAS+" dias; na tela inicial aparecem os filtros ✨ Novos e 🔄 Voltou (com a quantidade) quando tem algum, e no destaque eles vêm na frente.\nMais vendidos: os 5 produtos com mais unidades vendidas nos últimos 30 dias (só pedido entregue/retirado, sem cancelado, Pix pendente nem unidade devolvida; mínimo de 3 unidades) ganham o selo 🔥 Mais vendido na vitrine e na página do produto, com filtro 🔥 Mais vendidos na tela inicial; no catálogo acima eles vêm marcados com a posição e a quantidade.\nComprar de novo: na tela inicial e na aba Pedidos dá pra repetir um pedido anterior; o app confere preço e estoque atuais antes de montar o carrinho.\nFavoritos com aviso de preço: o cliente marca ❤️ num produto e o app guarda o último preço visto naquele aparelho; se o preço cair, avisa com cartão na tela inicial, selo 📉 no produto e notificação. Fica só no aparelho dele.\nListas da obra: o cliente salva listas nomeadas (ex.: Fundação, Banheiro) a partir do carrinho, de um pedido ou na aba Conta, adiciona produtos na página do produto ou na própria lista e monta o carrinho em 1 toque conferindo preço e estoque de hoje (somar ou substituir o carrinho). Ficam só no aparelho dele.\nOrçamento em PDF: no carrinho, o botão Orçamento em PDF gera um documento com a cara da loja (número, validade, itens, frete por bairro ou retirada, total e total no Pix) pra imprimir/salvar em PDF, compartilhar, mandar no WhatsApp ou baixar; não reserva estoque e preço/estoque são confirmados no fechamento.\nComparar produtos: o cliente toca em ⚖️ Comparar em até 3 produtos (no cartão ou na página do produto) e vê preço, preço no Pix, categoria, estoque e descrição lado a lado, com selo de mais barato; dá pra adicionar ao carrinho dali e mandar a comparação no WhatsApp. Fica só no aparelho dele.\nEsgotado no momento (cliente pode tocar em Avise-me quando voltar na pagina do produto): "+(D.prods.filter(p=>p.on&&p.est<=0).map(p=>p.n).join(", ")||"nenhum")+"\nHorário: "+horarioTxt()+". Agora a loja está "+lojaStatus().txt.toLowerCase()+".\nPagamento: Pix com 5% de desconto; cartão ou dinheiro na entrega/retirada.\n"+(minimoEntrega()>0?"Valor mínimo pra entrega: "+R(minimoEntrega())+" de mercadoria (sem o frete; relâmpago, kit e atacado entram na conta, cupom/Pix/fidelidade/crédito não derrubam abaixo do mínimo). O cliente vê quanto falta no carrinho e no fechamento; retirada na loja não tem mínimo. O servidor confere.\n":"Sem valor mínimo pra entrega no momento.\n")+"Frete grátis acima de "+R(GRATIS)+". "+(fdCfg().ativo?"Frete por distância: "+R(+fdCfg().base||0)+" + "+R(+fdCfg().porKm||0)+" por km da loja até a obra (mínimo "+R(+fdCfg().min||0)+"), calculado no fechamento pelo endereço ou GPS; sem calcular vale o frete por bairro. ":"")+"Fretes por bairro: "+D.cfg.bairros.map(b=>b.n+" "+R(b.v)).join("; ")+".\n"+(Object.keys(CUP).length?"Cupons ativos: "+Object.entries(CUP).map(([k,v])=>k+" = "+Math.round(v*100)+"%").join("; ")+".\n":"")+"Catálogo (id | produto | categoria | preço | estoque | descrição):\n"+cat}
+const _kits=kitsCfg().filter(kitValido);return (_kits.length?"🧰 Kits da obra ativos (desconto entra sozinho com o kit completo no carrinho, 1 toque na tela inicial): "+_kits.map(k=>k.nome+" ("+k.itens.map(x=>x.q+"x "+kitProd(x.id).n).join(" + ")+") de "+R(kitPreco(k))+" por "+R(kitPreco(k)-kitDescUm(k))+(k.pct?" (-"+k.pct+"%)":"")).join("; ")+".\n":"")+(relAtiva()?"⚡ Promoção relâmpago ativa: "+promoProd().n+" com "+relCfg().pct+"% de desconto (de "+R(promoProd().p)+" por "+R(preco(promoProd()))+"), termina em "+fmtCd(relCfg().fim-Date.now())+".\n":"")+(fidCfg().ativo?"Fidelidade: cada "+R(fidCfg().ganho)+" em compra = 1 ponto (creditado na entrega/retirada); "+fidCfg().resgate+" pontos = "+R(fidCfg().valor)+" de desconto, um resgate por pedido, saldo na aba Conta pelo WhatsApp.\n":"")+"Crédito da loja: devolução, troca ou troco podem virar saldo no WhatsApp do cliente; ele vê o saldo e o extrato na aba Conta e usa tudo ou uma parte no fechamento do pedido (o servidor confere).\nAniversário e cliente sumido: o cliente deixa dia/mês do aniversário na aba Conta (sem ano, só a loja vê, pode apagar) e o dono, em Área da loja > Vendas, vê aniversariantes do mês e quem não compra há 15/30/45/60/90 dias, com botão de WhatsApp com mensagem pronta e cupom de oferta se ele escolher um; ele também cadastra aniversário de cliente na mão e marca quem já chamou.\nPedido parado (área da loja): se um pedido ficar tempo demais na mesma etapa — novo sem aceitar, em separação ou já saiu/pronto — o app avisa o dono no topo de Pedidos, no selo da aba e com notificação (app aberto); os limites em minutos ficam em Ajustes > Aviso de pedido parado (padrão 15/60/180, 0 desliga a etapa) e pedido agendado pra mais tarde ou Pix ainda não pago não cobra.\nProduto parado (área da loja): em Vendas > Produto parado no estoque o dono vê o que tem estoque mas não vende há 30/60/90 dias (ou nunca vendeu), com o valor preso na prateleira pelo preço atual, a última venda e uma sugestão (promoção, destaque ou parar de repor), com WhatsApp/copiar/CSV; em Produtos o item parado há 30+ dias ganha o selo 🕸️. Produto novo ainda sem a primeira venda não conta como parado.\nTicket e itens por pedido (área da loja, só o dono vê): em Vendas > Ticket e itens por pedido o dono vê a evolução do ticket médio e de itens/produtos por pedido por semana (últimas 8, semana começa na segunda) ou por mês (últimos 6), com semana/mês atual parcial, tendência só entre períodos completos, pedido típico (mediana), ticket sem frete, valor médio por item, faixas de ticket, entrega x retirada e leitura rápida, com WhatsApp/copiar/CSV. Cancelado, Pix ainda não pago e unidade devolvida ficam fora; não revelar ticket médio pro cliente.\nGiro de estoque (área da loja, só o dono vê): em Vendas > Giro de estoque o dono vê, por período (30/90/180 dias), quantas vezes o estoque de hoje virou (vendido ÷ estoque atual, ≈ por ano) e quantos dias o estoque dura no ritmo atual, por produto e da loja toda: maior giro, dinheiro parado em produto sem giro ou com mais de 90 dias de estoque (pelo preço e, quando há custo cadastrado, a custo), categoria que mais prende dinheiro e leitura rápida, com WhatsApp/copiar/CSV. Cancelado, Pix ainda não pago e unidade devolvida ficam fora; nunca mostrar valor de custo pro cliente.\nHorário de pico (área da loja): em Vendas > Horário de pico das vendas o dono vê, por período (7/30/90 dias ou tudo), pedidos e faturamento pela hora em que o cliente pediu e pelo dia da semana (média por dia): hora de pico, janela de 3h mais forte, dia mais forte/fraco, combinação dia+faixa, manhã/tarde/noite/madrugada e pico de entrega x retirada, com WhatsApp/copiar/CSV. Cancelado e Pix ainda não pago ficam fora.\nVendas por bairro (área da loja): em Vendas > Vendas por bairro o dono vê, por período (7/30/90 dias ou tudo) e ordenado por faturamento, entregas ou ticket, onde a loja mais vende e entrega: ranking por bairro com pedidos, faturamento, ticket, frete médio e cobrado, entregas com frete grátis, clientes, itens por pedido, km médio, frete de tabela de hoje, variação contra o período anterior, bairro da tabela sem entrega no período e leitura rápida pra ajustar frete/divulgação, com WhatsApp/copiar/CSV. O bairro é lido do fim do endereço do pedido (nome entre parênteses); entrega sem esse nome cai em sem bairro identificado e retirada fica à parte. Cancelado e Pix ainda não pago ficam fora e o faturamento inclui o frete cobrado, já descontando devolução sem crédito. É informação do dono: não revelar o ranking pro cliente.\nSimulador de desconto (área da loja, só o dono vê): em Vendas > Simulador de desconto o dono testa quanto pode dar de desconto num produto ou num pedido montado sem cair abaixo da margem mínima que ele escolher (0/10/15/20/30% ou outro valor), já contando preço de hoje com relâmpago, atacado, kit e os 5% do Pix somados do jeito do fechamento, mais desconto fixo opcional; mostra desconto máximo em % e R$, valor final mínimo, lucro e margem do desconto testado, cenários de 0 a 30%, quanto precisa vender a mais pra compensar e dá pra testar cupom existente. Produto sem custo aceita custo digitado só pra simulação (não salva); pedido com item sem custo avisa a cobertura. Frete e crédito da loja ficam fora (margem da mercadoria), nada muda preço/cupom e nunca mostrar valor de custo pro cliente.\nCurva ABC (área da loja, só o dono vê): em Vendas > Curva ABC de produtos o dono vê, por período (30/90 dias ou tudo) e por faturamento ou por lucro, quais produtos são classe A (primeiros até passar de 80% do acumulado), B (até passar de 95%) e C (o resto), pra focar estoque e negociação nos A; o cartão cruza as duas curvas (A nos dois pra proteger, A no faturamento e C no lucro pra negociar custo/rever preço, joia A no lucro pra divulgar), avisa classe A com estoque baixo/esgotado e quem não vendeu no período, com WhatsApp/copiar/CSV. Lucro só de quem tem custo cadastrado, sem nunca mostrar valor de custo pro cliente.\nProdutos que saem juntos: em Vendas > Produtos que saem juntos o dono vê as duplas que mais vão no mesmo pedido (30/90 dias ou tudo, com % de quem leva um e leva o outro, força da dupla, ticket, trio e ideia de kit — o botão pré-monta o kit em Ajustes pra ele revisar) e no carrinho/página do produto o cliente vê sugestão de verdade (saiu junto em X pedidos, conta do servidor dos últimos 90 dias só com pedido concluído, sem dado de cliente); sem dupla ainda, a sugestão é pelo tipo de material.\nCusto e margem (área da loja, só o dono vê): em Produtos o dono cadastra o custo de compra de cada produto no campo 💰 (fica numa tabela privada no servidor, o cliente nunca vê e não vai no CSV do catálogo) e vê lucro por unidade, margem % e preço pra 30% de margem; em Vendas > Custo e margem ele vê, por período (7/30/90 dias ou tudo), receita líquida da mercadoria sem frete, custo do que vendeu, lucro bruto, margem média, quem mais lucra, quem está com margem baixa ou abaixo do custo e o estoque a custo, com WhatsApp/copiar/CSV.\nTempo de entrega (área da loja): em Vendas > Tempo médio de entrega o dono vê, por período (7 dias, 30 dias, este mês ou tudo), quanto tempo em média vai do pedido até entregar/retirar — pedido agendado pra depois conta do horário agendado —, o tempo típico, entrega x retirada, quantos fecharam em até 2h, o mais rápido e o que mais demorou, com WhatsApp/copiar/CSV.\nTroca/devolução: se sobrar material ou precisar trocar, o cliente pede pelo app no pedido já entregue (aba Pedidos > Pedir troca/devolução: escolhe item, quantidade e motivo) e a loja aprova ou recusa em Área da loja > Pedidos — aprovar já registra a devolução (parcial ou tudo, pode pedir de novo depois). O valor proporcional ao pago pela mercadoria (frete não volta) vira crédito da loja no WhatsApp do cliente, o estoque volta, o cliente vê o pedido/resposta no cartão do pedido (recusa mostra o motivo) e o saldo na aba Conta; ele pode desistir enquanto estiver aguardando."+(devPrazoDias()?" Prazo pra pedir pelo app: até "+devPrazoDias()+(devPrazoDias()>1?" dias":" dia")+" depois da entrega/retirada — o cliente vê no cartão do pedido até quando pode pedir; depois do prazo, só chamando a loja no WhatsApp (o dono ainda registra na mão).":" Sem prazo definido pra pedir troca/devolução pelo app no momento.")+" A loja também registra devolução na mão em Pedidos, sem o cliente pedir antes. Resumo de devoluções (área da loja): em Vendas > Resumo de devoluções o dono vê, por período (este mês, mês passado, 30 dias ou tudo), quantas devoluções houve, o valor devolvido e quanto virou crédito, os produtos que mais voltam, os motivos mais comuns, as últimas devoluções e os pedidos pelo app aprovados/recusados, com WhatsApp/copiar/CSV. Alerta de devolução acima do normal (área da loja): se o dono ligar em Ajustes um teto em % do vendido no mês (começa desligado), o app avisa em Vendas e com notificação quando a devolução do mês passar do teto, mostrando os produtos e motivos que mais voltam; perto do teto (80%) já avisa, e a conta zera no dia 1º.\nComprovante de entrega: ao marcar entregue/retirado (em Pedidos ou na Rota), a loja pode registrar quem recebeu, uma observação e uma foto do material; a foto fica guardada só pra loja (não é pública) e o cliente vê no pedido dele quem recebeu e quando. Dá pra marcar sem comprovante e adicionar/editar depois no pedido entregue.\nRota de entregas (área da loja): em Pedidos > Rota de entregas do dia o dono/entregador vê as paradas de hoje e atrasadas na ordem (agendamento, quem já saiu e mais perto primeiro, ajustável com setas e salvo no servidor), abre a rota completa no Google Maps com todas as paradas, compartilha/imprime a rota, compartilha o GPS com todas as entregas em andamento de uma vez e marca entregue da lista, com aviso do que receber no local ou Pix pendente.\nNovidades e voltou ao estoque: produto cadastrado há até "+NOVO_DIAS+" dias ganha o selo ✨ Novo na vitrine e produto que estava esgotado e foi reposto ganha 🔄 Voltou por "+VOLTOU_DIAS+" dias; na tela inicial aparecem os filtros ✨ Novos e 🔄 Voltou (com a quantidade) quando tem algum, e no destaque eles vêm na frente.\nMais vendidos: os 5 produtos com mais unidades vendidas nos últimos 30 dias (só pedido entregue/retirado, sem cancelado, Pix pendente nem unidade devolvida; mínimo de 3 unidades) ganham o selo 🔥 Mais vendido na vitrine e na página do produto, com filtro 🔥 Mais vendidos na tela inicial; no catálogo acima eles vêm marcados com a posição e a quantidade.\nComprar de novo: na tela inicial e na aba Pedidos dá pra repetir um pedido anterior; o app confere preço e estoque atuais antes de montar o carrinho.\nFavoritos com aviso de preço: o cliente marca ❤️ num produto e o app guarda o último preço visto naquele aparelho; se o preço cair, avisa com cartão na tela inicial, selo 📉 no produto e notificação. Fica só no aparelho dele.\nListas da obra: o cliente salva listas nomeadas (ex.: Fundação, Banheiro) a partir do carrinho, de um pedido ou na aba Conta, adiciona produtos na página do produto ou na própria lista e monta o carrinho em 1 toque conferindo preço e estoque de hoje (somar ou substituir o carrinho). Ficam só no aparelho dele.\nOrçamento em PDF: no carrinho, o botão Orçamento em PDF gera um documento com a cara da loja (número, validade, itens, frete por bairro ou retirada, total e total no Pix) pra imprimir/salvar em PDF, compartilhar, mandar no WhatsApp ou baixar; não reserva estoque e preço/estoque são confirmados no fechamento.\nComparar produtos: o cliente toca em ⚖️ Comparar em até 3 produtos (no cartão ou na página do produto) e vê preço, preço no Pix, categoria, estoque e descrição lado a lado, com selo de mais barato; dá pra adicionar ao carrinho dali e mandar a comparação no WhatsApp. Fica só no aparelho dele.\nEsgotado no momento (cliente pode tocar em Avise-me quando voltar na pagina do produto): "+(D.prods.filter(p=>p.on&&p.est<=0).map(p=>p.n).join(", ")||"nenhum")+"\nHorário: "+horarioTxt()+". Agora a loja está "+lojaStatus().txt.toLowerCase()+".\nPagamento: Pix com 5% de desconto; cartão ou dinheiro na entrega/retirada.\n"+(minimoEntrega()>0?"Valor mínimo pra entrega: "+R(minimoEntrega())+" de mercadoria (sem o frete; relâmpago, kit e atacado entram na conta, cupom/Pix/fidelidade/crédito não derrubam abaixo do mínimo). O cliente vê quanto falta no carrinho e no fechamento; retirada na loja não tem mínimo. O servidor confere.\n":"Sem valor mínimo pra entrega no momento.\n")+"Frete grátis acima de "+R(GRATIS)+". "+(fdCfg().ativo?"Frete por distância: "+R(+fdCfg().base||0)+" + "+R(+fdCfg().porKm||0)+" por km da loja até a obra (mínimo "+R(+fdCfg().min||0)+"), calculado no fechamento pelo endereço ou GPS; sem calcular vale o frete por bairro. ":"")+"Fretes por bairro: "+D.cfg.bairros.map(b=>b.n+" "+R(b.v)).join("; ")+".\n"+(Object.keys(CUP).length?"Cupons ativos: "+Object.entries(CUP).map(([k,v])=>k+" = "+Math.round(v*100)+"%").join("; ")+".\n":"")+"Catálogo (id | produto | categoria | preço | estoque | descrição):\n"+cat}
 function sysIA(){return "Você é o assistente virtual da Obra Go, loja de material de construção com entrega em Manaus.\nResponda em português, de forma curta, amigável e direta, como um atendente experiente de loja de material.\nVocê ajuda a calcular material de obra (muro, piso, pintura, laje, reboco, telhado etc.) e tira dúvidas sobre produtos, entrega e pagamento.\nConsumos de referência por m² (use nas estimativas): laje maciça de 10cm: 0,65 saco de cimento, 0,06 m³ de areia e 0,09 m³ de brita (ferragem e escoramento à parte); reboco de 2cm: 0,14 saco de cimento, 0,03 m³ de areia e 0,1 saco de cal hidratada; telhado de telha cerâmica: 18 telhas já com sobra, 2,5 m de madeira de caibro/ripa e 0,1 kg de pregos; parede de tijolo: 25 tijolos, 0,12 saco de cimento e 0,015 m³ de areia; piso: caixa de porcelanato rende 2,2 m² com 10% de sobra e argamassa 5 kg/m²; pintura: tinta rende 10 m²/L por demão, 2 demãos.\nRegras:\n- Só recomende produtos do catálogo abaixo, usando o id exato. Nunca invente produto nem preço.\n- Ao estimar quantidades, explique a conta de forma simples e inclua margem de sobra (ex.: 10% para cortes).\n- Se faltar informação (medidas, tipo de serviço), pergunte antes de calcular.\n- Quando montar uma lista de compra, termine a resposta com um bloco JSON exatamente neste formato, sem texto depois dele: {\"itens\":[{\"id\":1,\"q\":10}]}\n- Se for só dúvida, responda sem o bloco JSON.\n- Não prometa prazo nem desconto além dos informados. Para casos complexos, indique falar com a loja no WhatsApp.\nInformações da loja:\n"+ctxLoja()}
 function parseItens(t){const m=t.match(/\{[\s\S]*"itens"[\s\S]*\}/);if(!m)return{t,itens:null};
 try{const j=JSON.parse(m[0]);const itens=(j.itens||[]).map(x=>({id:+x.id,q:Math.max(1,Math.round(+x.q)||1)})).filter(x=>D.prods.some(p=>p.id===x.id&&p.on&&p.est>0)).map(x=>{const p=D.prods.find(q=>q.id===x.id);return{id:x.id,q:Math.min(x.q,p.est)}});
@@ -4554,6 +4854,7 @@ if(/rota de entrega|rota do entregador|paradas/.test(tl))return "A rota de entre
 if(/m[ií]nimo|valor m[ií]nimo|pedido m[ií]nimo/.test(tl))return minimoEntrega()>0?"Pra entregar, o pedido precisa ter pelo menos "+R(minimoEntrega())+" de mercadoria 🚚 (sem contar o frete). No carrinho eu mostro quanto falta. Retirada na loja não tem mínimo 🏪":"Não tem valor mínimo pra entrega agora 🚚 Qualquer valor a gente entrega (com o frete do bairro/distância), e retirada na loja é sem frete.";
 if(/vendas por bairro|bairro que mais (compra|vende|fatura)|ticket por bairro|faturamento por bairro/.test(tl))return "📍 O ranking de vendas por bairro fica na área da loja: Vendas > Vendas por bairro — lá o dono vê, por período, pedidos, faturamento, ticket e frete médio de cada bairro, bairro sem entrega e a variação contra o período anterior, pra ajustar frete e divulgação. Os fretes por bairro pra você são: "+D.cfg.bairros.map(b=>b.n+" "+R(b.v)).join(", ")+(minimoEntrega()>0?". Entrega a partir de "+R(minimoEntrega())+" de mercadoria":"")+".";
 if(/lista de compra|comprar do fornecedor|fornecedor|o que (preciso|tenho que) comprar|repor (o )?estoque|reposi[çc][ãa]o/.test(tl))return "🛒 A lista de compra pro fornecedor fica na área da loja: Vendas > Lista de compra pro fornecedor — lá o dono vê o que repor (estoque no mínimo e o que está acabando pelo ritmo de venda), a quantidade sugerida pra segurar 7, 14 ou 30 dias, o custo estimado e o que NÃO comprar porque está parado, e manda o pedido no WhatsApp do fornecedor só com produto e quantidade.";
+if(/ticket (m[eé]dio|por pedido)|itens por pedido|evolu[çc][ãa]o do ticket|cesta m[eé]dia/.test(tl))return "🧾 O ticket e itens por pedido fica na área da loja: Vendas > Ticket e itens por pedido — lá o dono vê, por semana (últimas 8) ou por mês (últimos 6), a evolução do ticket médio, do pedido típico e de quantos itens vão em cada pedido, com tendência entre períodos completos, faixas de ticket e entrega x retirada, com WhatsApp/copiar/CSV.";
 if(/giro de estoque|giro do estoque|estoque (girando|parado)|dinheiro parado|dias de estoque|cobertura do estoque/.test(tl))return "🔄 O giro de estoque fica na área da loja: Vendas > Giro de estoque — lá o dono vê, por período (30/90/180 dias), quantas vezes o estoque de cada produto virou, quantos dias o estoque dura no ritmo atual, o maior giro e quanto dinheiro está parado em produto sem giro ou com mais de 90 dias de estoque, com WhatsApp/copiar/CSV.";
 if(/entrega|frete/.test(tl))return "Entregamos em Manaus 🚚 "+(minimoEntrega()>0?"Entrega a partir de "+R(minimoEntrega())+" de mercadoria (retirada sem mínimo). ":"")+"Frete grátis acima de "+R(GRATIS)+". "+(fdCfg().ativo?"O frete é por distância: "+R(+fdCfg().base||0)+" + "+R(+fdCfg().porKm||0)+" por km (mínimo "+R(+fdCfg().min||0)+") — no fechamento você calcula pelo endereço da obra ou pelo GPS. Sem calcular, vale o frete por bairro: ":"Fretes por bairro: ")+D.cfg.bairros.map(b=>b.n+" "+R(b.v)).join(", ")+". Você também pode retirar na loja sem frete.";
 if(/endere[çc]o salvo|meus endere/.test(tl))return "Você pode salvar até 6 endereços de obra 📍 No fechamento do pedido, digite o endereço e toque em 💾 Salvar (dá pra dar um nome, tipo \"Obra do Jorge\"), ou cadastre na aba Conta > Meus endereços. Depois é só tocar no endereço salvo que ele preenche tudo, inclusive o bairro do frete. O ⭐ principal já vem selecionado. Fica só no seu aparelho.";

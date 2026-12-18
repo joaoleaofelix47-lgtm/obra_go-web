@@ -702,6 +702,7 @@ D.validades=(D.validades&&typeof D.validades==="object"&&!Array.isArray(D.valida
 D.contas=Array.isArray(D.contas)?D.contas.filter(c=>c&&typeof c==="object"&&String(c.fornecedor||"").trim()&&+c.valor>0&&/^\d{4}-\d{2}-\d{2}$/.test(String(c.vencimento||""))).slice(-1000).map(c=>({uid:String(c.uid||"").slice(0,80)||("cp"+Math.random().toString(36).slice(2,12)),id:c.id!=null&&+c.id>0?+c.id:null,fornecedor:String(c.fornecedor).trim().slice(0,80),descricao:String(c.descricao||"").trim().slice(0,120),categoria:String(c.categoria||"Fornecedor").trim().slice(0,40)||"Fornecedor",valor:Math.round(Math.min(1000000,+c.valor)*100)/100,vencimento:c.vencimento,pago:c.pago?1:0,pago_em:c.pago&&/^\d{4}-\d{2}-\d{2}$/.test(String(c.pago_em||""))?c.pago_em:null,recorrente:c.recorrente?1:0,obs:String(c.obs||"").trim().slice(0,200),pendente:c.pendente?1:0})):[];
 D.fiados=Array.isArray(D.fiados)?D.fiados.filter(c=>c&&typeof c==="object"&&String(c.cliente||"").trim()&&+c.valor>0&&/^\d{4}-\d{2}-\d{2}$/.test(String(c.vencimento||""))).slice(-1000).map(c=>{const valor=Math.round(Math.min(1000000,+c.valor)*100)/100,recebido=Math.round(Math.min(valor,Math.max(0,+c.recebido||0))*100)/100;return{uid:String(c.uid||"").slice(0,80)||("fi"+Math.random().toString(36).slice(2,12)),id:c.id!=null&&+c.id>0?+c.id:null,cliente:String(c.cliente).trim().slice(0,80),tel:String(c.tel||"").replace(/\D/g,"").slice(0,11),descricao:String(c.descricao||"").trim().slice(0,120),valor,recebido,vencimento:c.vencimento,quitado_em:recebido>=valor&&/^\d{4}-\d{2}-\d{2}$/.test(String(c.quitado_em||""))?c.quitado_em:null,obs:String(c.obs||"").trim().slice(0,200),pendente:c.pendente?1:0}}):[];
 D.meta=Math.min(1e7,Math.max(0,+D.meta||0));D.metaAvisada=typeof D.metaAvisada==="string"?D.metaAvisada:"";
+D.comissao=comissaoNorm(D.comissao);
 D.fluxoSaldo=D.fluxoSaldo!=null&&+D.fluxoSaldo>=0&&+D.fluxoSaldo<=1000000?Math.round(+D.fluxoSaldo*100)/100:null;D.fluxoSaldoEm=/^\d{4}-\d{2}-\d{2}$/.test(String(D.fluxoSaldoEm||""))?D.fluxoSaldoEm:null;D.fluxoAvisado=typeof D.fluxoAvisado==="string"?D.fluxoAvisado:"";
 const minT=t=>{const m=String(t||"").match(/^(\d{1,2}):(\d{2})$/);return m?+m[1]*60+ +m[2]:null};
 const fmtH=t=>{const v=minT(t);if(v===null)return t||"";const h=Math.floor(v/60),m=v%60;return h+"h"+(m?String(m).padStart(2,"0"):"")};
@@ -1059,7 +1060,7 @@ const uso=credDesc(),max=credMax();
 return `<div class="card" style="margin-top:8px;border-color:var(--ok)"><b>💳 Crédito da loja: ${R(sal)}</b><p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut);margin:4px 0">Saldo no seu WhatsApp, de devolução/troca/troco. Use tudo ou só uma parte — o servidor confere e baixa na hora do pedido.</p><label style="display:flex;gap:8px;align-items:center;font-size:calc(14px*var(--fs,1));font-weight:750"><input type="checkbox" ${CRED.usar?"checked":""} onchange="CRED.usar=this.checked;render()" style="width:auto;margin:0">Usar meu crédito neste pedido</label>${CRED.usar?`<label style="display:block;font-size:calc(11px*var(--fs,1));color:var(--mut);margin-top:8px">Quanto usar (máximo ${R(max)})<input type="number" step="0.01" min="0" max="${max}" value="${CRED.valor===""?max.toFixed(2):CRED.valor}" onchange="CRED.valor=this.value;render()" style="margin:4px 0 0"></label><p style="font-size:calc(12.5px*var(--fs,1));color:var(--ok);font-weight:750;margin-top:6px">Usando ${R(uso)} de crédito${total()<=0?" · pedido zerado 🎉":" · falta pagar "+R(total())} · sobra ${R(sal-uso)} de saldo</p>`:""}</div>`}
 function credConta(){if(!SB.on)return "";credBuscar();const sal=credSaldo();
 return `<div class="card" style="margin-top:14px"><b>💳 Meu crédito na loja</b><p style="font-size:calc(13px*var(--fs,1));color:var(--mut);margin:4px 0">Saldo de devolução, troca ou troco, guardado no seu WhatsApp. No fechamento do pedido você escolhe quanto usar.</p>${sal==null?`<p style="font-size:calc(13px*var(--fs,1))">Preencha seu WhatsApp acima pra ver o saldo.</p>`:`<p style="font-size:calc(22px*var(--fs,1));font-weight:900">${R(sal)}</p>${sal>0?`<button class="cta s" onclick="go('home')">🛒 Usar no próximo pedido</button>`:`<p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut)">Sem saldo agora. Devolveu ou trocou um material? Pede pra loja deixar o valor como crédito aqui.</p>`}${CRED.extrato.length?`<p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin-top:10px"><b>Últimos movimentos</b></p>${CRED.extrato.map(m=>`<div class="row"><span style="font-size:calc(12.5px*var(--fs,1))">${m.tipo==="uso"?"🛒 Usado no pedido"+(m.numero?" #"+m.numero:""):m.tipo==="devolucao"?"↩️ "+(m.motivo&&m.motivo.indexOf("Devolução do pedido")===0?"Devolução de item":"Devolução do cancelamento")+(m.numero?" do pedido #"+m.numero:""):m.tipo==="ajuste"?"✏️ Ajuste da loja":"💳 Crédito lançado"}${m.motivo&&m.tipo!=="uso"?" · "+esc(m.motivo):""}<br><small style="color:var(--mut)">${new Date(m.criado).toLocaleDateString("pt-BR")}</small></span><b style="color:${+m.valor>=0?"var(--ok)":"var(--bad)"}">${+m.valor>=0?"+":"−"} ${R(Math.abs(+m.valor))}</b></div>`).join("")}`:""}`}</div>`}
-const go=v=>{if(v!=="a_ped"&&typeof CANC!=="undefined"&&!CANC.n)CANC.msg="";if(v!=="orders"&&typeof SOLDEV_MSG!=="undefined")SOLDEV_MSG="";if(v==="sair"){admin=false;try{simLimpar()}catch(e){}try{fornLimpar()}catch(e){}EST_SEEN=null;PARADO_SEEN=null;SOLDEV_SEEN=null;try{CONTAS_SEEN=null;CONTAS_EDIT=null;CONTAS_MSG=""}catch(e){}try{FIADO_SEEN=null;FIADO_EDIT=null;FIADO_BAIXA=null;FIADO_MSG=""}catch(e){}try{D.confEstoque=null;D.confHist=[];CONF.msg="";CONF.ultima=null;CONF_HIST_CARREGADO=false}catch(e){}if(typeof SB!=="undefined"&&SB.on){D.custos={};D.concorrentes={};D.validades={};D.contas=[];D.fiados=[];D.confHist=[];D.fluxoSaldo=null;D.fluxoSaldoEm=null;try{FLUXO_MSG=""}catch(e){}try{CUSTO_CARREGADO=false;CONC_CARREGADO=false;VAL_CARREGADO=false;VAL_SEEN=null;CONTAS_CARREGADO=false;FIADO_CARREGADO=false;CONF_HIST_CARREGADO=false}catch(e){}try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}}v="home"}if(v!=="a_vend"&&typeof META_MSG!=="undefined")META_MSG="";view=v;render();scrollTo(0,0)};
+const go=v=>{if(v!=="a_ped"&&typeof CANC!=="undefined"&&!CANC.n)CANC.msg="";if(v!=="orders"&&typeof SOLDEV_MSG!=="undefined")SOLDEV_MSG="";if(v==="sair"){admin=false;try{simLimpar()}catch(e){}try{fornLimpar()}catch(e){}EST_SEEN=null;PARADO_SEEN=null;SOLDEV_SEEN=null;try{CONTAS_SEEN=null;CONTAS_EDIT=null;CONTAS_MSG=""}catch(e){}try{FIADO_SEEN=null;FIADO_EDIT=null;FIADO_BAIXA=null;FIADO_MSG=""}catch(e){}try{D.confEstoque=null;D.confHist=[];CONF.msg="";CONF.ultima=null;CONF_HIST_CARREGADO=false}catch(e){}if(typeof SB!=="undefined"&&SB.on){D.custos={};D.concorrentes={};D.validades={};D.contas=[];D.fiados=[];D.confHist=[];D.fluxoSaldo=null;D.fluxoSaldoEm=null;D.comissao={valor:0,nome:"",desde:"",acertos:[]};try{FLUXO_MSG="";COMISSAO_MSG=""}catch(e){}try{CUSTO_CARREGADO=false;CONC_CARREGADO=false;VAL_CARREGADO=false;VAL_SEEN=null;CONTAS_CARREGADO=false;FIADO_CARREGADO=false;CONF_HIST_CARREGADO=false}catch(e){}try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}}v="home"}if(v!=="a_vend"&&typeof META_MSG!=="undefined")META_MSG="";view=v;render();scrollTo(0,0)};
 function chg(id,d){const p=D.prods.find(x=>x.id===id),q=(cart[id]||0)+d;if(q<=0)delete cart[id];else if(q<=p.est)cart[id]=q;render()}
 const step=p=>{const q=cart[p.id]||0;return q?`<div class="st"><button onclick="chg(${p.id},-1)">−</button><b>${q}</b><button onclick="chg(${p.id},1)">+</button></div>`:`<button class="add" onclick="chg(${p.id},1)">+</button>`};
 const isFav=id=>(D.fav||[]).includes(id);
@@ -2210,10 +2211,10 @@ mesNome:["janeiro","fevereiro","março","abril","maio","junho","julho","agosto",
 pct:valor>0?total/valor*100:0,falta,batida:valor>0&&total>=valor,
 esperado:valor*dia/diasMes,projecao:dia>0?total/dia*diasMes:0,
 porDia:diasRestantes>0?falta/diasRestantes:falta,chave:ano+"-"+(mes+1)+":"+valor}}
-async function pushMeta(){try{await api("config_dono",{m:"POST",b:{id:1,dados:{metaMensal:D.meta,fluxoSaldo:D.fluxoSaldo!=null?D.fluxoSaldo:null,fluxoSaldoEm:D.fluxoSaldoEm||null}},prefer:"resolution=merge-duplicates,return=minimal"});return true}catch(e){return false}}
+async function pushMeta(){try{await api("config_dono",{m:"POST",b:{id:1,dados:{metaMensal:D.meta,fluxoSaldo:D.fluxoSaldo!=null?D.fluxoSaldo:null,fluxoSaldoEm:D.fluxoSaldoEm||null,comissaoEntrega:comissaoNorm(D.comissao)}},prefer:"resolution=merge-duplicates,return=minimal"});return true}catch(e){return false}}
 async function loadMeta(){try{const r=await api("config_dono?select=dados&id=eq.1");
-if(r&&r[0]&&r[0].dados&&(r[0].dados.metaMensal!=null||r[0].dados.fluxoSaldo!==undefined)){if(r[0].dados.metaMensal!=null)D.meta=Math.min(1e7,Math.max(0,+r[0].dados.metaMensal||0));if(r[0].dados.fluxoSaldo!==undefined){D.fluxoSaldo=r[0].dados.fluxoSaldo!=null&&+r[0].dados.fluxoSaldo>=0?Math.round(+r[0].dados.fluxoSaldo*100)/100:null;D.fluxoSaldoEm=/^\d{4}-\d{2}-\d{2}$/.test(String(r[0].dados.fluxoSaldoEm||""))?r[0].dados.fluxoSaldoEm:null}try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}}
-else if(D.meta>0||D.fluxoSaldo!=null)await pushMeta()}catch(e){}}
+if(r&&r[0]&&r[0].dados&&(r[0].dados.metaMensal!=null||r[0].dados.fluxoSaldo!==undefined||r[0].dados.comissaoEntrega!==undefined)){if(r[0].dados.metaMensal!=null)D.meta=Math.min(1e7,Math.max(0,+r[0].dados.metaMensal||0));if(r[0].dados.fluxoSaldo!==undefined){D.fluxoSaldo=r[0].dados.fluxoSaldo!=null&&+r[0].dados.fluxoSaldo>=0?Math.round(+r[0].dados.fluxoSaldo*100)/100:null;D.fluxoSaldoEm=/^\d{4}-\d{2}-\d{2}$/.test(String(r[0].dados.fluxoSaldoEm||""))?r[0].dados.fluxoSaldoEm:null}if(r[0].dados.comissaoEntrega!==undefined)D.comissao=comissaoNorm(r[0].dados.comissaoEntrega);try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}if(r[0].dados.comissaoEntrega===undefined&&D.comissao.valor>0)await pushMeta()}
+else if(D.meta>0||D.fluxoSaldo!=null||D.comissao.valor>0)await pushMeta()}catch(e){}}
 async function salvarMeta(v){const bruto=v!=null?v:(document.getElementById("metaIn")||{}).value,
 txt=String(bruto==null?"":bruto).trim(),n=parseFloat(txt.includes(",")?txt.replace(/\./g,"").replace(",","."):txt);
 if(isNaN(n)||n<0||n>1e7){META_MSG='<div class="err">Digite um valor válido pra meta (ex.: 20000). Zero apaga a meta.</div>';render();return}
@@ -7125,6 +7126,247 @@ ${confHistHTML()}`}
 </section>`}
 // CONFERENCIA_ESTOQUE_FIM
 
+// COMISSAO_ENTREGA_INICIO
+// Comissao/taxa de entrega pro dono (so o dono): valor fixo por entrega
+// concluida, nome do entregador, data a partir da qual conta e historico
+// de acertos, guardados na tabela privada config_dono
+// (dados.comissaoEntrega, cliente nao le). No aparelho fica em D.comissao,
+// apagado ao sair da area da loja quando ha servidor. Comeca desligado
+// (valor 0). Conta so pedido de ENTREGA marcado entregue (retirada nao
+// gera comissao, cancelado fora), pela data da conclusao; Pix ainda nao
+// pago entra (o entregador fez o servico) e e avisado a parte. "Falta
+// acertar" = entregas concluidas desde a data inicial e depois do ultimo
+// acerto registrado. Acertar lanca uma conta em contas_pagar (categoria
+// Funcionario/entregador, vencendo hoje) ou marca como pago direto; nos
+// dois casos grava o acerto (ate quando, quantas, total) pra nao contar
+// de novo. Desfazer o ultimo acerto devolve o "falta acertar" e apaga a
+// conta lancada se ela ainda nao foi paga.
+let COMISSAO_MSG="",COMISSAO_BUSY=false;
+const comRd=v=>Math.round((+v||0)*100)/100;
+function comissaoNorm(c){c=c&&typeof c==="object"&&!Array.isArray(c)?c:{};
+const rd=v=>Math.round((+v||0)*100)/100;
+return{valor:rd(Math.min(10000,Math.max(0,+c.valor||0))),
+nome:String(c.nome||"").trim().slice(0,60),
+desde:contaDataOk(c.desde)?c.desde:"",
+acertos:(Array.isArray(c.acertos)?c.acertos:[])
+.filter(a=>a&&+a.ate>0&&+a.qtd>0&&+a.total>0).slice(-60)
+.map(a=>({em:+a.em||+a.ate,ate:+a.ate,qtd:Math.round(+a.qtd),
+valorUnit:rd(a.valorUnit),total:rd(a.total),
+tipo:a.tipo==="conta"?"conta":"direto",
+contaUid:String(a.contaUid||"").slice(0,80)}))}}
+const comFmtT=t=>t?new Date(t).toLocaleString("pt-BR",
+{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"—";
+function comissaoCalc(agora){agora=agora||Date.now();
+const cfg=comissaoNorm(D.comissao),valor=cfg.valor,d=new Date(agora),
+hojeIni=new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime(),
+mesIni=new Date(d.getFullYear(),d.getMonth(),1).getTime(),
+mesPassIni=new Date(d.getFullYear(),d.getMonth()-1,1).getTime(),
+ultimo=cfg.acertos.length?cfg.acertos[cfg.acertos.length-1]:null,
+desdeT=cfg.desde?new Date(cfg.desde+"T00:00:00").getTime():0,
+corte=Math.max(desdeT,ultimo?ultimo.ate+1:0),
+entregas=(D.orders||[]).filter(o=>o&&o.modo==="entrega"&&
+(o.st||0)>=3&&!cancelado(o))
+.map(o=>({o,t:+o.concT||+o.t||0}))
+.filter(x=>x.t>0&&x.t<=agora).sort((a,b)=>a.t-b.t),
+per=(a,b)=>{const l=entregas.filter(x=>x.t>=a&&x.t<b);
+return{n:l.length,total:comRd(l.length*valor),
+frete:comRd(l.reduce((s,x)=>s+(+x.o.frete||0),0)),lista:l}},
+hoje=per(hojeIni,agora+1),mes=per(mesIni,agora+1),
+mesPass=per(mesPassIni,mesIni),
+faltaLista=valor>0?entregas.filter(x=>x.t>=corte):[],
+meses=["janeiro","fevereiro","março","abril","maio","junho","julho",
+"agosto","setembro","outubro","novembro","dezembro"];
+return{cfg,valor,hoje,mes,mesPass,ultimo,corte,
+mesNome:meses[d.getMonth()],
+mesPassNome:meses[(d.getMonth()+11)%12],
+falta:{n:faltaLista.length,total:comRd(faltaLista.length*valor),
+frete:comRd(faltaLista.reduce((s,x)=>s+(+x.o.frete||0),0)),
+lista:faltaLista,
+pixPend:faltaLista.filter(x=>x.o.pay==="pix"&&
+typeof SB!=="undefined"&&SB.on&&!x.o.pago).length,
+desde:faltaLista.length?faltaLista[0].t:0,
+ate:faltaLista.length?faltaLista[faltaLista.length-1].t:0}}}
+function comissaoSalvarLocal(){try{localStorage.setItem(K,
+JSON.stringify(D))}catch(e){}}
+async function salvarComissao(){if(COMISSAO_BUSY)return;
+const g=id=>document.getElementById(id),
+rv=parseCusto(g("cm_valor").value),
+nome=g("cm_nome").value.trim().slice(0,60);
+let desde=g("cm_desde").value;
+if(!rv.ok||(rv.valor!=null&&rv.valor>10000)){
+COMISSAO_MSG='<div class="err">Valor inválido: digite como <b>8,00</b> ou <b>10</b> por entrega (zero ou vazio desliga).</div>';
+render();return}
+const valor=rv.valor||0,antes=comissaoCalc();
+if(valor>0&&!contaDataOk(desde))desde=contaHojeStr();
+D.comissao={valor,nome,desde:contaDataOk(desde)?desde:"",
+acertos:(D.comissao&&D.comissao.acertos)||[]};
+comissaoSalvarLocal();
+let ok=true;if(typeof SB!=="undefined"&&SB.on&&SB.tok)ok=await pushMeta();
+const depois=comissaoCalc();
+COMISSAO_MSG='<div class="safe">🛵 '+(valor>0?
+"Comissão de <b>"+R(valor)+" por entrega concluída</b>"+
+(nome?" pra <b>"+esc(nome)+"</b>":"")+" salva, contando entregas desde "+
+contaFmtData(D.comissao.desde)+". Falta acertar agora: <b>"+
+R(depois.falta.total)+"</b> ("+depois.falta.n+" entrega(s))."+
+(antes.valor>0&&antes.valor!==valor&&antes.falta.n?
+" O que faltava foi recalculado pelo valor novo.":"")
+:"Comissão desligada. Os acertos já feitos continuam no histórico.")+
+(ok?" Só você vê isso.":
+" <b>Salvei neste aparelho, mas não consegui mandar pro servidor</b> — confere a internet e salva de novo pra valer nos outros aparelhos.")+
+'</div>';render()}
+async function acertarComissao(tipo){if(COMISSAO_BUSY)return;
+const r=comissaoCalc();
+if(!(r.valor>0)||!r.falta.n)return;
+const quem=r.cfg.nome||"o entregador";
+if(!confirm(tipo==="conta"?
+"Lançar "+R(r.falta.total)+" ("+r.falta.n+" entrega(s) × "+R(r.valor)+
+") como conta a pagar pra "+quem+", vencendo hoje?\n\n"+
+"Ela entra em Contas a pagar e o \"falta acertar\" zera. Pra pagar, marca a conta como paga lá.":
+"Marcar "+R(r.falta.total)+" ("+r.falta.n+" entrega(s) × "+R(r.valor)+
+") como já acertado com "+quem+", sem lançar conta?\n\n"+
+"Use quando já pagou direto (dinheiro/Pix na mão)."))return;
+COMISSAO_BUSY=true;COMISSAO_MSG="";render();
+let conta=null;
+if(tipo==="conta"){
+conta={uid:contaUid(),fornecedor:r.cfg.nome||"Entregador",
+descricao:"Comissão de entregas — "+r.falta.n+" entrega(s) até "+
+comFmtT(r.falta.ate),categoria:"Funcionário/entregador",
+valor:r.falta.total,vencimento:contaHojeStr(),pago:0,pago_em:null,
+recorrente:0,obs:"Comissão de "+R(r.valor)+" por entrega · "+
+comFmtT(r.falta.desde)+" a "+comFmtT(r.falta.ate),pendente:1};
+D.contas=contasLista();D.contas.push(conta);contasSalvarLocal()}
+D.comissao=comissaoNorm(D.comissao);
+D.comissao.acertos=D.comissao.acertos.concat([{em:Date.now(),
+ate:r.falta.ate,qtd:r.falta.n,valorUnit:r.valor,total:r.falta.total,
+tipo:tipo==="conta"?"conta":"direto",
+contaUid:conta?conta.uid:""}]).slice(-60);
+comissaoSalvarLocal();
+const noServidor=typeof SB!=="undefined"&&SB.on&&SB.tok;
+let okConta=true,okCfg=true;
+if(conta&&noServidor)okConta=await contaPush(conta);
+if(noServidor)okCfg=await pushMeta();
+COMISSAO_BUSY=false;
+COMISSAO_MSG='<div class="safe">✅ Acerto registrado: <b>'+
+R(r.falta.total)+'</b> ('+r.falta.n+' entrega(s) × '+R(r.valor)+')'+
+(tipo==="conta"?" lançado em <b>Contas a pagar</b> pra <b>"+
+esc(conta.fornecedor)+"</b>, vencendo hoje — marca como paga lá quando pagar."
+:" marcado como já pago direto pra <b>"+esc(quem)+"</b>.")+
+" O falta acertar zerou; entrega nova entra na conta sozinha."+
+(!okConta?" <b>A conta ficou salva neste aparelho e sobe sozinha quando a internet voltar.</b>":"")+
+(!okCfg?" <b>Não consegui confirmar o acerto no servidor</b> — confere a internet e evita acertar de novo em outro aparelho até sincronizar.":"")+
+'</div>';render()}
+async function desfazerAcertoComissao(){if(COMISSAO_BUSY)return;
+const cfg=comissaoNorm(D.comissao),
+ultimo=cfg.acertos[cfg.acertos.length-1];
+if(!ultimo)return;
+if(!confirm("Desfazer o último acerto de "+R(ultimo.total)+" ("+
+ultimo.qtd+" entrega(s), "+comFmtT(ultimo.em)+")?\n\n"+
+"O valor volta pro \"falta acertar\""+
+(ultimo.tipo==="conta"?" e a conta lançada é apagada se ainda não foi paga.":".")))return;
+COMISSAO_BUSY=true;render();
+let aviso="";
+if(ultimo.contaUid){
+const c=contasLista().find(x=>x.uid===ultimo.contaUid);
+if(c&&!c.pago){
+if(typeof SB!=="undefined"&&SB.on&&SB.tok){
+try{await api("contas_pagar?uid=eq."+
+encodeURIComponent(ultimo.contaUid),
+{m:"DELETE",prefer:"return=minimal"})}
+catch(e){COMISSAO_BUSY=false;
+COMISSAO_MSG='<div class="err">Não consegui apagar a conta lançada no servidor agora, então <b>não desfiz o acerto</b> pra não duplicar. Confere a internet e tenta de novo.</div>';
+render();return}}
+D.contas=contasLista().filter(x=>x.uid!==ultimo.contaUid);
+contasSalvarLocal();aviso=" A conta lançada foi apagada."}
+else if(c&&c.pago)aviso=" ⚠️ A conta desse acerto já estava <b>paga</b> e continua em Contas a pagar — se for pra valer o desfazer, apaga ela lá na mão pra não pagar duas vezes."}
+D.comissao=cfg;D.comissao.acertos=cfg.acertos.slice(0,-1);
+comissaoSalvarLocal();
+let ok=true;if(typeof SB!=="undefined"&&SB.on&&SB.tok)ok=await pushMeta();
+COMISSAO_BUSY=false;
+const r=comissaoCalc();
+COMISSAO_MSG='<div class="safe">↩️ Acerto desfeito.'+aviso+
+" Falta acertar agora: <b>"+R(r.falta.total)+"</b> ("+r.falta.n+
+" entrega(s))."+(ok?"":" <b>Não consegui mandar pro servidor agora</b> — ficou salvo neste aparelho.")+'</div>';
+render()}
+function comissaoTxt(r){r=r||comissaoCalc();
+const L=["🛵 *Comissão de entrega Obra Go*",""];
+if(!(r.valor>0)){L.push("Comissão desligada.",
+"Define o valor por entrega concluída em Área da loja > Vendas > Comissão de entrega.");
+return L.join("\n")}
+L.push("💰 "+R(r.valor)+" por entrega concluída"+
+(r.cfg.nome?" · "+r.cfg.nome:""),
+"📅 Hoje: "+r.hoje.n+" entrega(s) · "+R(r.hoje.total),
+"🗓️ "+r.mesNome+": "+r.mes.n+" entrega(s) · "+R(r.mes.total),
+"📆 "+r.mesPassNome+": "+r.mesPass.n+" entrega(s) · "+R(r.mesPass.total),
+"");
+if(r.falta.n){L.push("⏳ *Falta acertar: "+R(r.falta.total)+"* ("+
+r.falta.n+" entrega(s), de "+comFmtT(r.falta.desde)+" a "+
+comFmtT(r.falta.ate)+")");
+r.falta.lista.slice(-15).forEach(x=>L.push("• #"+x.o.n+" · "+
+comFmtT(x.t)+" · "+R(r.valor)));
+if(r.falta.n>15)L.push("…e mais "+(r.falta.n-15)+" entrega(s) no app.")}
+else L.push("✅ Nada pra acertar agora.");
+if(r.ultimo)L.push("","🧾 Último acerto: "+R(r.ultimo.total)+" ("+
+r.ultimo.qtd+" entrega(s)) em "+comFmtT(r.ultimo.em)+
+(r.ultimo.tipo==="conta"?" · lançado em contas a pagar":" · pago direto"));
+return L.join("\n")}
+async function copiarComissao(b){try{
+await navigator.clipboard.writeText(comissaoTxt());
+b.textContent="✅ Copiado!"}catch(e){
+b.textContent="Não consegui copiar 😕"}}
+function exportCSVcomissao(){const esc2=v=>'"'+
+String(v==null?"":v).replace(/"/g,'""')+'"',
+num=v=>v==null?"":String(comRd(v)).replace(".",","),
+r=comissaoCalc(),
+lin=[["tipo","pedido","cliente","data_conclusao","frete_cobrado",
+"comissao","observacao"].join(";")];
+r.falta.lista.forEach(x=>lin.push(["falta_acertar",x.o.n,
+esc2(x.o.cli),esc2(comFmtT(x.t)),num(x.o.frete),num(r.valor),
+esc2(x.o.pay==="pix"&&typeof SB!=="undefined"&&SB.on&&!x.o.pago?
+"Pix ainda não pago":"")].join(";")));
+[["resumo_hoje",r.hoje],["resumo_mes",r.mes],
+["resumo_mes_passado",r.mesPass]].forEach(([k,p])=>
+lin.push([k,"","","",num(p.frete),num(p.total),
+esc2(p.n+" entrega(s) × "+R(r.valor))].join(";")));
+lin.push(["resumo_falta_acertar","","","",num(r.falta.frete),
+num(r.falta.total),esc2(r.falta.n+" entrega(s)")].join(";"));
+r.cfg.acertos.forEach(a=>lin.push(["acerto","","",
+esc2(comFmtT(a.em)),"",num(a.total),
+esc2(a.qtd+" entrega(s) × "+R(a.valorUnit)+" · "+
+(a.tipo==="conta"?"conta a pagar":"pago direto"))].join(";")));
+const blob=new Blob(["\ufeff"+lin.join("\n")],
+{type:"text/csv;charset=utf-8"}),a=document.createElement("a");
+a.href=URL.createObjectURL(blob);a.download="comissao-entrega.csv";
+a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+function comissaoCard(){const r=comissaoCalc(),txt=comissaoTxt(r),
+linha=(rot,p)=>`<div class="row"><span>${rot} <small style="color:var(--mut)">(${p.n} entrega(s)${p.n?" · frete cobrado "+R(p.frete):""})</small></span><b>${R(p.total)}</b></div>`;
+return `<div class="card" style="border-color:${r.falta.n?"var(--bad)":"var(--pri)"}"><b>🛵 Comissão de entrega</b> <span class="tag">só você vê</span>${r.falta.n?` <span class="tag bad">⏳ falta acertar ${R(r.falta.total)}</span>`:""}
+<p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:2px 0 6px">Quanto você paga <b>por entrega concluída</b> pro entregador. Eu conto sozinho cada pedido de <b>entrega</b> marcado como entregue (retirada na loja não gera comissão), mostro o total de <b>hoje, deste mês e do mês passado</b> e quanto <b>falta acertar</b>. No acerto, lanço como <b>conta a pagar</b> em 1 toque (ou você marca que já pagou direto) e a conta recomeça do zero. Começa <b>desligado</b> e o valor fica guardado só na sua área da loja — o cliente <b>nunca</b> vê.</p>
+${COMISSAO_MSG}
+${r.valor>0?`${linha("📅 <b>Hoje</b>",r.hoje)}
+${linha("🗓️ <b>"+esc(r.mesNome)+"</b>",r.mes)}
+${linha("📆 "+esc(r.mesPassNome),r.mesPass)}
+${r.falta.n?`<div class="row"><span>⏳ <b style="color:var(--bad)">Falta acertar${r.cfg.nome?" com "+esc(r.cfg.nome):""}</b><br><small style="color:var(--mut)">${r.falta.n} entrega(s) × ${R(r.valor)} · de ${comFmtT(r.falta.desde)} a ${comFmtT(r.falta.ate)} · frete cobrado nelas: ${R(r.falta.frete)}${r.falta.pixPend?" · ⚠️ "+r.falta.pixPend+" com Pix ainda não pago (entram mesmo assim, o serviço foi feito)":""}</small></span><b style="color:var(--bad);flex-shrink:0;margin-left:8px">${R(r.falta.total)}</b></div>
+${r.falta.lista.slice(-8).reverse().map(x=>`<div class="row"><span>#${x.o.n} · ${esc(x.o.cli)}<br><small style="color:var(--mut)">entregue ${comFmtT(x.t)} · frete ${R(+x.o.frete||0)}${x.o.pay==="pix"&&typeof SB!=="undefined"&&SB.on&&!x.o.pago?" · ⚠️ Pix não pago":""}</small></span><b>${R(r.valor)}</b></div>`).join("")}
+${r.falta.n>8?`<p style="font-size:calc(12px*var(--fs,1));color:var(--mut)">…e mais ${r.falta.n-8} entrega(s) esperando acerto (todas na planilha CSV).</p>`:""}
+<button class="cta" ${COMISSAO_BUSY?"disabled":""} onclick="acertarComissao('conta')">${COMISSAO_BUSY?"Acertando…":"🧾 Lançar "+R(r.falta.total)+" como conta a pagar"}</button>
+<button class="cta s" ${COMISSAO_BUSY?"disabled":""} onclick="acertarComissao('direto')">✅ Já paguei direto — marcar acertado</button>`
+:`<p style="font-size:calc(13px*var(--fs,1));color:var(--ok);margin-top:6px">✅ Nada pra acertar agora. Entrega concluída nova entra na conta sozinha.</p>`}
+${r.ultimo?`<div class="row"><span>🧾 Último acerto<br><small style="color:var(--mut)">${comFmtT(r.ultimo.em)} · ${r.ultimo.qtd} entrega(s) × ${R(r.ultimo.valorUnit)} · ${r.ultimo.tipo==="conta"?"lançado em contas a pagar":"pago direto"}</small></span><span style="display:flex;gap:6px;align-items:center;flex-shrink:0"><b>${R(r.ultimo.total)}</b><button class="chip" ${COMISSAO_BUSY?"disabled":""} onclick="desfazerAcertoComissao()">↩️ desfazer</button></span></div>`:""}
+${r.cfg.acertos.length>1?`<p style="font-size:calc(12px*var(--fs,1));color:var(--mut)">${r.cfg.acertos.length} acertos no histórico · total já acertado: ${R(comRd(r.cfg.acertos.reduce((a,x)=>a+x.total,0)))} (detalhe na planilha CSV).</p>`:""}`
+:`<p style="font-size:calc(13px*var(--fs,1));color:var(--mut)">Desligada por enquanto. Põe o valor por entrega aqui embaixo — ex.: <b>R$ 8,00</b> — que eu começo a contar a partir da data que você escolher.</p>`}
+<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:12px 0 2px">${r.valor>0?"⚙️ Ajustar comissão":"➕ Ligar comissão"}</p>
+<div style="display:flex;gap:8px;flex-wrap:wrap">
+<label style="font-size:calc(11px*var(--fs,1));color:var(--mut);flex:1;min-width:120px">Valor por entrega (R$)<input id="cm_valor" type="text" inputmode="decimal" placeholder="Ex.: 8,00" value="${r.valor>0?String(r.valor).replace(".",","):""}" style="margin:4px 0 0"></label>
+<label style="font-size:calc(11px*var(--fs,1));color:var(--mut);flex:2;min-width:150px">Nome do entregador (opcional)<input id="cm_nome" type="text" maxlength="60" placeholder="Ex.: Carlos motoboy" value="${esc(r.cfg.nome)}" style="margin:4px 0 0"></label>
+<label style="font-size:calc(11px*var(--fs,1));color:var(--mut);flex:1;min-width:140px">Contar entregas desde<input id="cm_desde" type="date" value="${r.cfg.desde||contaHojeStr()}" style="margin:4px 0 0"></label></div>
+<p style="font-size:calc(11.5px*var(--fs,1));color:var(--mut);margin-top:4px">A data só vale pro que ainda não foi acertado — entrega já acertada nunca conta de novo. Mudar o valor recalcula o que falta acertar pelo valor novo. Zero ou vazio desliga (o histórico fica).</p>
+<button class="cta s" ${COMISSAO_BUSY?"disabled":""} onclick="salvarComissao()">${r.valor>0?"💾 Salvar comissão":"🛵 Ligar comissão"}</button>
+${D.orders.length>=500?'<p style="font-size:calc(11.5px*var(--fs,1));color:var(--mut);margin-top:6px">⚠️ Conta feita com os 500 pedidos mais recentes carregados no app.</p>':""}
+${r.valor>0?`<a class="cta w" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(txt)}">📤 Mandar acerto no WhatsApp</a>
+<button class="cta s" onclick="copiarComissao(this)">📋 Copiar comissão de entrega</button>
+<button class="cta s" onclick="exportCSVcomissao()">📥 Planilha da comissão (CSV)</button>`:""}</div>`}
+// COMISSAO_ENTREGA_FIM
+
 let vp="7";
 function a_vend2(){const lim=vp==="1"?new Date().setHours(0,0,0,0):Date.now()-(+vp||0)*864e5,
 ok=vendaOk,
@@ -7133,7 +7375,7 @@ v.forEach(o=>{pm[o.pay]+=vendaLiquida(o);md[o.modo]++;o.it.forEach(x=>{const liq
 const top=Object.entries(rv).sort((a,b)=>b[1]-a[1]).slice(0,5),
 dias=[...Array(7)].map((_,i)=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-6+i);const a=d.getTime(),b=a+864e5;return{l:["D","S","T","Q","Q","S","S"][d.getDay()],s:D.orders.filter(o=>o.t>=a&&o.t<b&&ok(o)).reduce((x,o)=>x+vendaLiquida(o),0)}}),mx=Math.max(1,...dias.map(d=>d.s)),
 txt="Resumo de vendas: "+R(t)+" em "+v.length+" pedidos";
-return `<section><h2>Vendas</h2>${caixaCard()}${fechMesCard()}${metaCard()}${contasCard()}${fiadoCard()}${fluxoCard()}${margemCard()}${simCard()}${concCard()}${abcCard()}${juntosCard()}${relSemanalCard()}${horarioPicoCard()}${vendasBairroCard()}${tempoEntregaCard()}${produtoParadoCard()}${fornecedorCard()}${giroCard()}${ticketCard()}${sazonCard()}${devAlertaCard()}${devResumoCard()}${rankingClientesCard()}${clientesCard()}
+return `<section><h2>Vendas</h2>${caixaCard()}${fechMesCard()}${metaCard()}${contasCard()}${fiadoCard()}${fluxoCard()}${comissaoCard()}${margemCard()}${simCard()}${concCard()}${abcCard()}${juntosCard()}${relSemanalCard()}${horarioPicoCard()}${vendasBairroCard()}${tempoEntregaCard()}${produtoParadoCard()}${fornecedorCard()}${giroCard()}${ticketCard()}${sazonCard()}${devAlertaCard()}${devResumoCard()}${rankingClientesCard()}${clientesCard()}
 <div class="chips">${[["1","Hoje"],["7","7 dias"],["30","30 dias"],["all","Tudo"]].map(x=>`<button class="chip ${vp===x[0]?"on":""}" onclick="vp='${x[0]}';render()">${x[1]}</button>`).join("")}</div>
 <div class="promo">Total vendido<br><span style="font-size:calc(28px*var(--fs,1));font-weight:900">${R(t)}</span><small>${v.length} pedidos · ticket médio ${R(v.length?t/v.length:0)}</small></div>
 <div class="card"><b>Últimos 7 dias</b><div style="display:flex;gap:6px;align-items:flex-end;height:90px;margin-top:10px">${dias.map(d=>`<div style="flex:1;text-align:center;font-size:calc(10px*var(--fs,1));color:var(--mut)"><div style="background:var(--pri);border-radius:6px 6px 0 0;height:${Math.round(d.s/mx*64)}px;min-height:2px"></div>${d.l}</div>`).join("")}</div></div>
@@ -7150,7 +7392,7 @@ a.href=URL.createObjectURL(blob);a.download=nome||"vendas-obra-go.csv";a.click()
 
 async function api(path,opt={}){const h={apikey:SB.key,"Content-Type":"application/json"};if(SB.tok)h.Authorization="Bearer "+SB.tok;if(opt.prefer)h.Prefer=opt.prefer;
 const r=await fetch(SB.url+"/rest/v1/"+path,{method:opt.m||"GET",headers:h,body:opt.b?JSON.stringify(opt.b):undefined});
-if(r.status===401&&SB.tok){SB.tok=null;admin=false;D.custos={};D.concorrentes={};D.validades={};D.contas=[];D.fiados=[];D.confHist=[];D.fluxoSaldo=null;D.fluxoSaldoEm=null;CUSTO_CARREGADO=false;CONC_CARREGADO=false;VAL_CARREGADO=false;VAL_SEEN=null;try{CONTAS_CARREGADO=false;CONTAS_SEEN=null;FIADO_CARREGADO=false;FIADO_SEEN=null;CONF_HIST_CARREGADO=false}catch(e){}view="conta";render();throw new Error("401")}
+if(r.status===401&&SB.tok){SB.tok=null;admin=false;D.custos={};D.concorrentes={};D.validades={};D.contas=[];D.fiados=[];D.confHist=[];D.fluxoSaldo=null;D.fluxoSaldoEm=null;D.comissao={valor:0,nome:"",desde:"",acertos:[]};try{COMISSAO_MSG=""}catch(e){}CUSTO_CARREGADO=false;CONC_CARREGADO=false;VAL_CARREGADO=false;VAL_SEEN=null;try{CONTAS_CARREGADO=false;CONTAS_SEEN=null;FIADO_CARREGADO=false;FIADO_SEEN=null;CONF_HIST_CARREGADO=false}catch(e){}view="conta";render();throw new Error("401")}
 const t=await r.text();if(!r.ok)throw new Error(r.status+":"+t.slice(0,500));return t?JSON.parse(t):null}
 async function loadPub(silencioso){try{const [p,c,av,top,juntos]=await Promise.all([api("produtos?select=*&order=id"),api("config?select=dados&id=eq.1"),api("avaliacoes?select=estrelas").catch(()=>[]),api("rpc/mais_vendidos",{m:"POST",b:{}}).catch(()=>null),api("rpc/produtos_juntos",{m:"POST",b:{}}).catch(()=>null)]);
 if(Array.isArray(top)){const mapa={};top.forEach(x=>{if(x&&x.produto_id!=null)mapa[x.produto_id]={pos:+x.posicao||0,q:+x.vendido||0}});D.topVend={em:Date.now(),mapa}}if(Array.isArray(juntos)){D.juntosCache={em:Date.now(),pares:juntos.filter(x=>x&&x.a_id!=null&&x.b_id!=null).map(x=>({a:+x.a_id,b:+x.b_id,n:+x.pedidos||0,pa:+x.pedidos_a||0,pb:+x.pedidos_b||0}))}}if(av&&av.length)D.aval={m:av.reduce((a,x)=>a+x.estrelas,0)/av.length,q:av.length};
@@ -7329,6 +7571,7 @@ if(/lista de compra|comprar do fornecedor|fornecedor|o que (preciso|tenho que) c
 if(/ranking de clientes|quem (mais )?compra|melhor(es)? cliente|cliente que mais|clientes novos|novo x recorrente|recorrente/.test(tl))return "🏆 O ranking de clientes fica na área da loja: Vendas > Ranking de clientes — lá o dono vê, por período (30/90/180 dias ou tudo), quem mais compra pelo WhatsApp: faturamento, pedidos, ticket, última compra, produto favorito, cliente novo x recorrente, quantos voltaram e a concentração das vendas, com botão pra agradecer no WhatsApp e planilha CSV.";
 if(/fechamento do m[eê]s|resumo do m[eê]s|como foi o m[eê]s|sobrou no m[eê]s|lucro do m[eê]s/.test(tl))return "🗓️ O fechamento do mês fica na área da loja: Vendas > Fechamento do mês — lá o dono vê este mês ou o mês passado num cartão só: vendido, ticket, lucro bruto, contas pagas, fiado quitado, devoluções, meta, projeção e a sobra depois das contas pagas, comparado com o mês anterior, com WhatsApp/copiar/CSV.";
 if(/fluxo de caixa|saldo previsto|vai faltar dinheiro|dia que aperta|previs[aã]o de caixa/.test(tl))return "🌊 O fluxo de caixa previsto fica na área da loja: Vendas > Fluxo de caixa previsto — ele cruza as contas a pagar dos próximos 15/30/60 dias (atrasada conta como hoje, 🔁 projeta as repetições) com o ritmo de vendas (30 dias, 7 dias ou a meta), partindo do saldo de hoje que o dono informa, e mostra o saldo previsto, o dia que aperta e quanto precisa vender por dia pra não ficar negativo.";
+if(/comiss[aã]o|acerto (do|com o) entregador|pagar (o )?entregador/.test(tl))return "🛵 A comissão de entrega fica na área da loja: Vendas > Comissão de entrega — lá o dono define quanto paga por entrega concluída (começa desligado, valor guardado só na área do dono), vê o total de hoje, deste mês e do mês passado, quanto falta acertar com o entregador e lança o acerto como conta a pagar em 1 toque (ou marca como já pago direto). Retirada na loja não gera comissão.";
 if(/contas? a pagar|boleto.*(vence|vencendo|atrasad)|conta.*(atrasada|vencendo)|o que (eu )?tenho que pagar/.test(tl))return "🧾 As contas a pagar ficam na área da loja: Vendas > Contas a pagar — lá o dono lança fornecedor, valor e vencimento (boleto, aluguel, luz…), marca paga, vê o total do mês, o que falta pagar até o fim do mês, atrasadas e vencendo, e recebe aviso no selo da aba e com notificação quando vence em até 3 dias ou atrasa. Conta que repete todo mês gera a do mês seguinte ao pagar.";
 if(/sazonalidade|vendas por m[eê]s|faturamento por m[eê]s|m[eê]s a m[eê]s|mesmo m[eê]s.*ano|m[eê]s mais (forte|fraco)|[eé]poca.*(vende|venda)|crescimento.*m[eê]s/.test(tl))return "📆 A sazonalidade mês a mês fica na área da loja: Vendas > Sazonalidade mês a mês — lá o dono vê, nos últimos 6/12/24 meses, faturamento, pedidos e ticket de cada mês, crescimento contra o mês anterior e contra o mesmo mês do ano anterior, projeção do mês atual, ano atual contra o ano passado no mesmo período e o índice sazonal de cada mês do ano, com WhatsApp/copiar/CSV.";
 if(/ticket (m[eé]dio|por pedido)|itens por pedido|evolu[çc][ãa]o do ticket|cesta m[eé]dia/.test(tl))return "🧾 O ticket e itens por pedido fica na área da loja: Vendas > Ticket e itens por pedido — lá o dono vê, por semana (últimas 8) ou por mês (últimos 6), a evolução do ticket médio, do pedido típico e de quantos itens vão em cada pedido, com tendência entre períodos completos, faixas de ticket e entrega x retirada, com WhatsApp/copiar/CSV.";

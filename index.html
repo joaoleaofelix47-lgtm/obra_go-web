@@ -700,6 +700,7 @@ D.custos=(D.custos&&typeof D.custos==="object"&&!Array.isArray(D.custos))?Object
 D.concorrentes=(D.concorrentes&&typeof D.concorrentes==="object"&&!Array.isArray(D.concorrentes))?Object.fromEntries(Object.entries(D.concorrentes).map(([k,v])=>[+k,{preco:v&&+v.preco>0?Math.round(Math.min(1000000,+v.preco)*100)/100:null,loja:String((v&&v.loja)||"").trim().slice(0,60),em:Math.max(0,+(v&&v.em)||0)}]).filter(([k,v])=>k>0&&(v.preco!=null||v.loja))):{};
 D.validades=(D.validades&&typeof D.validades==="object"&&!Array.isArray(D.validades))?Object.fromEntries(Object.entries(D.validades).map(([k,v])=>[+k,{validade:v&&/^\d{4}-\d{2}-\d{2}$/.test(String(v.validade||""))?v.validade:null,lote:String((v&&v.lote)||"").trim().slice(0,60)}]).filter(([k,v])=>k>0&&(v.validade||v.lote))):{};
 D.contas=Array.isArray(D.contas)?D.contas.filter(c=>c&&typeof c==="object"&&String(c.fornecedor||"").trim()&&+c.valor>0&&/^\d{4}-\d{2}-\d{2}$/.test(String(c.vencimento||""))).slice(-1000).map(c=>({uid:String(c.uid||"").slice(0,80)||("cp"+Math.random().toString(36).slice(2,12)),id:c.id!=null&&+c.id>0?+c.id:null,fornecedor:String(c.fornecedor).trim().slice(0,80),descricao:String(c.descricao||"").trim().slice(0,120),categoria:String(c.categoria||"Fornecedor").trim().slice(0,40)||"Fornecedor",valor:Math.round(Math.min(1000000,+c.valor)*100)/100,vencimento:c.vencimento,pago:c.pago?1:0,pago_em:c.pago&&/^\d{4}-\d{2}-\d{2}$/.test(String(c.pago_em||""))?c.pago_em:null,recorrente:c.recorrente?1:0,obs:String(c.obs||"").trim().slice(0,200),pendente:c.pendente?1:0})):[];
+D.fiados=Array.isArray(D.fiados)?D.fiados.filter(c=>c&&typeof c==="object"&&String(c.cliente||"").trim()&&+c.valor>0&&/^\d{4}-\d{2}-\d{2}$/.test(String(c.vencimento||""))).slice(-1000).map(c=>{const valor=Math.round(Math.min(1000000,+c.valor)*100)/100,recebido=Math.round(Math.min(valor,Math.max(0,+c.recebido||0))*100)/100;return{uid:String(c.uid||"").slice(0,80)||("fi"+Math.random().toString(36).slice(2,12)),id:c.id!=null&&+c.id>0?+c.id:null,cliente:String(c.cliente).trim().slice(0,80),tel:String(c.tel||"").replace(/\D/g,"").slice(0,11),descricao:String(c.descricao||"").trim().slice(0,120),valor,recebido,vencimento:c.vencimento,quitado_em:recebido>=valor&&/^\d{4}-\d{2}-\d{2}$/.test(String(c.quitado_em||""))?c.quitado_em:null,obs:String(c.obs||"").trim().slice(0,200),pendente:c.pendente?1:0}}):[];
 D.meta=Math.min(1e7,Math.max(0,+D.meta||0));D.metaAvisada=typeof D.metaAvisada==="string"?D.metaAvisada:"";
 D.fluxoSaldo=D.fluxoSaldo!=null&&+D.fluxoSaldo>=0&&+D.fluxoSaldo<=1000000?Math.round(+D.fluxoSaldo*100)/100:null;D.fluxoSaldoEm=/^\d{4}-\d{2}-\d{2}$/.test(String(D.fluxoSaldoEm||""))?D.fluxoSaldoEm:null;D.fluxoAvisado=typeof D.fluxoAvisado==="string"?D.fluxoAvisado:"";
 const minT=t=>{const m=String(t||"").match(/^(\d{1,2}):(\d{2})$/);return m?+m[1]*60+ +m[2]:null};
@@ -1058,7 +1059,7 @@ const uso=credDesc(),max=credMax();
 return `<div class="card" style="margin-top:8px;border-color:var(--ok)"><b>💳 Crédito da loja: ${R(sal)}</b><p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut);margin:4px 0">Saldo no seu WhatsApp, de devolução/troca/troco. Use tudo ou só uma parte — o servidor confere e baixa na hora do pedido.</p><label style="display:flex;gap:8px;align-items:center;font-size:calc(14px*var(--fs,1));font-weight:750"><input type="checkbox" ${CRED.usar?"checked":""} onchange="CRED.usar=this.checked;render()" style="width:auto;margin:0">Usar meu crédito neste pedido</label>${CRED.usar?`<label style="display:block;font-size:calc(11px*var(--fs,1));color:var(--mut);margin-top:8px">Quanto usar (máximo ${R(max)})<input type="number" step="0.01" min="0" max="${max}" value="${CRED.valor===""?max.toFixed(2):CRED.valor}" onchange="CRED.valor=this.value;render()" style="margin:4px 0 0"></label><p style="font-size:calc(12.5px*var(--fs,1));color:var(--ok);font-weight:750;margin-top:6px">Usando ${R(uso)} de crédito${total()<=0?" · pedido zerado 🎉":" · falta pagar "+R(total())} · sobra ${R(sal-uso)} de saldo</p>`:""}</div>`}
 function credConta(){if(!SB.on)return "";credBuscar();const sal=credSaldo();
 return `<div class="card" style="margin-top:14px"><b>💳 Meu crédito na loja</b><p style="font-size:calc(13px*var(--fs,1));color:var(--mut);margin:4px 0">Saldo de devolução, troca ou troco, guardado no seu WhatsApp. No fechamento do pedido você escolhe quanto usar.</p>${sal==null?`<p style="font-size:calc(13px*var(--fs,1))">Preencha seu WhatsApp acima pra ver o saldo.</p>`:`<p style="font-size:calc(22px*var(--fs,1));font-weight:900">${R(sal)}</p>${sal>0?`<button class="cta s" onclick="go('home')">🛒 Usar no próximo pedido</button>`:`<p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut)">Sem saldo agora. Devolveu ou trocou um material? Pede pra loja deixar o valor como crédito aqui.</p>`}${CRED.extrato.length?`<p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin-top:10px"><b>Últimos movimentos</b></p>${CRED.extrato.map(m=>`<div class="row"><span style="font-size:calc(12.5px*var(--fs,1))">${m.tipo==="uso"?"🛒 Usado no pedido"+(m.numero?" #"+m.numero:""):m.tipo==="devolucao"?"↩️ "+(m.motivo&&m.motivo.indexOf("Devolução do pedido")===0?"Devolução de item":"Devolução do cancelamento")+(m.numero?" do pedido #"+m.numero:""):m.tipo==="ajuste"?"✏️ Ajuste da loja":"💳 Crédito lançado"}${m.motivo&&m.tipo!=="uso"?" · "+esc(m.motivo):""}<br><small style="color:var(--mut)">${new Date(m.criado).toLocaleDateString("pt-BR")}</small></span><b style="color:${+m.valor>=0?"var(--ok)":"var(--bad)"}">${+m.valor>=0?"+":"−"} ${R(Math.abs(+m.valor))}</b></div>`).join("")}`:""}`}</div>`}
-const go=v=>{if(v!=="a_ped"&&typeof CANC!=="undefined"&&!CANC.n)CANC.msg="";if(v!=="orders"&&typeof SOLDEV_MSG!=="undefined")SOLDEV_MSG="";if(v==="sair"){admin=false;try{simLimpar()}catch(e){}try{fornLimpar()}catch(e){}EST_SEEN=null;PARADO_SEEN=null;SOLDEV_SEEN=null;try{CONTAS_SEEN=null;CONTAS_EDIT=null;CONTAS_MSG=""}catch(e){}try{D.confEstoque=null;D.confHist=[];CONF.msg="";CONF.ultima=null;CONF_HIST_CARREGADO=false}catch(e){}if(typeof SB!=="undefined"&&SB.on){D.custos={};D.concorrentes={};D.validades={};D.contas=[];D.confHist=[];D.fluxoSaldo=null;D.fluxoSaldoEm=null;try{FLUXO_MSG=""}catch(e){}try{CUSTO_CARREGADO=false;CONC_CARREGADO=false;VAL_CARREGADO=false;VAL_SEEN=null;CONTAS_CARREGADO=false;CONF_HIST_CARREGADO=false}catch(e){}try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}}v="home"}if(v!=="a_vend"&&typeof META_MSG!=="undefined")META_MSG="";view=v;render();scrollTo(0,0)};
+const go=v=>{if(v!=="a_ped"&&typeof CANC!=="undefined"&&!CANC.n)CANC.msg="";if(v!=="orders"&&typeof SOLDEV_MSG!=="undefined")SOLDEV_MSG="";if(v==="sair"){admin=false;try{simLimpar()}catch(e){}try{fornLimpar()}catch(e){}EST_SEEN=null;PARADO_SEEN=null;SOLDEV_SEEN=null;try{CONTAS_SEEN=null;CONTAS_EDIT=null;CONTAS_MSG=""}catch(e){}try{FIADO_SEEN=null;FIADO_EDIT=null;FIADO_BAIXA=null;FIADO_MSG=""}catch(e){}try{D.confEstoque=null;D.confHist=[];CONF.msg="";CONF.ultima=null;CONF_HIST_CARREGADO=false}catch(e){}if(typeof SB!=="undefined"&&SB.on){D.custos={};D.concorrentes={};D.validades={};D.contas=[];D.fiados=[];D.confHist=[];D.fluxoSaldo=null;D.fluxoSaldoEm=null;try{FLUXO_MSG=""}catch(e){}try{CUSTO_CARREGADO=false;CONC_CARREGADO=false;VAL_CARREGADO=false;VAL_SEEN=null;CONTAS_CARREGADO=false;FIADO_CARREGADO=false;CONF_HIST_CARREGADO=false}catch(e){}try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}}v="home"}if(v!=="a_vend"&&typeof META_MSG!=="undefined")META_MSG="";view=v;render();scrollTo(0,0)};
 function chg(id,d){const p=D.prods.find(x=>x.id===id),q=(cart[id]||0)+d;if(q<=0)delete cart[id];else if(q<=p.est)cart[id]=q;render()}
 const step=p=>{const q=cart[p.id]||0;return q?`<div class="st"><button onclick="chg(${p.id},-1)">−</button><b>${q}</b><button onclick="chg(${p.id},1)">+</button></div>`:`<button class="add" onclick="chg(${p.id},1)">+</button>`};
 const isFav=id=>(D.fav||[]).includes(id);
@@ -1308,7 +1309,7 @@ const _st=lojaStatus(),op=document.getElementById("op");if(op)op.textContent=(_s
 document.getElementById("app").innerHTML=({home,prod:prodV,cart:cartV,checkout,pix:pixV,orders:ordersV,conta,a_ped,a_prod,a_vend:a_vend2,a_cfg,a_ui,ia:iaV,pixr,track:trackV,recibo:reciboV,repetir:repetirV,lista:listaV,a_etq:etiquetasV,orcamento:orcamentoV,comparar:compararV,a_sep:sepV,a_rota:rotaV,a_conf:confV})[view]();const _ch2=document.querySelector(".chips");if(_ch2)_ch2.scrollLeft=_sl;if(view==="track")initMap();
 const T=admin?[["a_ped","🧾","Pedidos"],["a_prod","📦","Produtos"],["a_vend","📈","Vendas"],["a_ui","🎨","Visual"],["a_cfg","⚙️","Ajustes"],["sair","🚪","Sair"]]:[["home","🏠","Loja"],["cart","🛒","Carrinho"],["orders","📦","Pedidos"],["conta","👤","Conta"]];
 const cur=view==="checkout"||view==="pix"?"cart":view==="ia"||view==="prod"||view==="comparar"?"home":view==="track"||view==="repetir"?"orders":view==="lista"?"conta":view==="recibo"||view==="a_sep"||view==="a_rota"?(admin?"a_ped":"orders"):view==="a_etq"||view==="a_conf"?"a_prod":view==="orcamento"?"cart":view;
-document.getElementById("nv").innerHTML=T.map(t=>`<button class="${t[0]===cur?"on":""}" onclick="go('${t[0]}')"><span>${t[1]}</span>${t[2]}${t[0]==="cart"&&n?`<em class="bd">${n}</em>`:""}${t[0]==="a_ped"&&np?`<em class="bd">${np}</em>`:""}${t[0]==="a_prod"&&(listaReposicao().length+(typeof valUrgentes==="function"?valUrgentes().length:0))?`<em class="bd">${listaReposicao().length+(typeof valUrgentes==="function"?valUrgentes().length:0)}</em>`:""}${t[0]==="a_vend"&&admin&&(anivHoje().length+(typeof contasUrgentes==="function"?contasUrgentes().length:0))?`<em class="bd">${anivHoje().length+(typeof contasUrgentes==="function"?contasUrgentes().length:0)}</em>`:""}</button>`).join("")}
+document.getElementById("nv").innerHTML=T.map(t=>`<button class="${t[0]===cur?"on":""}" onclick="go('${t[0]}')"><span>${t[1]}</span>${t[2]}${t[0]==="cart"&&n?`<em class="bd">${n}</em>`:""}${t[0]==="a_ped"&&np?`<em class="bd">${np}</em>`:""}${t[0]==="a_prod"&&(listaReposicao().length+(typeof valUrgentes==="function"?valUrgentes().length:0))?`<em class="bd">${listaReposicao().length+(typeof valUrgentes==="function"?valUrgentes().length:0)}</em>`:""}${t[0]==="a_vend"&&admin&&(anivHoje().length+(typeof contasUrgentes==="function"?contasUrgentes().length:0)+(typeof fiadoUrgentes==="function"?fiadoUrgentes().length:0))?`<em class="bd">${anivHoje().length+(typeof contasUrgentes==="function"?contasUrgentes().length:0)+(typeof fiadoUrgentes==="function"?fiadoUrgentes().length:0)}</em>`:""}</button>`).join("")}
 const orcWa=()=>"https://wa.me/?text="+encodeURIComponent("🧱 Orçamento Obra Go\n"+items().map(p=>cart[p.id]+"x "+p.n+" ("+R(preco(p)*cart[p.id])+")").join("\n")+"\nSubtotal: "+R(sub())+(relDescTotal()>0?"\n⚡ Promoção relâmpago: -"+R(relDescTotal())+" (já no subtotal)":"")+(kitDescTotal()>0?"\n🧰 Kit da obra: -"+R(kitDescTotal()):"")+(ataDescTotal()>0?"\n📦 Preço de atacado: -"+R(ataDescTotal()):"")+(cupom&&CUP[cupom]?"\nCupom "+cupom+": "+(CUP[cupom]*100)+"% de desconto":"")+(minimoEntrega()>0?(faltaMinimo()>0.004?"\n🚚 Entrega a partir de "+R(minimoEntrega())+" de mercadoria — faltam "+R(faltaMinimo())+" (retirada sem mínimo)":"\n✅ Mínimo pra entrega atingido ("+R(minimoEntrega())+")"):"")+"\nFrete grátis acima de "+R(GRATIS));
 const wa=o=>"https://wa.me/"+ZAP+"?text="+encodeURIComponent("Olá! Novo pedido #"+o.n+"\n"+o.it.map(x=>x.q+"x "+x.n+" ("+R(x.p*x.q)+")").join("\n")+(o.modo==="entrega"&&o.frete!=null?"\nFrete: "+(o.frete?R(o.frete):"grátis")+(o.km!=null?" ("+fmtKm(o.km)+" da loja)":""):"")+(o.relDesc?"\n⚡ Promoção relâmpago: -"+R(o.relDesc)+" (já nos preços)":"")+(o.kitDesc?"\n🧰 Kit da obra: -"+R(o.kitDesc)+(o.kits&&o.kits.length?" ("+o.kits.map(x=>x.nome+(x.qtd>1?" x"+x.qtd:"")).join(", ")+")":""):"")+(o.ataDesc?"\n📦 Preço de atacado: -"+R(o.ataDesc):"")+(o.fidUsados?"\nFidelidade: usou "+o.fidUsados+" pontos (-"+R(o.fidDesc||0)+")":"")+(o.credUsado?"\nCrédito da loja usado: -"+R(o.credUsado):"")+"\nTotal: "+R(o.total)+(o.fidGanhos?"\nPontos desta compra: +"+o.fidGanhos+" (entram na entrega)":"")+"\n"+(o.modo==="entrega"?"Entrega: "+o.end:"Retirada na loja")+(o.ag?"\nQuando: "+o.ag:"")+"\nPagamento: "+({pix:"Pix",card:"Cartão",cash:"Na entrega/retirada"})[o.pay]+"\nCliente: "+o.cli+" "+o.tel);
 let REC={n:null,voltar:"orders"};
@@ -5812,10 +5813,360 @@ ${r.lista.length?`<a class="cta w" target="_blank" rel="noopener" href="https://
 <button class="cta s" onclick="exportCSVcontas()">📥 Planilha de contas a pagar (CSV)</button>`:""}</div>`}
 // CONTAS_PAGAR_FIM
 
+// FIADO_INICIO
+// Fiado / conta a receber simples pro dono (so o dono): quem pegou,
+// WhatsApp, o que pegou, valor, quanto ja foi recebido (baixa parcial
+// ou total), vencimento e observacao, na tabela privada
+// contas_receber (cliente nao le nem grava). No aparelho fica em
+// D.fiados, apagado ao sair da area da loja quando ha servidor. Cada
+// fiado tem uid gerado no aparelho: salvar de novo (editar, baixar ou
+// reenviar depois de ficar sem internet) atualiza o mesmo fiado no
+// servidor, nao duplica. Saldo = valor - recebido; quitado quando o
+// saldo zera. Aviso: atrasado, vence hoje ou vence em ate 3 dias
+// entra no selo da aba Vendas e em notificacao no login e quando
+// entra na janela. Cobranca educada pronta pro WhatsApp do cliente
+// (so abre a conversa, quem manda e o dono). O saldo aberto tambem
+// entra como entrada prevista no fluxo de caixa, no vencimento
+// (atrasado conta como hoje).
+let FIADO_MSG="",FIADO_CARREGADO=false,FIADO_SALVANDO=0,
+FIADO_EDIT=null,FIADO_SEEN=null,FIADO_BAIXA=null;
+const fiadoRd=v=>Math.round((+v||0)*100)/100;
+const fiadoUid=()=>"fi"+Date.now().toString(36)+
+Math.random().toString(36).slice(2,10);
+function fiadoTelNorm(t){let d=String(t||"").replace(/\D/g,"");
+if(d.length>11&&d.startsWith("55"))d=d.slice(2);return d}
+const fiadoSaldo=c=>fiadoRd(Math.max(0,(+c.valor||0)-(+c.recebido||0)));
+const fiadoQuitado=c=>fiadoSaldo(c)<=0;
+function fiadoNorm(c){if(!c||typeof c!=="object")return null;
+const cli=String(c.cliente||"").trim().slice(0,80),
+valor=fiadoRd(c.valor);
+if(!cli||!(valor>0)||valor>1000000||!contaDataOk(c.vencimento))return null;
+const recebido=fiadoRd(Math.min(valor,Math.max(0,+c.recebido||0))),
+tel=fiadoTelNorm(c.tel);
+return{uid:String(c.uid||"").slice(0,80)||fiadoUid(),
+id:c.id!=null&&+c.id>0?+c.id:null,cliente:cli,
+tel:tel.length>=10&&tel.length<=11?tel:"",
+descricao:String(c.descricao||"").trim().slice(0,120),
+valor,recebido,vencimento:c.vencimento,
+quitado_em:recebido>=valor&&contaDataOk(c.quitado_em)?c.quitado_em:null,
+obs:String(c.obs||"").trim().slice(0,200),
+pendente:c.pendente?1:0}}
+const fiadosLista=()=>(Array.isArray(D.fiados)?D.fiados:[])
+.map(fiadoNorm).filter(Boolean);
+function fiadoSalvarLocal(){try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}}
+async function fiadoPush(c){if(typeof SB==="undefined"||!SB.on||!SB.tok)return false;
+FIADO_SALVANDO++;try{
+const rows=await api("contas_receber?on_conflict=uid",{m:"POST",
+b:{uid:c.uid,cliente:c.cliente,tel:c.tel||null,
+descricao:c.descricao||null,valor:c.valor,recebido:c.recebido,
+vencimento:c.vencimento,
+quitado_em:fiadoQuitado(c)?(c.quitado_em||contaHojeStr()):null,
+obs:c.obs||null},
+prefer:"resolution=merge-duplicates,return=representation"});
+const salvo=Array.isArray(rows)?rows[0]:null;
+const local=(D.fiados||[]).find(x=>x.uid===c.uid);
+if(local&&salvo){local.id=+salvo.id||local.id;
+local.quitado_em=salvo.quitado_em||local.quitado_em;local.pendente=0}
+fiadoSalvarLocal();return true}catch(e){return false}
+finally{FIADO_SALVANDO--}}
+async function loadFiados(){if(typeof SB==="undefined"||!SB.on||!SB.tok||
+FIADO_SALVANDO>0)return false;
+try{const rows=await api("contas_receber?select=id,uid,cliente,tel,descricao,valor,recebido,vencimento,quitado_em,obs&order=vencimento.asc,id.asc&limit=1000");
+if(!Array.isArray(rows))return false;
+const servidor=rows.map(fiadoNorm).filter(Boolean),
+uids=new Set(servidor.map(c=>c.uid)),
+pendentes=fiadosLista().filter(c=>c.pendente&&!uids.has(c.uid));
+D.fiados=[...servidor,...pendentes];
+FIADO_CARREGADO=true;fiadoSalvarLocal();
+for(const c of pendentes)await fiadoPush(c);
+return true}catch(e){return false}}
+function fiadoClasse(c,agora){if(fiadoQuitado(c))return"quitado";
+const d=contaDias(c.vencimento,agora);
+return d==null?"aberto":d<0?"atrasado":d===0?"hoje":d<=3?"vencendo":"aberto"}
+function fiadoQuandoTxt(c,agora){const d=contaDias(c.vencimento,agora);
+if(fiadoQuitado(c))return"quitado"+(c.quitado_em?" em "+contaFmtData(c.quitado_em):"");
+if(d==null)return"vencimento "+contaFmtData(c.vencimento);
+return d<0?"atrasado há "+(-d)+" dia(s)":d===0?"vence HOJE":
+d===1?"vence amanhã":"vence em "+d+" dias"}
+function fiadoCalc(agora){agora=agora||Date.now();
+const lista=fiadosLista().sort((a,b)=>
+a.vencimento<b.vencimento?-1:a.vencimento>b.vencimento?1:
+fiadoSaldo(b)-fiadoSaldo(a)),
+mes=contaHojeStr(agora).slice(0,7),
+abertos=lista.filter(c=>!fiadoQuitado(c)),
+quitados=lista.filter(c=>fiadoQuitado(c)),
+somaSaldo=l=>fiadoRd(l.reduce((a,c)=>a+fiadoSaldo(c),0)),
+atrasados=abertos.filter(c=>contaDias(c.vencimento,agora)<0),
+vencemHoje=abertos.filter(c=>contaDias(c.vencimento,agora)===0),
+proximos7=abertos.filter(c=>{const d=contaDias(c.vencimento,agora);
+return d>=1&&d<=7}),
+proximos30=abertos.filter(c=>{const d=contaDias(c.vencimento,agora);
+return d>=0&&d<=30}),
+depois=abertos.filter(c=>contaDias(c.vencimento,agora)>7),
+urgentes=abertos.filter(c=>contaDias(c.vencimento,agora)<=3),
+parciais=abertos.filter(c=>c.recebido>0),
+quitadosMes=quitados.filter(c=>(c.quitado_em||"").slice(0,7)===mes),
+porCliente={};
+abertos.forEach(c=>{const chave=c.cliente.toLowerCase()+"|"+c.tel,
+f=porCliente[chave]||(porCliente[chave]={nome:c.cliente,tel:c.tel,
+n:0,saldo:0,atrasado:0});
+f.n++;f.saldo=fiadoRd(f.saldo+fiadoSaldo(c));
+if(contaDias(c.vencimento,agora)<0)
+f.atrasado=fiadoRd(f.atrasado+fiadoSaldo(c))});
+return{lista,abertos,quitados,atrasados,vencemHoje,proximos7,
+proximos30,depois,urgentes,parciais,mes,
+totalAberto:somaSaldo(abertos),
+totalAtrasado:somaSaldo(atrasados),totalHoje:somaSaldo(vencemHoje),
+total7:somaSaldo(proximos7),total30:somaSaldo(proximos30),
+recebidoParcial:fiadoRd(parciais.reduce((a,c)=>a+c.recebido,0)),
+quitadoMes:fiadoRd(quitadosMes.reduce((a,c)=>a+c.valor,0)),
+nQuitadosMes:quitadosMes.length,
+quitadosRecentes:[...quitados].sort((a,b)=>
+String(b.quitado_em||"")<String(a.quitado_em||"")?-1:1),
+proximo:abertos.find(c=>contaDias(c.vencimento,agora)>=0)||null,
+maiorAberto:[...abertos].sort((a,b)=>fiadoSaldo(b)-fiadoSaldo(a))[0]||null,
+porCliente:Object.values(porCliente).sort((a,b)=>b.saldo-a.saldo)}}
+const fiadoUrgentes=()=>{try{return fiadoCalc().urgentes}catch(e){return[]}};
+function checkFiado(primeira){if(!admin)return[];
+const l=fiadoUrgentes(),chave=c=>c.uid+":"+fiadoClasse(c);
+if(FIADO_SEEN===null||primeira){
+FIADO_SEEN=new Set(l.map(chave));
+if(primeira&&l.length){const r=fiadoCalc();
+setTimeout(()=>notif("📒 Fiado na Obra Go",
+(r.atrasados.length?r.atrasados.length+" atrasado(s) ("+R(r.totalAtrasado)+" a receber)":"")+
+(r.atrasados.length&&r.vencemHoje.length?" · ":"")+
+(r.vencemHoje.length?r.vencemHoje.length+" vence(m) hoje ("+R(r.totalHoje)+")":"")+
+((r.atrasados.length||r.vencemHoje.length)&&l.length>
+r.atrasados.length+r.vencemHoje.length?" · ":"")+
+(l.length>r.atrasados.length+r.vencemHoje.length?
+(l.length-r.atrasados.length-r.vencemHoje.length)+
+" vence(m) em até 3 dias":"")+
+" — Área da loja > Vendas > Fiado"),1700)}
+return l}
+const novos=l.filter(c=>!FIADO_SEEN.has(chave(c)));
+novos.forEach(c=>FIADO_SEEN.add(chave(c)));
+if(novos.length)notif("📒 Fiado vencendo na Obra Go",
+novos.map(c=>c.cliente+" · saldo "+R(fiadoSaldo(c))+" · "+
+fiadoQuandoTxt(c)+" ("+contaFmtData(c.vencimento)+")").join("\n")+
+" — Área da loja > Vendas > Fiado");
+return l}
+async function salvarFiado(){const g=id=>document.getElementById(id),
+cli=g("fd_cli").value.trim().slice(0,80),
+telBruto=g("fd_tel").value.trim(),tel=fiadoTelNorm(telBruto),
+desc=g("fd_desc").value.trim().slice(0,120),
+venc=g("fd_venc").value,obs=g("fd_obs").value.trim().slice(0,200),
+rv=parseCusto(g("fd_valor").value),
+rr=parseCusto(g("fd_recebido").value);
+if(!cli){FIADO_MSG='<div class="err">Põe o nome de <b>quem pegou o fiado</b>.</div>';render();return}
+if(!rv.ok||!(rv.valor>0)){FIADO_MSG='<div class="err">Valor inválido: digite como <b>1.250,00</b> ou <b>350</b>.</div>';render();return}
+if(!contaDataOk(venc)){FIADO_MSG='<div class="err">Escolhe a <b>data combinada pra pagar</b> (vencimento).</div>';render();return}
+if(telBruto&&(tel.length<10||tel.length>11)){FIADO_MSG='<div class="err">WhatsApp inválido: põe <b>DDD + número</b> (ex.: 92 99999-0000) ou deixa vazio.</div>';render();return}
+if(!rr.ok||(rr.valor!=null&&rr.valor>rv.valor)){FIADO_MSG='<div class="err">O <b>já recebido</b> não pode passar do valor do fiado ('+R(rv.valor)+').</div>';render();return}
+D.fiados=fiadosLista();
+let c=FIADO_EDIT?D.fiados.find(x=>x.uid===FIADO_EDIT):null;
+const editando=!!c,recebido=rr.valor||0;
+if(!c){c={uid:fiadoUid(),quitado_em:null};D.fiados.push(c)}
+Object.assign(c,{cliente:cli,tel,descricao:desc,valor:rv.valor,
+recebido,vencimento:venc,obs,pendente:1,
+quitado_em:recebido>=rv.valor?(c.quitado_em||contaHojeStr()):null});
+FIADO_EDIT=null;fiadoSalvarLocal();
+const ok=await fiadoPush(c);
+FIADO_MSG='<div class="safe">📒 Fiado '+(editando?"atualizado":"lançado")+
+': <b>'+esc(cli)+'</b> · '+R(rv.valor)+
+(recebido>0&&recebido<rv.valor?" · já recebeu "+R(recebido)+
+", saldo de "+R(fiadoSaldo(c)):"")+
+(fiadoQuitado(c)?" · ✅ quitado":" · vence "+contaFmtData(venc)+
+" ("+fiadoQuandoTxt(c)+")")+'.'+
+(ok||!(typeof SB!=="undefined"&&SB.on&&SB.tok)?" Só você vê isso.":
+" <b>Salvei neste aparelho, mas não consegui mandar pro servidor</b> — confere a internet que ele sobe sozinho na próxima atualização.")+'</div>';
+checkFiado(false);render()}
+function editarFiado(uid){FIADO_EDIT=uid;FIADO_BAIXA=null;FIADO_MSG="";render();
+setTimeout(()=>{const el=document.getElementById("fd_cli");
+if(el){el.scrollIntoView({behavior:"smooth",block:"center"});el.focus()}},60)}
+function cancelarEditarFiado(){FIADO_EDIT=null;FIADO_MSG="";render()}
+function abrirBaixaFiado(uid){FIADO_BAIXA=uid;FIADO_MSG="";render();
+setTimeout(()=>{const el=document.getElementById("fd_baixa_valor");
+if(el){el.scrollIntoView({behavior:"smooth",block:"center"});el.focus()}},60)}
+function cancelarBaixaFiado(){FIADO_BAIXA=null;render()}
+async function baixarFiado(uid,total){D.fiados=fiadosLista();
+const c=D.fiados.find(x=>x.uid===uid);if(!c||fiadoQuitado(c))return;
+const saldo=fiadoSaldo(c);let baixa=saldo;
+if(!total){const el=document.getElementById("fd_baixa_valor"),
+r=parseCusto(el?el.value:"");
+if(!r.ok||!(r.valor>0)){FIADO_MSG='<div class="err">Valor da baixa inválido: digite quanto <b>'+esc(c.cliente)+'</b> pagou agora (saldo de '+R(saldo)+'), como <b>150,00</b>.</div>';render();return}
+if(r.valor>saldo){FIADO_MSG='<div class="err">A baixa ('+R(r.valor)+') passa do saldo de <b>'+esc(c.cliente)+'</b> ('+R(saldo)+'). Se ele quitou, usa o botão <b>✅ quitar tudo</b>.</div>';render();return}
+baixa=r.valor}
+c.recebido=fiadoRd(Math.min(c.valor,c.recebido+baixa));
+c.quitado_em=fiadoQuitado(c)?contaHojeStr():null;c.pendente=1;
+FIADO_BAIXA=null;fiadoSalvarLocal();
+const ok=await fiadoPush(c);
+FIADO_MSG='<div class="safe">'+(fiadoQuitado(c)?
+"✅ Fiado quitado: <b>"+esc(c.cliente)+"</b> pagou os últimos "+
+R(baixa)+" e zerou os "+R(c.valor)+". Obrigado, cliente bom! 🎉":
+"💸 Baixa registrada: <b>"+esc(c.cliente)+"</b> pagou "+R(baixa)+
+" · já foram "+R(c.recebido)+" de "+R(c.valor)+
+" · saldo de <b>"+R(fiadoSaldo(c))+"</b> vencendo "+
+contaFmtData(c.vencimento)+" ("+fiadoQuandoTxt(c)+").")+
+(ok||!(typeof SB!=="undefined"&&SB.on&&SB.tok)?"":
+" <b>Não consegui mandar pro servidor agora</b> — ficou salvo neste aparelho e sobe sozinho depois.")+'</div>';
+checkFiado(false);render()}
+async function reabrirFiado(uid){D.fiados=fiadosLista();
+const c=D.fiados.find(x=>x.uid===uid);if(!c||!fiadoQuitado(c))return;
+if(!confirm("Reabrir o fiado de "+c.cliente+" ("+R(c.valor)+")? O recebido volta pra zero e ele volta a dever o valor todo."))return;
+c.recebido=0;c.quitado_em=null;c.pendente=1;fiadoSalvarLocal();
+const ok=await fiadoPush(c);
+FIADO_MSG='<div class="safe">↩️ Fiado de <b>'+esc(c.cliente)+
+'</b> reaberto: saldo de '+R(c.valor)+' vencendo '+
+contaFmtData(c.vencimento)+' ('+fiadoQuandoTxt(c)+').'+
+(ok||!(typeof SB!=="undefined"&&SB.on&&SB.tok)?"":
+" <b>Não consegui mandar pro servidor agora</b> — ficou salvo neste aparelho.")+'</div>';
+checkFiado(false);render()}
+async function apagarFiado(uid){D.fiados=fiadosLista();
+const c=D.fiados.find(x=>x.uid===uid);if(!c)return;
+if(!confirm("Apagar o fiado de "+c.cliente+" ("+R(c.valor)+
+", saldo "+R(fiadoSaldo(c))+")? Não tem desfazer."))return;
+if(typeof SB!=="undefined"&&SB.on&&SB.tok){FIADO_SALVANDO++;
+try{await api("contas_receber?uid=eq."+encodeURIComponent(uid),
+{m:"DELETE",prefer:"return=minimal"})}
+catch(e){FIADO_MSG='<div class="err">Não consegui apagar o fiado de <b>'+
+esc(c.cliente)+'</b> no servidor agora. Confere a internet e tenta de novo — ele continua aqui pra não sumir só de um aparelho.</div>';
+render();return}finally{FIADO_SALVANDO--}}
+D.fiados=D.fiados.filter(x=>x.uid!==uid);
+if(FIADO_EDIT===uid)FIADO_EDIT=null;
+if(FIADO_BAIXA===uid)FIADO_BAIXA=null;
+fiadoSalvarLocal();
+FIADO_MSG='<div class="safe">🗑️ Fiado de <b>'+esc(c.cliente)+
+'</b> ('+R(c.valor)+') apagado.</div>';render()}
+function fiadoCobrancaTxt(c){const loja=(ui().n1+" "+ui().n2).trim(),
+primeiro=c.cliente.split(/\s+/)[0],d=contaDias(c.vencimento),
+saldo=fiadoSaldo(c);
+const quando=d==null?"":d<0?", que venceu em "+contaFmtData(c.vencimento):
+d===0?", que vence hoje":", que vence em "+contaFmtData(c.vencimento);
+return "Olá, "+primeiro+"! Tudo bem? 😊 Aqui é da "+loja+". "+
+"Passando pra lembrar do fiado"+(c.descricao?" ("+c.descricao+")":"")+
+quando+": o saldo é de *"+R(saldo)+"*"+
+(c.recebido>0?" (de "+R(c.valor)+", já foram "+R(c.recebido)+")":"")+
+". Quando conseguir, passa aqui na loja ou manda um Pix pra gente "+
+"baixar, tá bom? Qualquer dúvida ou se precisar combinar outro dia, "+
+"me chama aqui. Obrigado pela preferência! 🧱"}
+const fiadoWa=c=>c.tel?"https://wa.me/55"+c.tel+"?text="+
+encodeURIComponent(fiadoCobrancaTxt(c)):"";
+function fiadoLinha(c){const cl=fiadoClasse(c),saldo=fiadoSaldo(c),
+cor=cl==="atrasado"||cl==="hoje"?"var(--bad)":"var(--mut)",
+selo=fiadoQuitado(c)?'<span class="tag ok">✅ quitado</span>':
+cl==="atrasado"?'<span class="tag bad">🚨 atrasado</span>':
+cl==="hoje"?'<span class="tag bad">⏰ vence hoje</span>':
+cl==="vencendo"?'<span class="tag">⚠️ vencendo</span>':"",
+parcial=!fiadoQuitado(c)&&c.recebido>0?
+' <span class="tag">💸 parcial</span>':"";
+return `<div class="row" style="align-items:flex-start"><span>${selo}${parcial} <b>${esc(c.cliente)}</b>${c.descricao?" · "+esc(c.descricao):""}<br><small style="color:${cor}">${fiadoQuitado(c)?fiadoQuandoTxt(c)+" · "+R(c.valor):"vence "+contaFmtData(c.vencimento)+" · "+fiadoQuandoTxt(c)+" · total "+R(c.valor)+(c.recebido>0?" · já recebeu "+R(c.recebido):"")}${c.tel?" · 📱 "+esc(c.tel):""}${c.obs?" · "+esc(c.obs):""}${c.pendente?" · ⏳ ainda não subiu pro servidor":""}</small><br><small>${fiadoQuitado(c)?`<button class="tag" style="border:0;cursor:pointer" onclick="reabrirFiado('${c.uid}')">↩️ reabrir</button>`:`<button class="tag ok" style="border:0;cursor:pointer" onclick="abrirBaixaFiado('${c.uid}')">💸 baixar pagamento</button> <button class="tag ok" style="border:0;cursor:pointer" onclick="baixarFiado('${c.uid}',true)">✅ quitar tudo</button>${c.tel?` <a class="tag" style="text-decoration:none" target="_blank" rel="noopener" href="${fiadoWa(c)}">💬 cobrar no WhatsApp</a>`:""}`} <button class="tag" style="border:0;cursor:pointer" onclick="editarFiado('${c.uid}')">✏️ editar</button> <button class="tag bad" style="border:0;cursor:pointer" onclick="apagarFiado('${c.uid}')">🗑️ apagar</button></small>${FIADO_BAIXA===c.uid?`<br><span style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center"><input id="fd_baixa_valor" type="text" inputmode="decimal" placeholder="Quanto pagou agora? (saldo ${R(saldo)})" style="margin:0;flex:1;min-width:170px"><button class="chip" onclick="baixarFiado('${c.uid}')">💸 Confirmar baixa</button><button class="chip" onclick="cancelarBaixaFiado()">Cancelar</button></span>`:""}</span><b style="flex-shrink:0;margin-left:8px;${fiadoQuitado(c)?'color:var(--mut);text-decoration:line-through':cl==="atrasado"||cl==="hoje"?'color:var(--bad)':""}">${R(fiadoQuitado(c)?c.valor:saldo)}</b></div>`}
+function fiadoTxt(r){r=r||fiadoCalc();
+const L=["📒 *Fiado / contas a receber Obra Go* (só pra você — não manda pro cliente 😉)",""];
+if(!r.lista.length){L.push("Nenhum fiado lançado ainda.",
+"Lança em Área da loja > Vendas > Fiado: quem pegou, valor e data combinada que eu aviso quando estiver vencendo ou atrasar, e monto a cobrança educada no WhatsApp.");
+return L.join("\n")}
+L.push("📌 Total a receber: "+R(r.totalAberto)+" em "+r.abertos.length+" fiado(s)");
+if(r.atrasados.length)L.push("🚨 Atrasado: "+r.atrasados.length+
+" · "+R(r.totalAtrasado));
+if(r.vencemHoje.length)L.push("⏰ Vence hoje: "+r.vencemHoje.length+
+" · "+R(r.totalHoje));
+if(r.proximos7.length)L.push("⚠️ Vence em até 7 dias: "+
+r.proximos7.length+" · "+R(r.total7));
+if(r.recebidoParcial>0)L.push("💸 Já recebido em baixa parcial (ainda aberto): "+
+R(r.recebidoParcial));
+if(r.nQuitadosMes)L.push("✅ Quitado neste mês: "+R(r.quitadoMes)+
+" em "+r.nQuitadosMes+" fiado(s)");
+const bloco=(titulo,l)=>{if(!l.length)return;
+L.push("",titulo);l.forEach(c=>L.push("• "+c.cliente+
+(c.descricao?" ("+c.descricao+")":"")+" — saldo "+R(fiadoSaldo(c))+
+" de "+R(c.valor)+(c.recebido>0?" (já recebeu "+R(c.recebido)+")":"")+
+" · "+contaFmtData(c.vencimento)+" · "+fiadoQuandoTxt(c)))};
+bloco("🚨 *Atrasados*",r.atrasados);
+bloco("⏰ *Vence hoje e nos próximos 7 dias*",
+[...r.vencemHoje,...r.proximos7]);
+bloco("📅 *Depois disso*",r.depois);
+if(r.quitadosRecentes.length){L.push("","✅ *Quitados recentes*");
+r.quitadosRecentes.slice(0,8).forEach(c=>L.push("• "+c.cliente+
+" — "+R(c.valor)+" · "+fiadoQuandoTxt(c)))}
+if(r.porCliente.length>1){L.push("","👥 *A receber por cliente*");
+r.porCliente.forEach(f=>L.push("• "+f.nome+": "+R(f.saldo)+
+" ("+f.n+" fiado(s)"+(f.atrasado?", "+R(f.atrasado)+" atrasado":"")+")"))}
+return L.join("\n")}
+async function copiarFiado(b){try{await navigator.clipboard.writeText(fiadoTxt());
+b.textContent="✅ Copiado!"}catch(e){b.textContent="Não consegui copiar 😕"}}
+function exportCSVfiado(){const esc2=v=>'"'+
+String(v==null?"":v).replace(/"/g,'""')+'"',
+num=v=>v==null?"":String(fiadoRd(v)).replace(".",","),
+r=fiadoCalc(),
+lin=[["cliente","whatsapp","descricao","valor","recebido","saldo",
+"vencimento","situacao","quitado_em","observacao"].join(";")];
+r.lista.forEach(c=>lin.push([esc2(c.cliente),esc2(c.tel),
+esc2(c.descricao),num(c.valor),num(c.recebido),num(fiadoSaldo(c)),
+c.vencimento,esc2(fiadoQuandoTxt(c)),c.quitado_em||"",
+esc2(c.obs)].join(";")));
+lin.push(["resumo","total a receber","","","",num(r.totalAberto),
+"","","",""].join(";"));
+lin.push(["resumo","total atrasado","","","",num(r.totalAtrasado),
+"","","",""].join(";"));
+lin.push(["resumo","quitado no mês","","",num(r.quitadoMes),"",
+"","","",""].join(";"));
+const blob=new Blob(["\ufeff"+lin.join("\n")],
+{type:"text/csv;charset=utf-8"}),a=document.createElement("a");
+a.href=URL.createObjectURL(blob);a.download="fiado-contas-a-receber.csv";
+a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+function fiadoCard(){const r=fiadoCalc(),txt=fiadoTxt(r),
+ed=FIADO_EDIT?r.lista.find(c=>c.uid===FIADO_EDIT):null,
+padrao=new Date(Date.now()+7*864e5),
+vencPadrao=padrao.getFullYear()+"-"+
+String(padrao.getMonth()+1).padStart(2,"0")+"-"+
+String(padrao.getDate()).padStart(2,"0");
+return `<div class="card" style="border-color:${r.atrasados.length||r.vencemHoje.length?"var(--bad)":"var(--pri)"}"><b>📒 Fiado / contas a receber</b> <span class="tag">só você vê</span>${r.atrasados.length?` <span class="tag bad">🚨 ${r.atrasados.length} atrasado(s)</span>`:""}${r.vencemHoje.length?` <span class="tag bad">⏰ ${r.vencemHoje.length} vence(m) hoje</span>`:""}
+<p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:2px 0 6px">Cliente pegou material pra pagar depois? Lança aqui <b>quem pegou, quanto e a data combinada</b> que eu aviso no <b>selo da aba Vendas</b> e com <b>notificação</b> quando estiver <b>vencendo (até 3 dias)</b> ou <b>atrasar</b>. Pagou uma parte? <b>💸 Baixar pagamento</b> registra a baixa parcial e o saldo se ajeita; pagou tudo, <b>✅ quitar tudo</b>. Com o WhatsApp do cliente, o botão <b>💬 cobrar</b> abre a conversa com uma cobrança educada pronta (quem manda é você). O saldo aberto também entra como <b>entrada prevista no fluxo de caixa</b> 🌊 aqui embaixo. Fica guardado só na sua área da loja — o cliente <b>nunca</b> vê a lista. <b>Não manda esse cartão pro cliente</b> 😉</p>
+${FIADO_MSG}
+${r.lista.length?`<div class="row"><span>📌 <b>Total a receber</b> <small style="color:var(--mut)">(saldo de ${r.abertos.length} fiado(s) aberto(s))</small></span><b>${R(r.totalAberto)}</b></div>
+${r.atrasados.length?`<div class="row"><span>🚨 <b style="color:var(--bad)">Atrasado</b></span><b style="color:var(--bad)">${R(r.totalAtrasado)} · ${r.atrasados.length} fiado(s)</b></div>`:`<p style="font-size:calc(12.5px*var(--fs,1));color:var(--ok);margin-top:6px">✅ Nenhum fiado atrasado. Boa!</p>`}
+${r.vencemHoje.length?`<div class="row"><span>⏰ Vence hoje</span><b style="color:var(--bad)">${R(r.totalHoje)} · ${r.vencemHoje.length} fiado(s)</b></div>`:""}
+${r.proximos7.length?`<div class="row"><span>⚠️ Vence em até 7 dias</span><b>${R(r.total7)} · ${r.proximos7.length} fiado(s)</b></div>`:""}
+${r.proximos30.length?`<div class="row"><span>📆 Vence em até 30 dias <small style="color:var(--mut)">(contando hoje)</small></span><b>${R(r.total30)} · ${r.proximos30.length} fiado(s)</b></div>`:""}
+${r.recebidoParcial>0?`<div class="row"><span>💸 Já recebido em baixa parcial <small style="color:var(--mut)">(fiado ainda aberto)</small></span><b style="color:var(--ok)">${R(r.recebidoParcial)}</b></div>`:""}
+${r.nQuitadosMes?`<div class="row"><span>✅ Quitado neste mês <small style="color:var(--mut)">(${r.nQuitadosMes} fiado(s))</small></span><b style="color:var(--ok)">${R(r.quitadoMes)}</b></div>`:""}
+${r.proximo?`<div class="row"><span>⏭️ Próximo a vencer</span><b>${esc(r.proximo.cliente)} · ${R(fiadoSaldo(r.proximo))} · ${contaFmtData(r.proximo.vencimento)}</b></div>`:""}
+${r.maiorAberto&&r.abertos.length>1?`<div class="row"><span>🐘 Maior saldo em aberto</span><b>${esc(r.maiorAberto.cliente)} · ${R(fiadoSaldo(r.maiorAberto))}</b></div>`:""}`:
+`<p style="font-size:calc(13px*var(--fs,1));color:var(--mut)">Nenhum fiado lançado ainda. Pegou material pra pagar depois? Lança aqui embaixo 👇</p>`}
+<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:12px 0 2px">${ed?"✏️ Editar fiado":"➕ Lançar fiado"}</p>
+<div style="display:flex;gap:8px;flex-wrap:wrap">
+<input id="fd_cli" type="text" maxlength="80" placeholder="Quem pegou o fiado? *" value="${esc(ed?ed.cliente:"")}" style="margin:0;flex:2;min-width:160px">
+<input id="fd_tel" type="tel" inputmode="tel" maxlength="20" placeholder="WhatsApp (DDD + número)" value="${esc(ed?ed.tel:"")}" style="margin:0;flex:1;min-width:150px"></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+<input id="fd_valor" type="text" inputmode="decimal" placeholder="Valor do fiado (R$) *" value="${ed?String(ed.valor).replace(".",","):""}" style="margin:0;flex:1;min-width:130px">
+<input id="fd_venc" type="date" value="${ed?ed.vencimento:vencPadrao}" style="margin:0;flex:1;min-width:140px">
+<input id="fd_recebido" type="text" inputmode="decimal" placeholder="Já recebido (R$, se deu entrada)" value="${ed&&ed.recebido>0?String(ed.recebido).replace(".",","):""}" style="margin:0;flex:1;min-width:170px"></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+<input id="fd_desc" type="text" maxlength="120" placeholder="O que pegou (ex.: 10 sacos de cimento)" value="${esc(ed?ed.descricao:"")}" style="margin:0;flex:2;min-width:170px">
+<input id="fd_obs" type="text" maxlength="200" placeholder="Observação (opcional)" value="${esc(ed?ed.obs:"")}" style="margin:0;flex:1;min-width:150px"></div>
+<button class="cta s" onclick="salvarFiado()">${ed?"💾 Salvar alteração":"➕ Lançar fiado"}</button>
+${ed?`<button class="cta s" onclick="cancelarEditarFiado()">Cancelar edição</button>`:""}
+${r.atrasados.length?`<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:12px 0 2px;color:var(--bad)">🚨 Atrasados (${r.atrasados.length} · ${R(r.totalAtrasado)})</p>
+${r.atrasados.slice(0,15).map(fiadoLinha).join("")}${r.atrasados.length>15?`<p style="font-size:calc(12px*var(--fs,1));color:var(--mut)">…e mais ${r.atrasados.length-15} na planilha (CSV).</p>`:""}`:""}
+${r.vencemHoje.length||r.proximos7.length?`<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:12px 0 2px">⏰ Vence hoje e nos próximos 7 dias (${r.vencemHoje.length+r.proximos7.length} · ${R(fiadoRd(r.totalHoje+r.total7))})</p>
+${[...r.vencemHoje,...r.proximos7].slice(0,15).map(fiadoLinha).join("")}`:""}
+${r.depois.length?`<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:12px 0 2px">📅 Depois disso (${r.depois.length})</p>
+${r.depois.slice(0,10).map(fiadoLinha).join("")}${r.depois.length>10?`<p style="font-size:calc(12px*var(--fs,1));color:var(--mut)">…e mais ${r.depois.length-10} na planilha (CSV).</p>`:""}`:""}
+${r.porCliente.length>1?`<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:12px 0 2px">👥 A receber por cliente</p>
+${r.porCliente.slice(0,8).map(f=>`<div class="row"><span>${esc(f.nome)}<br><small style="color:var(--mut)">${f.n} fiado(s)${f.atrasado?" · "+R(f.atrasado)+" atrasado":""}</small></span><b>${R(f.saldo)}</b></div>`).join("")}`:""}
+${r.quitadosRecentes.length?`<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:12px 0 2px">✅ Quitados recentes</p>
+${r.quitadosRecentes.slice(0,8).map(fiadoLinha).join("")}${r.quitadosRecentes.length>8?`<p style="font-size:calc(12px*var(--fs,1));color:var(--mut)">…e mais ${r.quitadosRecentes.length-8} quitado(s) na planilha (CSV).</p>`:""}`:""}
+${r.lista.length?`<a class="cta w" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(txt)}">📤 Mandar fiado no meu WhatsApp</a>
+<button class="cta s" onclick="copiarFiado(this)">📋 Copiar fiado / contas a receber</button>
+<button class="cta s" onclick="exportCSVfiado()">📥 Planilha de fiado (CSV)</button>`:""}</div>`}
+// FIADO_FIM
+
+
 // FLUXO_CAIXA_INICIO
 // Fluxo de caixa previsto pro dono: proximos 15/30/60 dias cruzando as
 // contas a pagar abertas (atrasada entra hoje; recorrente projeta as
 // repeticoes seguintes dentro do periodo, sem duplicar a ja lancada)
+// e o saldo de fiado aberto (entra no vencimento; atrasado como hoje)
 // com o ritmo de vendas (ultimos 30 dias, ultimos 7 dias ou a meta do
 // mes dividida pelos dias). O saldo de hoje (caixa + banco) e opcional,
 // fica na tabela privada config_dono junto da meta (cliente nao le) e
@@ -5862,32 +6213,48 @@ if(dv>=0&&!jaLancadas.has(c.fornecedor+"|"+c.descricao+"|"+
 c.valor+"|"+v))ocorr.push({conta:c,vencimento:v,idx:dv,
 atrasada:false,projetada:true})}}});
 ocorr.sort((a,b)=>a.idx-b.idx||b.conta.valor-a.conta.valor);
-const diasArr=[];let acumSai=0;
+const fiadosAbertos=(typeof fiadosLista==="function"?fiadosLista():[])
+.filter(c=>!fiadoQuitado(c)),ocorrFiado=[];
+fiadosAbertos.forEach(c=>{const d=contaDias(c.vencimento,agora);
+if(d!=null&&d<dias)ocorrFiado.push({fiado:c,vencimento:c.vencimento,
+idx:Math.max(0,d),atrasado:d<0,saldo:fiadoSaldo(c)})});
+ocorrFiado.sort((a,b)=>a.idx-b.idx||b.saldo-a.saldo);
+const totalFiado=fluxoRd(ocorrFiado.reduce((a,o)=>a+o.saldo,0));
+const diasArr=[];let acumSai=0,acumFiado=0;
 for(let i=0;i<dias;i++){const doDia=ocorr.filter(o=>o.idx===i),
-saida=fluxoRd(doDia.reduce((a,o)=>a+o.conta.valor,0));
-acumSai=fluxoRd(acumSai+saida);
-diasArr.push({idx:i,t:hoje+i*864e5,entrada:entradaDia,saida,
-contas:doDia,saldo:fluxoRd(saldoIni+entradaDia*(i+1)-acumSai)})}
-const totalSai=acumSai,totalEnt=fluxoRd(entradaDia*dias),
+saida=fluxoRd(doDia.reduce((a,o)=>a+o.conta.valor,0)),
+fiadoDia=fluxoRd(ocorrFiado.filter(o=>o.idx===i)
+.reduce((a,o)=>a+o.saldo,0));
+acumSai=fluxoRd(acumSai+saida);acumFiado=fluxoRd(acumFiado+fiadoDia);
+diasArr.push({idx:i,t:hoje+i*864e5,entrada:fluxoRd(entradaDia+fiadoDia),
+entradaVendas:entradaDia,fiado:fiadoDia,saida,
+contas:doDia,saldo:fluxoRd(saldoIni+entradaDia*(i+1)+acumFiado-acumSai)})}
+const totalSai=acumSai,totalEnt=fluxoRd(entradaDia*dias+totalFiado),
 menor=diasArr.reduce((a,d)=>d.saldo<a.saldo?d:a,diasArr[0]),
 aperto=diasArr.find(d=>d.saldo<0)||null,
 saiAteAperto=aperto?fluxoRd(ocorr.filter(o=>o.idx<=aperto.idx)
 .reduce((a,o)=>a+o.conta.valor,0)):0,
+fiadoAteAperto=aperto?fluxoRd(ocorrFiado.filter(o=>o.idx<=aperto.idx)
+.reduce((a,o)=>a+o.saldo,0)):0,
 semanas=[];for(let i=0;i<dias;i+=7){const fatia=diasArr.slice(i,i+7);
 semanas.push({ini:fatia[0].t,fim:fatia[fatia.length-1].t,
 entrada:fluxoRd(fatia.reduce((a,d)=>a+d.entrada,0)),
+fiado:fluxoRd(fatia.reduce((a,d)=>a+(d.fiado||0),0)),
 saida:fluxoRd(fatia.reduce((a,d)=>a+d.saida,0)),
 saldo:fatia[fatia.length-1].saldo})}
 const abertos=(D.orders||[]).filter(o=>!cancelado(o)&&(o.st||0)<3);
-return{dias,cen,rit,entradaDia,saldoIni,ocorr,diasArr,totalEnt,totalSai,
+return{dias,cen,rit,entradaDia,saldoIni,ocorr,ocorrFiado,totalFiado,
+nFiado:ocorrFiado.length,fiadoAtrasado:fluxoRd(ocorrFiado
+.filter(o=>o.atrasado).reduce((a,o)=>a+o.saldo,0)),
+diasArr,totalEnt,totalSai,
 saldoFinal:diasArr[dias-1].saldo,menor,aperto,semanas,
 nContas:ocorr.length,nProjetadas:ocorr.filter(o=>o.projetada).length,
 totalAtrasado:fluxoRd(ocorr.filter(o=>o.atrasada)
 .reduce((a,o)=>a+o.conta.valor,0)),
 cobertura:totalSai>0?Math.round((saldoIni+totalEnt)/totalSai*100):null,
 precisaAperto:aperto?fluxoRd(Math.max(0,
-(saiAteAperto-saldoIni)/(aperto.idx+1))):0,
-precisaFechar:fluxoRd(Math.max(0,(totalSai-saldoIni)/dias)),
+(saiAteAperto-saldoIni-fiadoAteAperto)/(aperto.idx+1))):0,
+precisaFechar:fluxoRd(Math.max(0,(totalSai-saldoIni-totalFiado)/dias)),
 aReceber:fluxoRd(abertos.filter(o=>o.pay!=="pix")
 .reduce((a,o)=>a+(+o.total||0),0)),
 pixAberto:fluxoRd(abertos.filter(o=>o.pay==="pix"&&SB.on&&!o.pago)
@@ -5898,7 +6265,12 @@ function fluxoTxt(r){r=r||fluxoCalc();
 const L=["🌊 *Fluxo de caixa previsto Obra Go* (só pra você — não manda pro cliente 😉)","",
 "📅 Próximos "+r.dias+" dias (contando hoje) · entrada pelo "+fluxoCenNome(r.cen)+": "+R(r.entradaDia)+"/dia",
 "💵 Saldo de hoje informado: "+R(r.saldoIni)+(D.fluxoSaldoEm?" (em "+contaFmtData(D.fluxoSaldoEm)+")":" (não informado — conta partindo do zero)"),
-"⬆️ Entradas previstas: "+R(r.totalEnt),
+"⬆️ Entradas previstas: "+R(r.totalEnt)+" (vendas no ritmo: "+
+R(fluxoRd(r.entradaDia*r.dias))+(r.totalFiado>0?
+" + fiado a receber no período: "+R(r.totalFiado)+" em "+
+r.nFiado+" fiado(s)":"")+")",
+r.fiadoAtrasado>0?"📒 Desse fiado, atrasado (contado como hoje): "+
+R(r.fiadoAtrasado):null,
 "⬇️ Contas a pagar no período: "+R(r.totalSai)+" em "+r.nContas+" conta(s)"+(r.nProjetadas?" ("+r.nProjetadas+" repetição(ões) 🔁 projetada(s))":""),
 r.totalAtrasado>0?"🚨 Desse total, atrasado (contado como hoje): "+R(r.totalAtrasado):null,
 "🏁 Saldo previsto no fim: "+R(r.saldoFinal),
@@ -5908,6 +6280,12 @@ r.cobertura!=null?"🧮 Cobertura: saldo + entradas cobrem "+r.cobertura+"% das 
 r.nAbertos?"📦 Pedidos em andamento (fora da previsão, pra não contar duas vezes): "+r.nAbertos+" · a receber "+R(r.aReceber)+(r.pixAberto>0?" · Pix aguardando "+R(r.pixAberto):""):null,
 "","🗓️ *Semana a semana*"];
 r.semanas.forEach((s,i)=>L.push("• Semana "+(i+1)+" ("+fluxoFmt(s.ini)+" a "+fluxoFmt(s.fim)+"): entra "+R(s.entrada)+" · sai "+R(s.saida)+" · saldo "+R(s.saldo)));
+if(r.ocorrFiado&&r.ocorrFiado.length){L.push("","📒 *Fiado a receber no período*");
+r.ocorrFiado.slice(0,20).forEach(o=>L.push("• "+contaFmtData(o.vencimento)+
+" — "+o.fiado.cliente+(o.fiado.descricao?" ("+o.fiado.descricao+")":"")+
+" — saldo "+R(o.saldo)+(o.atrasado?" 🚨 atrasado":"")));
+if(r.ocorrFiado.length>20)L.push("…e mais "+(r.ocorrFiado.length-20)+
+" na planilha de fiado (CSV).")}
 if(r.ocorr.length){L.push("","🧾 *Contas do período*");
 r.ocorr.slice(0,20).forEach(o=>L.push("• "+contaFmtData(o.vencimento)+" — "+o.conta.fornecedor+(o.conta.descricao?" ("+o.conta.descricao+")":"")+" — "+R(o.conta.valor)+(o.atrasada?" 🚨 atrasada":o.projetada?" 🔁 projetada":"")));
 if(r.ocorr.length>20)L.push("…e mais "+(r.ocorr.length-20)+" na planilha (CSV).")}
@@ -5918,17 +6296,23 @@ b.textContent="✅ Copiado!"}catch(e){b.textContent="Não consegui copiar 😕"}
 function exportCSVfluxo(){const r=fluxoCalc(),esc2=v=>'"'+
 String(v==null?"":v).replace(/"/g,'""')+'"',
 num=v=>v==null?"":String(fluxoRd(v)).replace(".",","),
-lin=[["data","entrada_prevista","contas_do_dia","saldo_previsto",
-"contas"].join(";")];
-r.diasArr.forEach(d=>lin.push([fluxoDataStr(d.t),num(d.entrada),
-num(d.saida),num(d.saldo),esc2(d.contas.map(o=>o.conta.fornecedor+
+lin=[["data","entrada_vendas_prevista","fiado_a_receber",
+"entrada_total","contas_do_dia","saldo_previsto","contas"].join(";")];
+r.diasArr.forEach(d=>lin.push([fluxoDataStr(d.t),
+num(d.entradaVendas!=null?d.entradaVendas:d.entrada),num(d.fiado||0),
+num(d.entrada),num(d.saida),num(d.saldo),
+esc2(d.contas.map(o=>o.conta.fornecedor+
 " "+R(o.conta.valor)+(o.atrasada?" (atrasada)":o.projetada?
 " (projetada)":"")).join(" | "))].join(";")));
-lin.push(["resumo","saldo de hoje","","",num(r.saldoIni)].join(";"));
-lin.push(["resumo","entradas previstas","","",num(r.totalEnt)].join(";"));
-lin.push(["resumo","contas no período","","",num(r.totalSai)].join(";"));
-lin.push(["resumo","saldo final previsto","","",num(r.saldoFinal)].join(";"));
-lin.push(["resumo","dia que aperta","","",
+lin.push(["resumo","saldo de hoje","","","","",num(r.saldoIni)].join(";"));
+lin.push(["resumo","entradas de vendas previstas","",
+num(fluxoRd(r.entradaDia*r.dias)),"","",""].join(";"));
+lin.push(["resumo","fiado a receber no período","",num(r.totalFiado),
+"","",""].join(";"));
+lin.push(["resumo","entradas previstas","","",num(r.totalEnt),"","",""].join(";"));
+lin.push(["resumo","contas no período","","","",num(r.totalSai),"",""].join(";"));
+lin.push(["resumo","saldo final previsto","","","","",num(r.saldoFinal)].join(";"));
+lin.push(["resumo","dia que aperta","","","","",
 r.aperto?fluxoDataStr(r.aperto.t):"não aperta"].join(";"));
 const blob=new Blob(["\ufeff"+lin.join("\n")],
 {type:"text/csv;charset=utf-8"}),a=document.createElement("a");
@@ -5963,7 +6347,7 @@ return r}
 function fluxoCard(){const r=fluxoCalc(),txt=fluxoTxt(r),
 cenBtn=(v,rot,extra)=>`<button class="chip ${r.cen===v?"on":""}" onclick="FLUXO_CEN='${v}';render()">${rot}${extra||""}</button>`;
 return `<div class="card" style="border-color:${r.aperto&&r.aperto.idx<=7?"var(--bad)":"var(--pri)"}"><b>🌊 Fluxo de caixa previsto</b> <span class="tag">só você vê</span>${r.aperto?` <span class="tag bad">🚨 aperta ${r.aperto.idx===0?"hoje":fluxoFmt(r.aperto.t)}</span>`:` <span class="tag ok">✅ sem aperto</span>`}
-<p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:2px 0 6px">Cruza as <b>contas a pagar</b> que vencem no período (atrasada conta como hoje e conta 🔁 projeta as repetições) com o <b>ritmo de vendas</b>, pra você ver o <b>saldo dia a dia</b> e <b>em que dia aperta</b> antes de apertar. É previsão, não promessa — venda entra espalhada igual todo dia pelo ritmo escolhido. Pix ainda não pago não entra no ritmo. <b>Não manda esse cartão pro cliente</b> 😉</p>
+<p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:2px 0 6px">Cruza as <b>contas a pagar</b> que vencem no período (atrasada conta como hoje e conta 🔁 projeta as repetições) e o <b>saldo de fiado a receber</b> 📒 (entra no vencimento; atrasado conta como hoje) com o <b>ritmo de vendas</b>, pra você ver o <b>saldo dia a dia</b> e <b>em que dia aperta</b> antes de apertar. É previsão, não promessa — venda entra espalhada igual todo dia pelo ritmo escolhido. Pix ainda não pago não entra no ritmo. <b>Não manda esse cartão pro cliente</b> 😉</p>
 <div class="chips" style="margin-top:8px">${[15,30,60].map(d=>`<button class="chip ${FLUXO_DIAS===d?"on":""}" onclick="FLUXO_DIAS=${d};render()">${d} dias</button>`).join("")}</div>
 <div class="chips">${cenBtn("ritmo30","📈 Ritmo 30 dias · "+R(r.rit.ritmo30)+"/dia")}${r.rit.s7>0?cenBtn("ritmo7","⚡ Ritmo 7 dias · "+R(r.rit.ritmo7)+"/dia"):""}${r.rit.metaDia>0?cenBtn("meta","🎯 Meta · "+R(r.rit.metaDia)+"/dia"):""}</div>
 ${r.rit.base30<30&&r.rit.s30>0?`<p style="font-size:calc(11.5px*var(--fs,1));color:var(--mut)">ℹ️ Ritmo de 30 dias calculado com ${r.rit.base30} dia(s) de histórico de venda (${R(r.rit.s30)} no período) — loja nova, então trata como estimativa grossa.</p>`:""}
@@ -5974,7 +6358,8 @@ ${FLUXO_MSG}
 <button class="chip" onclick="salvarFluxoSaldo()">💾 Salvar saldo</button></div>
 <p style="font-size:calc(11.5px*var(--fs,1));color:var(--mut);margin:2px 0 6px">${D.fluxoSaldo!=null?"Saldo informado"+(D.fluxoSaldoEm?" em "+contaFmtData(D.fluxoSaldoEm):"")+" — atualiza quando mudar muito. Campo vazio + salvar apaga.":"Sem saldo informado, a previsão parte do zero — põe quanto tem hoje no caixa/banco pra ela valer de verdade."}</p>
 <div class="row"><span>💵 Saldo de hoje</span><b>${R(r.saldoIni)}</b></div>
-<div class="row"><span>⬆️ Entradas previstas <small style="color:var(--mut)">(${R(r.entradaDia)}/dia × ${r.dias} dias)</small></span><b style="color:var(--ok)">${R(r.totalEnt)}</b></div>
+<div class="row"><span>⬆️ Entradas previstas <small style="color:var(--mut)">(vendas ${R(r.entradaDia)}/dia × ${r.dias} dias${r.totalFiado>0?" + fiado":""})</small></span><b style="color:var(--ok)">${R(r.totalEnt)}</b></div>
+${r.totalFiado>0?`<div class="row"><span>📒 Desse total, fiado a receber no período <small style="color:var(--mut)">(${r.nFiado} fiado(s)${r.fiadoAtrasado>0?", "+R(r.fiadoAtrasado)+" atrasado contado como hoje":""})</small></span><b style="color:var(--ok)">${R(r.totalFiado)}</b></div>`:""}
 <div class="row"><span>⬇️ Contas no período <small style="color:var(--mut)">(${r.nContas} conta(s)${r.nProjetadas?", "+r.nProjetadas+" 🔁 projetada(s)":""})</small></span><b style="color:var(--bad)">${R(r.totalSai)}</b></div>
 ${r.totalAtrasado>0?`<div class="row"><span>🚨 Desse total, atrasado <small style="color:var(--mut)">(contado como hoje)</small></span><b style="color:var(--bad)">${R(r.totalAtrasado)}</b></div>`:""}
 <div class="row" style="border-top:1.5px solid var(--bd);margin-top:4px;padding-top:8px"><span>🏁 <b>Saldo previsto no fim</b> <small style="color:var(--mut)">(${fluxoFmt(r.diasArr[r.dias-1].t)})</small></span><b style="color:${r.saldoFinal<0?"var(--bad)":"var(--pri)"}">${R(r.saldoFinal)}</b></div>
@@ -5982,7 +6367,7 @@ ${r.aperto?`<div class="row"><span>🚨 <b style="color:var(--bad)">Dia que aper
 <p style="font-size:calc(12.5px*var(--fs,1));color:var(--bad);margin-top:4px">Pra não ficar negativo até lá, precisa vender em média <b>${R(r.precisaAperto)}/dia</b> (hoje o ritmo é ${R(r.entradaDia)}/dia) — ou segurar/renegociar alguma conta antes desse dia.</p>`
 :`<div class="row"><span>✅ Menor saldo do período</span><b style="color:var(--ok)">${R(r.menor.saldo)} · ${fluxoFmt(r.menor.t)}</b></div>`}
 ${r.cobertura!=null?`<div class="row"><span>🧮 Cobertura <small style="color:var(--mut)">(saldo + entradas ÷ contas)</small></span><b>${r.cobertura}%</b></div>`:""}
-${r.rit.metaDia>0&&r.cen!=="meta"?`<div class="row"><span>🎯 Se bater a meta (${R(r.rit.metaDia)}/dia), fecha com</span><b>${R(fluxoRd(r.saldoIni+r.rit.metaDia*r.dias-r.totalSai))}</b></div>`:""}
+${r.rit.metaDia>0&&r.cen!=="meta"?`<div class="row"><span>🎯 Se bater a meta (${R(r.rit.metaDia)}/dia), fecha com</span><b>${R(fluxoRd(r.saldoIni+r.rit.metaDia*r.dias+r.totalFiado-r.totalSai))}</b></div>`:""}
 ${r.nAbertos?`<div class="row"><span>📦 Em andamento agora <small style="color:var(--mut)">(fora da previsão)</small></span><b>a receber ${R(r.aReceber)}${r.pixAberto>0?" · Pix ⏳ "+R(r.pixAberto):""}</b></div>`:""}
 <p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:12px 0 2px">🗓️ Semana a semana</p>
 ${r.semanas.map((s,i)=>`<div class="row"><span>Semana ${i+1} <small style="color:var(--mut)">${fluxoFmt(s.ini)} a ${fluxoFmt(s.fim)}</small><br><small style="color:var(--mut)">entra ${R(s.entrada)} · sai ${R(s.saida)}</small></span><b style="color:${s.saldo<0?"var(--bad)":"inherit"}">${R(s.saldo)}</b></div>`).join("")}
@@ -6466,7 +6851,7 @@ v.forEach(o=>{pm[o.pay]+=vendaLiquida(o);md[o.modo]++;o.it.forEach(x=>{const liq
 const top=Object.entries(rv).sort((a,b)=>b[1]-a[1]).slice(0,5),
 dias=[...Array(7)].map((_,i)=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-6+i);const a=d.getTime(),b=a+864e5;return{l:["D","S","T","Q","Q","S","S"][d.getDay()],s:D.orders.filter(o=>o.t>=a&&o.t<b&&ok(o)).reduce((x,o)=>x+vendaLiquida(o),0)}}),mx=Math.max(1,...dias.map(d=>d.s)),
 txt="Resumo de vendas: "+R(t)+" em "+v.length+" pedidos";
-return `<section><h2>Vendas</h2>${caixaCard()}${metaCard()}${contasCard()}${fluxoCard()}${margemCard()}${simCard()}${concCard()}${abcCard()}${juntosCard()}${relSemanalCard()}${horarioPicoCard()}${vendasBairroCard()}${tempoEntregaCard()}${produtoParadoCard()}${fornecedorCard()}${giroCard()}${ticketCard()}${sazonCard()}${devAlertaCard()}${devResumoCard()}${rankingClientesCard()}${clientesCard()}
+return `<section><h2>Vendas</h2>${caixaCard()}${metaCard()}${contasCard()}${fiadoCard()}${fluxoCard()}${margemCard()}${simCard()}${concCard()}${abcCard()}${juntosCard()}${relSemanalCard()}${horarioPicoCard()}${vendasBairroCard()}${tempoEntregaCard()}${produtoParadoCard()}${fornecedorCard()}${giroCard()}${ticketCard()}${sazonCard()}${devAlertaCard()}${devResumoCard()}${rankingClientesCard()}${clientesCard()}
 <div class="chips">${[["1","Hoje"],["7","7 dias"],["30","30 dias"],["all","Tudo"]].map(x=>`<button class="chip ${vp===x[0]?"on":""}" onclick="vp='${x[0]}';render()">${x[1]}</button>`).join("")}</div>
 <div class="promo">Total vendido<br><span style="font-size:calc(28px*var(--fs,1));font-weight:900">${R(t)}</span><small>${v.length} pedidos · ticket médio ${R(v.length?t/v.length:0)}</small></div>
 <div class="card"><b>Últimos 7 dias</b><div style="display:flex;gap:6px;align-items:flex-end;height:90px;margin-top:10px">${dias.map(d=>`<div style="flex:1;text-align:center;font-size:calc(10px*var(--fs,1));color:var(--mut)"><div style="background:var(--pri);border-radius:6px 6px 0 0;height:${Math.round(d.s/mx*64)}px;min-height:2px"></div>${d.l}</div>`).join("")}</div></div>
@@ -6483,7 +6868,7 @@ a.href=URL.createObjectURL(blob);a.download=nome||"vendas-obra-go.csv";a.click()
 
 async function api(path,opt={}){const h={apikey:SB.key,"Content-Type":"application/json"};if(SB.tok)h.Authorization="Bearer "+SB.tok;if(opt.prefer)h.Prefer=opt.prefer;
 const r=await fetch(SB.url+"/rest/v1/"+path,{method:opt.m||"GET",headers:h,body:opt.b?JSON.stringify(opt.b):undefined});
-if(r.status===401&&SB.tok){SB.tok=null;admin=false;D.custos={};D.concorrentes={};D.validades={};D.contas=[];D.confHist=[];D.fluxoSaldo=null;D.fluxoSaldoEm=null;CUSTO_CARREGADO=false;CONC_CARREGADO=false;VAL_CARREGADO=false;VAL_SEEN=null;try{CONTAS_CARREGADO=false;CONTAS_SEEN=null;CONF_HIST_CARREGADO=false}catch(e){}view="conta";render();throw new Error("401")}
+if(r.status===401&&SB.tok){SB.tok=null;admin=false;D.custos={};D.concorrentes={};D.validades={};D.contas=[];D.fiados=[];D.confHist=[];D.fluxoSaldo=null;D.fluxoSaldoEm=null;CUSTO_CARREGADO=false;CONC_CARREGADO=false;VAL_CARREGADO=false;VAL_SEEN=null;try{CONTAS_CARREGADO=false;CONTAS_SEEN=null;FIADO_CARREGADO=false;FIADO_SEEN=null;CONF_HIST_CARREGADO=false}catch(e){}view="conta";render();throw new Error("401")}
 const t=await r.text();if(!r.ok)throw new Error(r.status+":"+t.slice(0,500));return t?JSON.parse(t):null}
 async function loadPub(silencioso){try{const [p,c,av,top,juntos]=await Promise.all([api("produtos?select=*&order=id"),api("config?select=dados&id=eq.1"),api("avaliacoes?select=estrelas").catch(()=>[]),api("rpc/mais_vendidos",{m:"POST",b:{}}).catch(()=>null),api("rpc/produtos_juntos",{m:"POST",b:{}}).catch(()=>null)]);
 if(Array.isArray(top)){const mapa={};top.forEach(x=>{if(x&&x.produto_id!=null)mapa[x.produto_id]={pos:+x.posicao||0,q:+x.vendido||0}});D.topVend={em:Date.now(),mapa}}if(Array.isArray(juntos)){D.juntosCache={em:Date.now(),pares:juntos.filter(x=>x&&x.a_id!=null&&x.b_id!=null).map(x=>({a:+x.a_id,b:+x.b_id,n:+x.pedidos||0,pa:+x.pedidos_a||0,pb:+x.pedidos_b||0}))}}if(av&&av.length)D.aval={m:av.reduce((a,x)=>a+x.estrelas,0)/av.length,q:av.length};
@@ -6528,9 +6913,9 @@ else await api("pedidos?id=eq."+o.rid,{m:"PATCH",b:{status:o.st},prefer:"return=
 COMP.msg=e&&e.message==="ja_concluido"?"Este pedido já estava entregue/retirado.":e&&e.message==="ja_cancelado"?"Este pedido foi cancelado.":"";
 render();try{await loadAdmin()}catch(x){}render();return false}}
 return true}
-function adminCard(){if(!SB.on)return `<div class="card"><b>🔐 Área da loja</b><p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:4px 0 8px">Para o dono e a equipe. Senha inicial: 1234 (troque em Ajustes).</p><input id="pin" type="password" inputmode="numeric" placeholder="Senha"><button class="cta s" onclick="if(document.getElementById('pin').value===(D.cfg.pin||PIN)){admin=true;EST_SEEN=null;PARADO_SEEN=null;checkEstoque(true);checkSolDev(true);checkDevAlerta();try{checkContas(true)}catch(e){}const _par=checkParados(true);if(_par.length)setTimeout(()=>notif("⏰ Pedido parado na Obra Go",_par.map(x=>"#"+x.o.n+" · "+x.o.cli+" · "+SEQ[x.o.modo][x.o.st]+" há "+fmtParado(x.p.min)).join("\n")),600);go('a_ped')}else{this.textContent='Senha incorreta'}">Entrar</button></div>`;
+function adminCard(){if(!SB.on)return `<div class="card"><b>🔐 Área da loja</b><p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:4px 0 8px">Para o dono e a equipe. Senha inicial: 1234 (troque em Ajustes).</p><input id="pin" type="password" inputmode="numeric" placeholder="Senha"><button class="cta s" onclick="if(document.getElementById('pin').value===(D.cfg.pin||PIN)){admin=true;EST_SEEN=null;PARADO_SEEN=null;checkEstoque(true);checkSolDev(true);checkDevAlerta();try{checkContas(true)}catch(e){}try{checkFiado(true)}catch(e){}const _par=checkParados(true);if(_par.length)setTimeout(()=>notif("⏰ Pedido parado na Obra Go",_par.map(x=>"#"+x.o.n+" · "+x.o.cli+" · "+SEQ[x.o.modo][x.o.st]+" há "+fmtParado(x.p.min)).join("\n")),600);go('a_ped')}else{this.textContent='Senha incorreta'}">Entrar</button></div>`;
 return `<div class="card"><b>🔐 Área da loja</b><p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:4px 0 8px">Entre com o e-mail e a senha do dono.</p><input id="em" type="email" placeholder="E-mail"><input id="pw" type="password" placeholder="Senha"><button class="cta s" onclick="adminLogin(this)">Entrar</button></div>`}
-async function adminLogin(b){b.textContent="Entrando…";try{const r=await fetch(SB.url+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:SB.key,"Content-Type":"application/json"},body:JSON.stringify({email:document.getElementById("em").value.trim(),password:document.getElementById("pw").value})});const j=await r.json();if(!r.ok)throw new Error("login");SB.tok=j.access_token;admin=true;await loadAdmin();await loadPub(true);await loadMeta();await loadCustos();await loadConcorrentes();await loadValidades();await loadContas();await loadConfHist();await loadAvisos();await loadCreditos();await loadAniversarios();checkMeta();checkDevAlerta();checkContas(true);checkValidade(true);checkFluxo();EST_SEEN=null;PARADO_SEEN=null;checkSolDev(true);const _par=checkParados(true);const _baixo=checkEstoque(true),_crit=listaPrevisao().filter(x=>x.nivel==="critico"&&!estBaixo(x.p));checkNew();askNotif();const _anivH=anivHoje();if(_anivH.length)setTimeout(()=>notif("🎂 Aniversário hoje na Obra Go",_anivH.map(x=>x.nome).join(", ")+" — chama no WhatsApp com uma oferta! (Área da loja > Vendas)"),900);if(_par.length)setTimeout(()=>notif("⏰ Pedido parado na Obra Go",_par.map(x=>"#"+x.o.n+" · "+x.o.cli+" · "+SEQ[x.o.modo][x.o.st]+" há "+fmtParado(x.p.min)+" — Área da loja > Pedidos").join("\n")),1200);if(_baixo.length||_crit.length)setTimeout(()=>notif("⚠️ Estoque na Obra Go",[..._baixo.map(p=>p.n+": "+p.est+" un. (mínimo "+estMin(p)+")"),..._crit.map(x=>x.p.n+": "+prevTxt(x))].join("\n")),600);go("a_ped")}catch(e){b.textContent="E-mail ou senha incorretos. Tentar de novo"}}
+async function adminLogin(b){b.textContent="Entrando…";try{const r=await fetch(SB.url+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:SB.key,"Content-Type":"application/json"},body:JSON.stringify({email:document.getElementById("em").value.trim(),password:document.getElementById("pw").value})});const j=await r.json();if(!r.ok)throw new Error("login");SB.tok=j.access_token;admin=true;await loadAdmin();await loadPub(true);await loadMeta();await loadCustos();await loadConcorrentes();await loadValidades();await loadContas();await loadFiados();await loadConfHist();await loadAvisos();await loadCreditos();await loadAniversarios();checkMeta();checkDevAlerta();checkContas(true);checkFiado(true);checkValidade(true);checkFluxo();EST_SEEN=null;PARADO_SEEN=null;checkSolDev(true);const _par=checkParados(true);const _baixo=checkEstoque(true),_crit=listaPrevisao().filter(x=>x.nivel==="critico"&&!estBaixo(x.p));checkNew();askNotif();const _anivH=anivHoje();if(_anivH.length)setTimeout(()=>notif("🎂 Aniversário hoje na Obra Go",_anivH.map(x=>x.nome).join(", ")+" — chama no WhatsApp com uma oferta! (Área da loja > Vendas)"),900);if(_par.length)setTimeout(()=>notif("⏰ Pedido parado na Obra Go",_par.map(x=>"#"+x.o.n+" · "+x.o.cli+" · "+SEQ[x.o.modo][x.o.st]+" há "+fmtParado(x.p.min)+" — Área da loja > Pedidos").join("\n")),1200);if(_baixo.length||_crit.length)setTimeout(()=>notif("⚠️ Estoque na Obra Go",[..._baixo.map(p=>p.n+": "+p.est+" un. (mínimo "+estMin(p)+")"),..._crit.map(x=>x.p.n+": "+prevTxt(x))].join("\n")),600);go("a_ped")}catch(e){b.textContent="E-mail ou senha incorretos. Tentar de novo"}}
 async function pollMine(){let ch=false;for(const o of D.orders.filter(o=>o.mine&&o.rid&&!cancelado(o)&&(o.st<3||Date.now()-(o.t||0)<90*864e5||solDevPendente(o)))){try{const r=await fetch(SB.url+"/rest/v1/rpc/pedido_status",{method:"POST",headers:{apikey:SB.key,"Content-Type":"application/json"},body:JSON.stringify({p_id:o.rid})});const j=await r.json();if(j[0]){const cancNovo=!!j[0].cancelado_em;
 if(j[0].entregador_lat!=null&&!cancNovo){o.dlat=j[0].entregador_lat;o.dlng=j[0].entregador_lng;o.dem=Date.parse(j[0].entregador_em)||Date.now()}
 const devs=devNorm(j[0].devolucoes),devNova=devs.length>devLista(o).length?devs[devs.length-1]:null;
@@ -6572,7 +6957,7 @@ if(SEEN===null){SEEN=new Set(ready.map(o=>o.n));return}
 const nu=ready.filter(o=>!SEEN.has(o.n));nu.forEach(o=>SEEN.add(o.n));
 if(nu.length)notif("🛒 Novo pedido"+(nu.length>1?"s":""),nu.map(o=>"#"+o.n+" · "+o.cli+" · "+R(o.total)).join("\n"))}
 if(SB.on){loadPub();setInterval(pollMine,15000);
-setInterval(()=>{if(admin&&SB.tok)Promise.all([loadAdmin(),loadPub(true),loadAvisos(),loadAniversarios(),loadCustos(),loadConcorrentes(),loadValidades(),loadContas(),loadConfHist()]).then(()=>{checkNew();checkSolDev();checkMeta();checkDevAlerta();checkContas(false);checkValidade(false);checkFluxo();checkParados(false);const editando=/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||"");if(!editando&&(view==="a_ped"||view==="a_rota"||view==="a_vend"||view==="a_prod"||view==="a_conf"))render()}).catch(()=>{})},20000);setInterval(()=>{if(view==="home"&&!admin)loadPub()},60000);
+setInterval(()=>{if(admin&&SB.tok)Promise.all([loadAdmin(),loadPub(true),loadAvisos(),loadAniversarios(),loadCustos(),loadConcorrentes(),loadValidades(),loadContas(),loadFiados(),loadConfHist()]).then(()=>{checkNew();checkSolDev();checkMeta();checkDevAlerta();checkContas(false);checkFiado(false);checkValidade(false);checkFluxo();checkParados(false);const editando=/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||"");if(!editando&&(view==="a_ped"||view==="a_rota"||view==="a_vend"||view==="a_prod"||view==="a_conf"))render()}).catch(()=>{})},20000);setInterval(()=>{if(view==="home"&&!admin)loadPub()},60000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){loadPub();pollMine()}})}
 setInterval(()=>{if(!admin)return;const antes=pedidosParados().length;const agora=checkParados(false).length;const editando=/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||"");if(!editando&&view==="a_ped"&&agora!==antes)render()},60000);
 let TRK=null,MAP=null,TRKI=null;

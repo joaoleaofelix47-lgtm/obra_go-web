@@ -5514,6 +5514,408 @@ descMotivoTxt(x)+" — confere em Área da loja > Pedidos "+
 "antes de entregar").join("\n"));
 return r.alertas}
 // DESCONTO_EXCESSIVO_FIM
+// CUPOM_PERF_INICIO
+// Desempenho de cupons pro dono (so o dono): cada cupom usado no
+// periodo (7/30/90 dias ou tudo, pela data do pedido), quantas
+// vezes foi usado, desconto total dado, faturamento e ticket dos
+// pedidos com cupom contra os sem cupom e margem depois do
+// desconto (mesma conta da Margem por pedido: receita da
+// mercadoria sem frete, credito da loja como pagamento, custo
+// cadastrado hoje e cobertura). O pedido guarda o codigo do
+// cupom (o.cup), mas o desconto dele nao fica gravado separado:
+// o que sobra do rateado depois de kit/atacado/fidelidade e
+// cupom + Pix juntos. A separacao usa a % do cupom de HOJE e os
+// 5% do Pix, repartindo o resto na mesma proporcao; quando a
+// conta nao fecha (cupom mudou de % ou foi apagado, ou Pix junto
+// sem % conhecida) o valor vai marcado como estimado. Cupom que
+// so traz pedido pequeno (ticket abaixo de 70% do sem cupom, 2+
+// usos) ou que ficou no prejuizo/margem baixa vem destacado.
+// Cupom ativo hoje sem uso no periodo e pedido em andamento com
+// cupom aparecem a parte. Cancelado e Pix nao pago fora (Pix
+// pendente contado). Sem mudanca no banco.
+let CUPP_PER="30",CUPP_ORD="desconto",CUPP_TODOS=false;
+function cupomPerfInfo(o){if(!o||cancelado(o))return null;
+const cod=String(o.cup||"").trim(),
+bruto=custoRd((o.it||[]).reduce((a,x)=>
+a+(+x.p||0)*(+x.q||0),0)),
+pagoMerc=Math.max(0,custoRd((+o.total||0)+(+o.credUsado||0)-
+(o.modo==="entrega"?(+o.frete||0):0))),
+rateado=custoRd(Math.max(0,bruto-pagoMerc)),
+rel=custoRd(Math.max(0,+o.relDesc||0)),
+kit=custoRd(Math.max(0,+o.kitDesc||0)),
+ata=custoRd(Math.max(0,+o.ataDesc||0)),
+fid=custoRd(Math.max(0,+o.fidDesc||0)),
+resto=custoRd(Math.max(0,rateado-kit-ata-fid)),
+pctHoje=cod&&typeof CUP!=="undefined"&&CUP[cod]!=null?
++CUP[cod]:null;
+let cupDesc=0,pixDesc=0,outroDesc=0,estimado=false;
+if(!cod){if(o.pay==="pix")pixDesc=resto;else outroDesc=resto}
+else if(pctHoje!=null){
+const cupTeorico=bruto*pctHoje,
+pixTeorico=o.pay==="pix"?bruto*0.05:0,
+soma=cupTeorico+pixTeorico;
+if(soma>0){cupDesc=custoRd(resto*cupTeorico/soma);
+pixDesc=custoRd(resto-cupDesc)}
+else cupDesc=resto;
+estimado=Math.abs(soma-resto)>Math.max(0.02,bruto*0.01)}
+else if(o.pay!=="pix")cupDesc=resto;
+else{const pixTeorico=custoRd(bruto*0.05);
+pixDesc=Math.min(resto,pixTeorico);
+cupDesc=custoRd(resto-pixDesc);estimado=true}
+cupDesc=custoRd(Math.min(Math.max(0,cupDesc),resto));
+pixDesc=custoRd(Math.min(Math.max(0,pixDesc),
+Math.max(0,resto-cupDesc)));
+outroDesc=custoRd(Math.max(0,resto-cupDesc-pixDesc));
+const m=margemPedido(o);
+let unidades=0,devolvidas=0;
+(o.it||[]).forEach(x=>{const dev=devJa(o,+x.id);
+devolvidas+=Math.min(+x.q||0,dev);
+unidades+=Math.max(0,(+x.q||0)-dev)});
+return{o,cod,bruto,receita:pagoMerc,total:+o.total||0,
+frete:o.modo==="entrega"?(+o.frete||0):0,
+rateado,rel,kit,ata,fid,resto,cupDesc,pixDesc,outroDesc,
+descontoTotal:custoRd(rel+rateado),estimado,pctHoje,
+ativoHoje:pctHoje!=null,unidades,devolvidas,m,
+lucro:m?m.lucro:null,margemPct:m?m.margemPct:null,
+receitaCom:m?m.receitaCom:0,custoTotal:m?m.custoTotal:0,
+parcial:!!(m&&m.parcial),
+pixPendente:!!(typeof SB!=="undefined"&&SB.on&&
+o.pay==="pix"&&!o.pago)}}
+function cupomPerfGrupo(cod,infos){
+const g={cod,pedidos:0,unidades:0,devolvidas:0,bruto:0,
+receita:0,totalPedidos:0,frete:0,descontoCupom:0,
+descontoPix:0,descontoOutros:0,descontoTotal:0,
+receitaCom:0,custoTotal:0,pedidosComMargem:0,
+pedidosPrejuizo:0,prejuizoTotal:0,pedidosBaixa:0,
+entrega:0,retirada:0,pix:0,card:0,cash:0,primeira:0,
+ultima:0,ultimoPedido:0,estimadoN:0,semDescontoN:0,
+tickets:[],tels:new Map()};
+infos.forEach(x=>{const o=x.o;g.pedidos++;
+g.unidades+=x.unidades;g.devolvidas+=x.devolvidas;
+g.bruto=custoRd(g.bruto+x.bruto);
+g.receita=custoRd(g.receita+x.receita);
+g.totalPedidos=custoRd(g.totalPedidos+x.total);
+g.frete=custoRd(g.frete+x.frete);
+g.descontoCupom=custoRd(g.descontoCupom+x.cupDesc);
+g.descontoPix=custoRd(g.descontoPix+x.pixDesc);
+g.descontoOutros=custoRd(g.descontoOutros+x.rel+x.kit+
+x.ata+x.fid+x.outroDesc);
+g.descontoTotal=custoRd(g.descontoTotal+x.descontoTotal);
+g.receitaCom=custoRd(g.receitaCom+x.receitaCom);
+g.custoTotal=custoRd(g.custoTotal+x.custoTotal);
+if(x.receitaCom>0||x.custoTotal>0){g.pedidosComMargem++;
+if(x.lucro!=null&&x.lucro<0){g.pedidosPrejuizo++;
+g.prejuizoTotal=custoRd(g.prejuizoTotal+x.lucro)}
+else if(x.margemPct!=null&&x.margemPct<15)
+g.pedidosBaixa++}
+if(o.modo==="entrega")g.entrega++;else g.retirada++;
+if(o.pay==="pix")g.pix++;else if(o.pay==="card")g.card++;
+else g.cash++;
+if(!g.primeira||+o.t<g.primeira)g.primeira=+o.t||0;
+if(+o.t>=g.ultima){g.ultima=+o.t||0;g.ultimoPedido=o.n}
+if(x.estimado)g.estimadoN++;
+if(cod&&x.cupDesc<=0.005)g.semDescontoN++;
+g.tickets.push(x.receita);
+const tel=fidTel(o.tel);
+if(tel.length>=10)g.tels.set(tel,(g.tels.get(tel)||0)+1)});
+const lucro=g.receitaCom>0||g.custoTotal>0?
+custoRd(g.receitaCom-g.custoTotal):null;
+return{...g,tels:undefined,
+clientes:g.tels.size,
+repetidos:[...g.tels.values()].filter(n=>n>1).length,
+ticket:g.pedidos?custoRd(g.receita/g.pedidos):0,
+ticketTotal:g.pedidos?custoRd(g.totalPedidos/g.pedidos):0,
+ticketTipico:mpedMediana(g.tickets),
+descontoMedio:g.pedidos?
+custoRd(g.descontoCupom/g.pedidos):0,
+pctMedio:g.bruto>0?g.descontoCupom/g.bruto*100:null,
+pctHoje:cod&&typeof CUP!=="undefined"&&CUP[cod]!=null?
++CUP[cod]:null,
+ativoHoje:!!(cod&&typeof CUP!=="undefined"&&
+CUP[cod]!=null),
+lucro,margemPct:lucro!=null&&g.receitaCom>0?
+lucro/g.receitaCom*100:null,
+cobertura:g.receita>0?
+Math.min(100,g.receitaCom/g.receita*100):0,
+lucroPorPedido:g.pedidosComMargem&&lucro!=null?
+custoRd(lucro/g.pedidosComMargem):null}}
+function cupomPerfCalc(per,agora,ord){per=per||CUPP_PER;
+agora=agora||Date.now();ord=ord||CUPP_ORD;
+const pp=picoPeriodo(per,agora),
+dias=per==="tudo"?null:per==="7"?7:per==="90"?90:30;
+function coletar(ini,fim){const infos=[];let pixPend=0;
+(D.orders||[]).forEach(o=>{if(!o||cancelado(o)||
+!(+o.t>0)||+o.t<ini||+o.t>=fim)return;
+if(!vendaOk(o)){pixPend++;return}
+const x=cupomPerfInfo(o);if(x)infos.push(x)});
+infos.sort((a,b)=>(+a.o.t||0)-(+b.o.t||0));
+const porCod=new Map();
+infos.filter(x=>x.cod).forEach(x=>{
+if(!porCod.has(x.cod))porCod.set(x.cod,[]);
+porCod.get(x.cod).push(x)});
+const sem=cupomPerfGrupo("",infos.filter(x=>!x.cod)),
+com=cupomPerfGrupo("*",infos.filter(x=>x.cod)),
+lista=[...porCod.entries()].map(([cod,l])=>
+cupomPerfGrupo(cod,l));
+lista.forEach(g=>{g.participacao=com.pedidos?
+g.pedidos/com.pedidos*100:0;
+g.prejuizo=g.lucro!=null&&g.lucro<0;
+g.margemBaixa=!g.prejuizo&&g.margemPct!=null&&
+g.margemPct<15;
+g.pedidoPequeno=g.pedidos>=2&&sem.ticket>0&&
+g.ticket<sem.ticket*0.7;
+g.descontoAlto=g.pctMedio!=null&&g.pctMedio>=15;
+g.situacao=g.prejuizo?"no prejuízo":
+g.pedidoPequeno&&g.margemBaixa?
+"só pedido pequeno e margem baixa":
+g.pedidoPequeno?"só traz pedido pequeno":
+g.margemBaixa?"margem baixa":
+g.descontoAlto?"desconto alto":"ok"});
+return{infos,lista,com,sem,pixPend,
+pedidos:infos.length,
+receita:custoRd(infos.reduce((a,x)=>a+x.receita,0)),
+descontoCupom:com.descontoCupom}}
+const atual=coletar(pp.ini,agora+1),
+anterior=dias?coletar(pp.ini-dias*864e5,pp.ini):null,
+ordenada=ord==="pedidos"?[...atual.lista]
+.sort((a,b)=>b.pedidos-a.pedidos||b.descontoCupom-
+a.descontoCupom):
+ord==="receita"?[...atual.lista]
+.sort((a,b)=>b.receita-a.receita):
+ord==="ticket"?[...atual.lista]
+.sort((a,b)=>a.ticket-b.ticket||b.pedidos-a.pedidos):
+ord==="margem"?[...atual.lista].sort((a,b)=>
+(a.margemPct==null?Infinity:a.margemPct)-
+(b.margemPct==null?Infinity:b.margemPct)||
+b.descontoCupom-a.descontoCupom):
+[...atual.lista].sort((a,b)=>
+b.descontoCupom-a.descontoCupom||b.receita-a.receita),
+ativosHoje=Object.entries(typeof CUP!=="undefined"?CUP:{})
+.map(([cod,pct])=>({cod,pct:+pct,
+usado:atual.lista.some(g=>g.cod===cod)}))
+.sort((a,b)=>a.cod.localeCompare(b.cod,"pt-BR")),
+emAndamento=(D.orders||[])
+.filter(o=>o&&!cancelado(o)&&(o.st||0)<3&&
+String(o.cup||"").trim())
+.map(o=>cupomPerfInfo(o)).filter(Boolean),
+leitura=[],com=atual.com,sem=atual.sem;
+if(atual.pedidos&&com.pedidos){
+leitura.push(com.pedidos+" de "+atual.pedidos+
+" pedido(s) ("+fmtPctMargem(atual.pedidos?
+com.pedidos/atual.pedidos*100:0)+") usaram cupom e "+
+"levaram "+R(com.descontoCupom)+" de desconto de cupom ("+
+R(com.descontoMedio)+" por pedido).");
+if(sem.pedidos){const dif=sem.ticket>0?
+(com.ticket/sem.ticket-1)*100:null;
+leitura.push("Ticket da mercadoria com cupom: "+
+R(com.ticket)+" contra "+R(sem.ticket)+" sem cupom"+
+(dif!=null?" ("+(dif>=0?"+":"−")+
+fmtPctMargem(Math.abs(dif))+")":"")+
+" — "+(dif!=null&&dif>=0?
+"o cupom está vindo com pedido maior, bom sinal.":
+"o cupom está vindo com pedido menor; confere se ele "+
+"não está só barateando compra que já viria."))}
+if(com.margemPct!=null)leitura.push(
+"Margem depois do desconto nos pedidos com cupom: "+
+fmtPctMargem(com.margemPct)+" ("+R(com.lucro)+
+", cobertura de custo de "+fmtPctMargem(com.cobertura)+")"+
+(sem.margemPct!=null?", contra "+
+fmtPctMargem(sem.margemPct)+" sem cupom":"")+".");
+const pior=atual.lista.filter(g=>g.prejuizo)
+.sort((a,b)=>a.lucro-b.lucro)[0],
+pequeno=atual.lista.filter(g=>g.pedidoPequeno&&
+!g.prejuizo).sort((a,b)=>a.ticket-b.ticket)[0];
+if(pior)leitura.push("🚨 O cupom "+pior.cod+
+" ficou no prejuízo no período ("+R(pior.lucro)+" em "+
+pior.pedidos+" pedido(s), margem de "+
+fmtPctMargem(pior.margemPct)+") — diminui a %, põe "+
+"valor mínimo ou pausa ele em Ajustes.");
+else if(pequeno)leitura.push("⚠️ O cupom "+pequeno.cod+
+" só traz pedido pequeno: ticket de "+R(pequeno.ticket)+
+" contra "+R(sem.ticket)+" sem cupom em "+
+pequeno.pedidos+" uso(s).");
+const semUso=ativosHoje.filter(x=>!x.usado);
+if(semUso.length)leitura.push("🎟️ Cupom ativo sem uso "+
+"no período: "+semUso.map(x=>x.cod+" ("+
+fmtPctMargem(x.pct*100)+")").join(", ")+
+" — divulga ele ou troca por um que o cliente queira.");
+if(com.estimadoN)leitura.push("ℹ️ Em "+com.estimadoN+
+" pedido(s) o desconto do cupom é estimado, porque a % "+
+"mudou ou o cupom foi apagado depois da venda e o Pix "+
+"veio junto; o total do desconto continua certo.")}
+else if(atual.pedidos)leitura.push(
+"Nenhum pedido do período usou cupom: ticket sem cupom de "+
+R(sem.ticket)+" em "+sem.pedidos+" pedido(s)."+
+(ativosHoje.length?" Cupom ativo hoje: "+
+ativosHoje.map(x=>x.cod+" ("+fmtPctMargem(x.pct*100)+
+")").join(", ")+".":" Nenhum cupom ativo hoje — cria "+
+"um em Ajustes se quiser testar."));
+return{per,ord,rotulo:pp.rotulo,ini:pp.ini,...atual,
+anterior,ordenada,ativosHoje,
+semUso:ativosHoje.filter(x=>!x.usado),
+emAndamentoN:emAndamento.length,
+emAndamentoDesconto:custoRd(emAndamento.reduce((a,x)=>
+a+x.cupDesc,0)),
+emAndamentoReceita:custoRd(emAndamento.reduce((a,x)=>
+a+x.receita,0)),
+emAndamentoPixPend:emAndamento.filter(x=>
+x.pixPendente).length,
+ultimas:[...atual.infos].filter(x=>x.cod)
+.sort((a,b)=>(+b.o.t||0)-(+a.o.t||0)).slice(0,5),
+atencao:atual.lista.filter(g=>g.prejuizo||
+g.pedidoPequeno||g.margemBaixa),
+maxDesconto:Math.max(0,...atual.lista.map(g=>
+g.descontoCupom)),
+leitura,resumo:typeof custoResumo==="function"?
+custoResumo():{nCom:0}}}
+function cupomPerfTxt(r){r=r||cupomPerfCalc();
+const L=["🎟️ *Desempenho de cupons Obra Go* "+
+"(só pra você — não manda pro cliente 😉)",
+"🗓️ "+r.rotulo+" (pela data do pedido)",""];
+if(!r.pedidos){L.push("Nenhuma venda no período ainda.");
+if(r.ativosHoje.length)L.push("Cupom ativo hoje: "+
+r.ativosHoje.map(x=>x.cod+" ("+
+fmtPctMargem(x.pct*100)+")").join(", ")+".");
+return L.join("\n")}
+L.push("🧾 "+r.pedidos+" pedido(s) · "+r.com.pedidos+
+" com cupom ("+fmtPctMargem(r.pedidos?
+r.com.pedidos/r.pedidos*100:0)+") · "+r.sem.pedidos+
+" sem cupom",
+"🎟️ Desconto de cupom dado: "+R(r.com.descontoCupom)+
+" ("+R(r.com.descontoMedio)+" por pedido com cupom)",
+"🏷️ Faturamento da mercadoria com cupom: "+
+R(r.com.receita)+" · ticket "+R(r.com.ticket),
+"🧺 Sem cupom: "+R(r.sem.receita)+" · ticket "+
+R(r.sem.ticket));
+if(r.com.margemPct!=null||r.sem.margemPct!=null)
+L.push("💰 Margem depois do desconto: com cupom "+
+fmtPctMargem(r.com.margemPct)+" ("+R(r.com.lucro)+
+", cobertura "+fmtPctMargem(r.com.cobertura)+
+") · sem cupom "+fmtPctMargem(r.sem.margemPct)+
+" ("+R(r.sem.lucro)+", cobertura "+
+fmtPctMargem(r.sem.cobertura)+")");
+if(r.anterior&&r.anterior.pedidos)L.push(
+"📅 Período anterior: "+r.anterior.com.pedidos+
+" pedido(s) com cupom · desconto de "+
+R(r.anterior.com.descontoCupom)+" · ticket com cupom "+
+R(r.anterior.com.ticket)+" contra "+
+R(r.anterior.sem.ticket)+" sem");
+if(r.lista.length){L.push("","🎟️ Por cupom:");
+[...r.lista].sort((a,b)=>b.descontoCupom-
+a.descontoCupom).forEach((g,i)=>L.push((i+1)+". "+
+g.cod+(g.ativoHoje?" ("+fmtPctMargem(g.pctHoje*100)+
+" hoje)":" (não está ativo hoje)")+" — "+g.pedidos+
+" uso(s) · desconto "+R(g.descontoCupom)+" ("+
+fmtPctMargem(g.pctMedio)+" médio) · faturamento "+
+R(g.receita)+" · ticket "+R(g.ticket)+
+(g.margemPct!=null?" · margem "+
+fmtPctMargem(g.margemPct)+" ("+R(g.lucro)+")":
+" · sem custo pra margem")+
+(g.situacao!=="ok"?" · ⚠️ "+g.situacao:"")))}
+if(r.semUso.length)L.push("","💤 Ativo sem uso no "+
+"período: "+r.semUso.map(x=>x.cod+" ("+
+fmtPctMargem(x.pct*100)+")").join(", "));
+if(r.emAndamentoN)L.push("⏳ Em andamento agora: "+
+r.emAndamentoN+" pedido(s) com cupom ("+
+R(r.emAndamentoDesconto)+" de desconto previsto, "+
+"receita de "+R(r.emAndamentoReceita)+")"+
+(r.emAndamentoPixPend?", "+r.emAndamentoPixPend+
+" com Pix ainda não pago":"")+".");
+if(r.pixPend)L.push("⏳ "+r.pixPend+
+" pedido(s) com Pix ainda não pago ficaram fora.");
+if(r.leitura.length)L.push("","💡 "+r.leitura.join(" "));
+L.push("ℹ️ Receita da mercadoria sem frete, crédito da "+
+"loja como pagamento; margem pelo custo cadastrado hoje. "+
+"O desconto do cupom é separado do Pix pela % de hoje — "+
+"se a % mudou depois da venda, vai marcado como estimado. "+
+"Cancelado e Pix não pago fora.");
+return L.join("\n")}
+async function copiarCupomPerf(b){try{
+await navigator.clipboard.writeText(cupomPerfTxt());
+b.textContent="Desempenho de cupons copiado ✓"}catch(e){
+b.textContent="Não consegui copiar — usa o botão do WhatsApp"}}
+function exportCSVcupomPerf(){const r=cupomPerfCalc(),
+esc2=v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"',
+num=v=>v==null||!isFinite(v)?"":
+String(custoRd(v)).replace(".",","),
+pct=v=>v==null||!isFinite(v)?"":
+String(Math.round(v*10)/10).replace(".",","),
+lin=[["cupom","ativo_hoje","pct_hoje","usos",
+"participacao_usos_pct","clientes","clientes_repetidos",
+"unidades","mercadoria_bruta","desconto_cupom",
+"desconto_medio_pct","desconto_por_pedido","desconto_pix",
+"outros_descontos","desconto_total","faturamento_mercadoria",
+"total_pedidos","frete","ticket_mercadoria","ticket_total",
+"ticket_tipico","receita_com_custo","custo_total","lucro",
+"margem_pct","cobertura_custo_pct","lucro_por_pedido",
+"pedidos_prejuizo","pedidos_margem_baixa","entregas",
+"retiradas","pix","cartao","dinheiro_local",
+"pedidos_desconto_estimado","primeiro_uso","ultimo_uso",
+"situacao"].join(";")],
+linha=(g,nome,situacao)=>[esc2(nome),
+g.cod&&g.cod!=="*"?g.ativoHoje?"sim":"não":"",
+pct(g.pctHoje!=null?g.pctHoje*100:null),g.pedidos,
+pct(g.participacao),g.clientes,g.repetidos,g.unidades,
+num(g.bruto),num(g.descontoCupom),pct(g.pctMedio),
+num(g.descontoMedio),num(g.descontoPix),
+num(g.descontoOutros),num(g.descontoTotal),
+num(g.receita),num(g.totalPedidos),num(g.frete),
+num(g.ticket),num(g.ticketTotal),num(g.ticketTipico),
+num(g.receitaCom),num(g.custoTotal),num(g.lucro),
+pct(g.margemPct),pct(g.cobertura),num(g.lucroPorPedido),
+g.pedidosPrejuizo,g.pedidosBaixa,g.entrega,g.retirada,
+g.pix,g.card,g.cash,g.estimadoN,
+esc2(rankData(g.primeira)),esc2(rankData(g.ultima)),
+esc2(situacao)].join(";");
+[...r.lista].sort((a,b)=>b.descontoCupom-
+a.descontoCupom).forEach(g=>lin.push(linha(g,g.cod,
+g.situacao)));
+r.semUso.forEach(x=>lin.push([esc2(x.cod),"sim",
+pct(x.pct*100),0,"",0,0,0,"",0,"","",0,0,0,0,0,0,"",
+"","",0,0,"","","",0,0,0,0,0,0,0,0,"","",
+esc2("ativo sem uso no período")].join(";")));
+lin.push(linha(r.com,"todos com cupom","resumo com cupom"));
+lin.push(linha(r.sem,"sem cupom","resumo sem cupom"));
+if(r.anterior)lin.push(linha(r.anterior.com,
+"período anterior com cupom","resumo anterior"));
+const blob=new Blob(["\ufeff"+lin.join("\n")],
+{type:"text/csv;charset=utf-8"}),
+a=document.createElement("a");a.href=URL.createObjectURL(blob);
+a.download="desempenho-cupons-"+CUPP_PER+".csv";a.click();
+setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+function cupomPerfCard(){const r=cupomPerfCalc(),
+txt=cupomPerfTxt(r),
+mostra=CUPP_TODOS?r.ordenada:r.ordenada.slice(0,10),
+linha=g=>`<div class="row" style="align-items:flex-start"><span style="flex:1">🎟️ <b>${esc(g.cod)}</b>${g.ativoHoje?` <span class="tag ok">${fmtPctMargem(g.pctHoje*100)} hoje</span>`:' <span class="tag">não ativo hoje</span>'}${g.prejuizo?' <span class="tag bad">🚨 no prejuízo</span>':g.pedidoPequeno?' <span class="tag bad">⚠️ só pedido pequeno</span>':g.margemBaixa?' <span class="tag bad">⚠️ margem baixa</span>':g.descontoAlto?' <span class="tag bad">💸 desconto alto</span>':""}<br><small style="color:var(--mut)">${g.pedidos} uso(s) (${fmtPctMargem(g.participacao)} dos com cupom) · ${g.clientes} cliente(s)${g.repetidos?" · "+g.repetidos+" repetido(s)":""} · ${g.unidades} un.<br>faturamento da mercadoria ${R(g.receita)} · ticket ${R(g.ticket)} (típico ${R(g.ticketTipico)}) · total dos pedidos ${R(g.totalPedidos)}<br>${g.margemPct!=null?"margem depois do desconto "+fmtPctMargem(g.margemPct)+" · lucro "+R(g.lucro)+" · cobertura de custo "+fmtPctMargem(g.cobertura):"sem custo cadastrado pra margem"}${g.pedidosPrejuizo?" · 🚨 "+g.pedidosPrejuizo+" pedido(s) no prejuízo ("+R(g.prejuizoTotal)+")":""}${g.pedidosBaixa?" · ⚠️ "+g.pedidosBaixa+" com margem baixa":""}<br>🚚 ${g.entrega} entrega(s) · 🏪 ${g.retirada} retirada(s) · 💠 ${g.pix} Pix · 💳 ${g.card} cartão · 💵 ${g.cash} no local · último uso ${rankData(g.ultima)}${g.estimadoN?"<br>ℹ️ desconto estimado em "+g.estimadoN+" pedido(s) (% mudou ou cupom apagado)":""}${g.semDescontoN?"<br>⚠️ "+g.semDescontoN+" uso(s) sem desconto calculado — confere a % do cupom":""}</small>${r.maxDesconto>0&&g.descontoCupom>0?`<span style="display:block;background:var(--bd);border-radius:4px;height:6px;margin-top:4px"><span style="display:block;background:${g.prejuizo||g.pedidoPequeno?"var(--bad)":"var(--pri)"};border-radius:4px;height:6px;width:${Math.max(3,Math.round(g.descontoCupom/r.maxDesconto*100))}%"></span></span>`:""}</span><span style="display:flex;flex-direction:column;gap:6px;align-items:flex-end;flex-shrink:0;margin-left:8px"><b style="color:${g.prejuizo?"var(--bad)":"var(--ok)"}">−${R(g.descontoCupom)}</b><small style="color:var(--mut);font-weight:800">${fmtPctMargem(g.pctMedio)} médio · ${R(g.descontoMedio)}/pedido</small>${g.ultimoPedido?`<button class="chip" onclick="irPedidoTempo(${g.ultimoPedido})">Último pedido</button>`:""}</span></div>`;
+return `<div class="card" style="border-color:${r.atencao.some(g=>g.prejuizo)?"var(--bad)":"var(--pri)"}"><b>🎟️ Desempenho de cupons</b> <span class="tag">${esc(r.rotulo)}</span> <span class="tag">só você vê</span>${r.atencao.length?` <span class="tag bad">⚠️ ${r.atencao.length} pra conferir</span>`:""}
+<div class="chips" style="margin-top:8px">${[["7","7 dias"],["30","30 dias"],["90","90 dias"],["tudo","Tudo"]].map(x=>`<button class="chip ${CUPP_PER===x[0]?"on":""}" onclick="CUPP_PER='${x[0]}';CUPP_TODOS=false;render()">${x[1]}</button>`).join("")}</div>
+<div class="chips">${[["desconto","💸 Maior desconto"],["pedidos","🧾 Mais usado"],["receita","🏷️ Faturamento"],["ticket","🧺 Menor ticket"],["margem","🚨 Pior margem"]].map(x=>`<button class="chip ${CUPP_ORD===x[0]?"on":""}" onclick="CUPP_ORD='${x[0]}';render()">${x[1]}</button>`).join("")}</div>
+<p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:2px 0 6px">Se o cupom <b>vale a pena</b>: quantas vezes cada um foi usado, <b>quanto de desconto ele deu</b>, o <b>faturamento e o ticket</b> dos pedidos com cupom <b>contra os sem cupom</b> e a <b>margem depois do desconto</b> (custo cadastrado hoje, receita <b>sem frete</b>). O desconto do cupom é separado do Pix pela <b>% de hoje</b> — se a % mudou depois da venda, vai marcado como <b>estimado</b>. Cupom que <b>só traz pedido pequeno</b> ou ficou <b>no prejuízo</b> vem destacado. Cancelado e Pix ainda não pago ficam fora. <b>Não manda esse cartão pro cliente</b> 😉</p>
+${!r.pedidos?`<p style="font-size:calc(13px*var(--fs,1));color:var(--mut)">Nenhuma venda em ${esc(r.rotulo)} ainda.${r.ativosHoje.length?" Cupom ativo hoje: <b>"+r.ativosHoje.map(x=>esc(x.cod)+" ("+fmtPctMargem(x.pct*100)+")").join(", ")+"</b>. Assim que vender com cupom, o desempenho aparece aqui.":" Nenhum cupom ativo hoje — cria um em Ajustes se quiser testar."}</p>`:
+`<div class="row"><span>🧾 Pedidos · com cupom · sem cupom</span><b>${r.pedidos} · ${r.com.pedidos} (${fmtPctMargem(r.pedidos?r.com.pedidos/r.pedidos*100:0)}) · ${r.sem.pedidos}</b></div>
+<div class="row"><span>🎟️ <b>Desconto de cupom dado</b> <small style="color:var(--mut)">(${R(r.com.descontoMedio)} por pedido com cupom)</small></span><b style="color:var(--bad)">−${R(r.com.descontoCupom)}</b></div>
+<div class="row"><span>🏷️ Faturamento da mercadoria <small style="color:var(--mut)">(com cupom / sem cupom)</small></span><b>${R(r.com.receita)} / ${R(r.sem.receita)}</b></div>
+<div class="row"><span>🧺 <b>Ticket da mercadoria</b> <small style="color:var(--mut)">(com cupom / sem cupom)</small></span><b style="color:${r.sem.ticket>0&&r.com.ticket<r.sem.ticket*0.7?"var(--bad)":"var(--ok)"}">${R(r.com.ticket)} / ${R(r.sem.ticket)}</b></div>
+<div class="row"><span>💰 <b>Margem depois do desconto</b> <small style="color:var(--mut)">(com cupom / sem cupom, cobertura ${fmtPctMargem(r.com.cobertura)} / ${fmtPctMargem(r.sem.cobertura)})</small></span><b style="color:${r.com.margemPct!=null&&r.com.margemPct<15?"var(--bad)":"var(--ok)"}">${fmtPctMargem(r.com.margemPct)} / ${fmtPctMargem(r.sem.margemPct)}</b></div>
+${r.com.lucro!=null||r.sem.lucro!=null?`<div class="row"><span>💵 Lucro bruto <small style="color:var(--mut)">(com cupom / sem cupom)</small></span><b>${R(r.com.lucro)} / ${R(r.sem.lucro)}</b></div>`:`<p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut);margin-top:6px">💰 Sem custo cadastrado nos produtos vendidos, não dá pra dizer a margem depois do desconto. Cadastra em <b>Produtos</b> (campo 💰).</p>`}
+${r.anterior&&r.anterior.pedidos?`<div class="row"><span>📅 Período anterior <small style="color:var(--mut)">(usos · desconto · ticket com/sem)</small></span><b>${r.anterior.com.pedidos} · −${R(r.anterior.com.descontoCupom)} · ${R(r.anterior.com.ticket)} / ${R(r.anterior.sem.ticket)}</b></div>`:""}
+${r.semUso.length?`<p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut);margin-top:6px">💤 <b>Ativo sem uso no período:</b> ${r.semUso.map(x=>esc(x.cod)+" ("+fmtPctMargem(x.pct*100)+")").join(", ")} — divulga ou troca em Ajustes.</p>`:""}
+${r.emAndamentoN?`<div class="row"><span>⏳ Em andamento com cupom <small style="color:var(--mut)">(desconto previsto · receita${r.emAndamentoPixPend?" · "+r.emAndamentoPixPend+" Pix pendente":""})</small></span><b>${r.emAndamentoN} pedido(s) · −${R(r.emAndamentoDesconto)} · ${R(r.emAndamentoReceita)}</b></div>`:""}
+${r.pixPend?`<p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut);margin-top:6px">⏳ ${r.pixPend} pedido(s) com Pix ainda não pago ficaram fora da conta.</p>`:""}
+${r.lista.length?`<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:10px 0 2px">${CUPP_ORD==="pedidos"?"🧾 Mais usado primeiro":CUPP_ORD==="receita"?"🏷️ Maior faturamento primeiro":CUPP_ORD==="ticket"?"🧺 Menor ticket primeiro":CUPP_ORD==="margem"?"🚨 Pior margem primeiro":"💸 Maior desconto dado primeiro"}</p>
+${mostra.map(linha).join("")}
+${r.ordenada.length>10&&!CUPP_TODOS?`<button class="cta s" onclick="CUPP_TODOS=true;render()">Ver todos os ${r.ordenada.length} cupons</button>`:""}
+${CUPP_TODOS&&r.ordenada.length>10?`<button class="cta s" onclick="CUPP_TODOS=false;render()">Ver só os 10 primeiros</button>`:""}`:
+`<p style="font-size:calc(13px*var(--fs,1));color:var(--mut);margin-top:6px">Nenhum pedido do período usou cupom ainda.</p>`}
+${r.ultimas.length?`<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:10px 0 2px">🕐 Últimas vendas com cupom</p>
+${r.ultimas.map(x=>`<div class="row" style="align-items:flex-start"><span>#${x.o.n} · <b>${esc(x.o.cli)}</b> · 🎟️ ${esc(x.cod)}<br><small style="color:var(--mut)">${rankData(x.o.t)} · mercadoria ${R(x.receita)} · desconto do cupom −${R(x.cupDesc)}${x.estimado?" (estimado)":""}${x.margemPct!=null?" · margem "+fmtPctMargem(x.margemPct):""}</small></span><button class="chip" style="flex-shrink:0;margin-left:8px" onclick="irPedidoTempo(${x.o.n})">Ver pedido</button></div>`).join("")}`:""}
+${r.leitura.length?`<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:10px 0 2px">💡 Leitura rápida</p>${r.leitura.map(x=>`<div class="row"><span>${esc(x)}</span></div>`).join("")}`:""}`}
+${D.orders.length>=500?'<p style="font-size:calc(11.5px*var(--fs,1));color:var(--mut);margin-top:6px">⚠️ Conta feita com os 500 pedidos mais recentes carregados no app.</p>':""}
+<button class="cta s" onclick="go('a_cfg')">⚙️ Ajustar cupons em Ajustes</button>
+<a class="cta w" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(txt)}">📤 Mandar desempenho de cupons no meu WhatsApp</a>
+<button class="cta s" onclick="copiarCupomPerf(this)">📋 Copiar desempenho de cupons</button>
+<button class="cta s" onclick="exportCSVcupomPerf()">📥 Planilha de desempenho de cupons (CSV)</button></div>`}
+// CUPOM_PERF_FIM
 // MARGEM_CLIENTE_INICIO
 // Margem por cliente pro dono (so o dono): junta a margem de cada
 // pedido concluido (margemPedidosCalc, mesma conta da Margem por
@@ -11121,7 +11523,7 @@ v.forEach(o=>{pm[o.pay]+=vendaLiquida(o);md[o.modo]++;o.it.forEach(x=>{const liq
 const top=Object.entries(rv).sort((a,b)=>b[1]-a[1]).slice(0,5),
 dias=[...Array(7)].map((_,i)=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-6+i);const a=d.getTime(),b=a+864e5;return{l:["D","S","T","Q","Q","S","S"][d.getDay()],s:D.orders.filter(o=>o.t>=a&&o.t<b&&ok(o)).reduce((x,o)=>x+vendaLiquida(o),0)}}),mx=Math.max(1,...dias.map(d=>d.s)),
 txt="Resumo de vendas: "+R(t)+" em "+v.length+" pedidos";
-return `<section><h2>Vendas</h2>${caixaCard()}${fechMesCard()}${equilCard()}${metaCard()}${lemCard()}${contasCard()}${fiadoCard()}${fluxoCard()}${comissaoCard()}${relEntCard()}${custoKmCard()}${taxaCartaoCard()}${margemCard()}${margemPedCard()}${margemCliCard()}${precoRealCard()}${descAlertaCard()}${simCard()}${concCard()}${abcCard()}${juntosCard()}${relSemanalCard()}${horarioPicoCard()}${vendasBairroCard()}${tempoEntregaCard()}${produtoParadoCard()}${fornecedorCard()}${giroCard()}${ticketCard()}${sazonCard()}${devAlertaCard()}${devResumoCard()}${rankingClientesCard()}${clientesCard()}
+return `<section><h2>Vendas</h2>${caixaCard()}${fechMesCard()}${equilCard()}${metaCard()}${lemCard()}${contasCard()}${fiadoCard()}${fluxoCard()}${comissaoCard()}${relEntCard()}${custoKmCard()}${taxaCartaoCard()}${margemCard()}${margemPedCard()}${margemCliCard()}${precoRealCard()}${descAlertaCard()}${cupomPerfCard()}${simCard()}${concCard()}${abcCard()}${juntosCard()}${relSemanalCard()}${horarioPicoCard()}${vendasBairroCard()}${tempoEntregaCard()}${produtoParadoCard()}${fornecedorCard()}${giroCard()}${ticketCard()}${sazonCard()}${devAlertaCard()}${devResumoCard()}${rankingClientesCard()}${clientesCard()}
 <div class="chips">${[["1","Hoje"],["7","7 dias"],["30","30 dias"],["all","Tudo"]].map(x=>`<button class="chip ${vp===x[0]?"on":""}" onclick="vp='${x[0]}';render()">${x[1]}</button>`).join("")}</div>
 <div class="promo">Total vendido<br><span style="font-size:calc(28px*var(--fs,1));font-weight:900">${R(t)}</span><small>${v.length} pedidos · ticket médio ${R(v.length?t/v.length:0)}</small></div>
 <div class="card"><b>Últimos 7 dias</b><div style="display:flex;gap:6px;align-items:flex-end;height:90px;margin-top:10px">${dias.map(d=>`<div style="flex:1;text-align:center;font-size:calc(10px*var(--fs,1));color:var(--mut)"><div style="background:var(--pri);border-radius:6px 6px 0 0;height:${Math.round(d.s/mx*64)}px;min-height:2px"></div>${d.l}</div>`).join("")}</div></div>
@@ -11319,6 +11721,7 @@ if(/ponto de equil[ií]brio|quanto (preciso|tenho que|precisa) vender|empatar|em
 if(/fechamento do m[eê]s|resumo do m[eê]s|como foi o m[eê]s|sobrou no m[eê]s|lucro do m[eê]s/.test(tl))return "🗓️ O fechamento do mês fica na área da loja: Vendas > Fechamento do mês — lá o dono vê este mês ou o mês passado num cartão só: vendido, ticket, lucro bruto, contas pagas, fiado quitado, devoluções, meta, projeção e a sobra depois das contas pagas, comparado com o mês anterior, com WhatsApp/copiar/CSV.";
 if(/fluxo de caixa|saldo previsto|vai faltar dinheiro|dia que aperta|previs[aã]o de caixa/.test(tl))return "🌊 O fluxo de caixa previsto fica na área da loja: Vendas > Fluxo de caixa previsto — ele cruza as contas a pagar dos próximos 15/30/60 dias (atrasada conta como hoje, 🔁 projeta as repetições) com o ritmo de vendas (30 dias, 7 dias ou a meta), partindo do saldo de hoje que o dono informa, e mostra o saldo previsto, o dia que aperta e quanto precisa vender por dia pra não ficar negativo.";
 if(/desconto excessivo|alerta de desconto|desconto (acima|passou) do teto|margem prevista (abaixo|baixa)|pedido em andamento.*(desconto|margem)/.test(tl))return "🚨 O alerta de desconto excessivo fica na área da loja: o dono define em Ajustes > Alerta de desconto excessivo um teto de desconto e/ou uma margem mínima (começa desligado) e pedido ainda em andamento que passar do teto ou ficar abaixo da margem aparece destacado no topo de Pedidos, no cartão do pedido, no selo da aba e em Vendas > Alerta de desconto excessivo, com notificação — pra conferir antes de separar/entregar. Só o dono vê, nunca mostrar teto, margem nem custo pro cliente.";
+if(/desempenho de cupons|cupom (vale a pena|traz|d[áa] lucro|no preju[íi]zo)|quanto (dei|gastei) de desconto (de|com) cupom|ticket com cupom|cupom que (s[óo] traz|mais)/.test(tl))return "🎟️ O desempenho de cupons fica na área da loja: Vendas > Desempenho de cupons (logo depois do Alerta de desconto excessivo) — lá o dono vê, por período (7/30/90 dias ou tudo, pela data do pedido), quantas vezes cada cupom foi usado, quanto de desconto ele deu, o faturamento e o ticket dos pedidos com cupom contra os sem cupom e a margem depois do desconto, com cupom que só traz pedido pequeno ou ficou no prejuízo destacado, cupom ativo sem uso, leitura rápida e WhatsApp/copiar/CSV. Só o dono vê, nunca mostrar desconto dado, margem nem custo pro cliente.";
 if(/pre[çc]o realizado|por quanto (realmente )?(saiu|vendi)|desconto m[ée]dio (dado|por produto)|produto que s[óo] (sai|vende) com desconto|saiu abaixo do custo/.test(tl))return "🏷️ O preço realizado por produto fica na área da loja: Vendas > Preço realizado por produto (logo depois de Margem por cliente) — lá o dono vê, por período (7/30/90 dias ou tudo, pela data do pedido), por quanto cada produto realmente saiu por unidade já com os descontos rateados igual à margem, o desconto médio dado, a comparação com tabela/Pix/atacado de hoje, quem só sai com desconto e quem saiu abaixo do custo, com WhatsApp/copiar/CSV. Só o dono vê, nunca mostrar desconto médio nem custo pro cliente.";
 if(/margem (do|por|de cada) cliente|lucro (do|por|de cada) cliente|cliente no preju[ií]zo|cliente que (só )?compra no preju/.test(tl))return "👥 A margem por cliente fica na área da loja: Vendas > Margem por cliente (logo depois de Margem por pedido) — lá o dono vê, por período (7/30/90 dias ou tudo, pela data da conclusão), o lucro bruto e a margem média de cada cliente pelo WhatsApp, a cobertura de custo, quem está no prejuízo, só compra no prejuízo ou com margem baixa, e quem mais deixa lucro, com WhatsApp/copiar/CSV. Só o dono vê, nunca mostrar custo nem lucro pro cliente.";
 if(/margem (do|por|de cada) pedido|lucro (do|por|de cada) pedido|pedido no preju[ií]zo|quanto lucrei (nesse|neste|no) pedido/.test(tl))return "🧾 A margem por pedido fica na área da loja: Vendas > Margem por pedido (logo depois de Custo e margem) — lá o dono vê, por período (7/30/90 dias ou tudo, pela data da conclusão), o lucro bruto de cada pedido concluído pelo custo cadastrado, a cobertura de custo, a margem média, o lucro médio por pedido, quem ficou no prejuízo ou com margem baixa e o maior lucro, com WhatsApp/copiar/CSV. No cartão de cada pedido em Pedidos também aparece a margem — prevista, se ainda não concluiu — com prejuízo destacado. Só o dono vê, nunca mostrar custo nem lucro pro cliente.";

@@ -729,7 +729,7 @@ D.contas=Array.isArray(D.contas)?D.contas.filter(c=>c&&typeof c==="object"&&Stri
 D.fiados=Array.isArray(D.fiados)?D.fiados.filter(c=>c&&typeof c==="object"&&String(c.cliente||"").trim()&&+c.valor>0&&/^\d{4}-\d{2}-\d{2}$/.test(String(c.vencimento||""))).slice(-1000).map(c=>{const valor=Math.round(Math.min(1000000,+c.valor)*100)/100,recebido=Math.round(Math.min(valor,Math.max(0,+c.recebido||0))*100)/100;return{uid:String(c.uid||"").slice(0,80)||("fi"+Math.random().toString(36).slice(2,12)),id:c.id!=null&&+c.id>0?+c.id:null,cliente:String(c.cliente).trim().slice(0,80),tel:String(c.tel||"").replace(/\D/g,"").slice(0,11),descricao:String(c.descricao||"").trim().slice(0,120),valor,recebido,vencimento:c.vencimento,quitado_em:recebido>=valor&&/^\d{4}-\d{2}-\d{2}$/.test(String(c.quitado_em||""))?c.quitado_em:null,obs:String(c.obs||"").trim().slice(0,200),pendente:c.pendente?1:0}}):[];
 D.lembretes=Array.isArray(D.lembretes)?D.lembretes.filter(c=>c&&typeof c==="object"&&String(c.titulo||"").trim()&&isFinite(Date.parse(String(c.quando||"")))).slice(-1000).map(c=>({uid:String(c.uid||"").slice(0,80)||("lem"+Math.random().toString(36).slice(2,12)),id:c.id!=null&&+c.id>0?+c.id:null,titulo:String(c.titulo).trim().slice(0,120),obs:String(c.obs||"").trim().slice(0,300),quando:new Date(Date.parse(c.quando)).toISOString(),urgente:c.urgente?1:0,feito:c.feito?1:0,feito_em:c.feito&&isFinite(Date.parse(String(c.feito_em||"")))?new Date(Date.parse(c.feito_em)).toISOString():null,pendente:c.pendente?1:0})):[];
 D.meta=Math.min(1e7,Math.max(0,+D.meta||0));D.metaAvisada=typeof D.metaAvisada==="string"?D.metaAvisada:"";
-D.comissao=comissaoNorm(D.comissao);D.custoKm=custoKmNorm(D.custoKm);
+D.comissao=comissaoNorm(D.comissao);D.custoKm=custoKmNorm(D.custoKm);D.taxaCartao=taxaCartaoNorm(D.taxaCartao);
 D.fluxoSaldo=D.fluxoSaldo!=null&&+D.fluxoSaldo>=0&&+D.fluxoSaldo<=1000000?Math.round(+D.fluxoSaldo*100)/100:null;D.fluxoSaldoEm=/^\d{4}-\d{2}-\d{2}$/.test(String(D.fluxoSaldoEm||""))?D.fluxoSaldoEm:null;D.fluxoAvisado=typeof D.fluxoAvisado==="string"?D.fluxoAvisado:"";
 const minT=t=>{const m=String(t||"").match(/^(\d{1,2}):(\d{2})$/);return m?+m[1]*60+ +m[2]:null};
 const fmtH=t=>{const v=minT(t);if(v===null)return t||"";const h=Math.floor(v/60),m=v%60;return h+"h"+(m?String(m).padStart(2,"0"):"")};
@@ -1087,7 +1087,7 @@ const uso=credDesc(),max=credMax();
 return `<div class="card" style="margin-top:8px;border-color:var(--ok)"><b>💳 Crédito da loja: ${R(sal)}</b><p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut);margin:4px 0">Saldo no seu WhatsApp, de devolução/troca/troco. Use tudo ou só uma parte — o servidor confere e baixa na hora do pedido.</p><label style="display:flex;gap:8px;align-items:center;font-size:calc(14px*var(--fs,1));font-weight:750"><input type="checkbox" ${CRED.usar?"checked":""} onchange="CRED.usar=this.checked;render()" style="width:auto;margin:0">Usar meu crédito neste pedido</label>${CRED.usar?`<label style="display:block;font-size:calc(11px*var(--fs,1));color:var(--mut);margin-top:8px">Quanto usar (máximo ${R(max)})<input type="number" step="0.01" min="0" max="${max}" value="${CRED.valor===""?max.toFixed(2):CRED.valor}" onchange="CRED.valor=this.value;render()" style="margin:4px 0 0"></label><p style="font-size:calc(12.5px*var(--fs,1));color:var(--ok);font-weight:750;margin-top:6px">Usando ${R(uso)} de crédito${total()<=0?" · pedido zerado 🎉":" · falta pagar "+R(total())} · sobra ${R(sal-uso)} de saldo</p>`:""}</div>`}
 function credConta(){if(!SB.on)return "";credBuscar();const sal=credSaldo();
 return `<div class="card" style="margin-top:14px"><b>💳 Meu crédito na loja</b><p style="font-size:calc(13px*var(--fs,1));color:var(--mut);margin:4px 0">Saldo de devolução, troca ou troco, guardado no seu WhatsApp. No fechamento do pedido você escolhe quanto usar.</p>${sal==null?`<p style="font-size:calc(13px*var(--fs,1))">Preencha seu WhatsApp acima pra ver o saldo.</p>`:`<p style="font-size:calc(22px*var(--fs,1));font-weight:900">${R(sal)}</p>${sal>0?`<button class="cta s" onclick="go('home')">🛒 Usar no próximo pedido</button>`:`<p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut)">Sem saldo agora. Devolveu ou trocou um material? Pede pra loja deixar o valor como crédito aqui.</p>`}${CRED.extrato.length?`<p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin-top:10px"><b>Últimos movimentos</b></p>${CRED.extrato.map(m=>`<div class="row"><span style="font-size:calc(12.5px*var(--fs,1))">${m.tipo==="uso"?"🛒 Usado no pedido"+(m.numero?" #"+m.numero:""):m.tipo==="devolucao"?"↩️ "+(m.motivo&&m.motivo.indexOf("Devolução do pedido")===0?"Devolução de item":"Devolução do cancelamento")+(m.numero?" do pedido #"+m.numero:""):m.tipo==="ajuste"?"✏️ Ajuste da loja":"💳 Crédito lançado"}${m.motivo&&m.tipo!=="uso"?" · "+esc(m.motivo):""}<br><small style="color:var(--mut)">${new Date(m.criado).toLocaleDateString("pt-BR")}</small></span><b style="color:${+m.valor>=0?"var(--ok)":"var(--bad)"}">${+m.valor>=0?"+":"−"} ${R(Math.abs(+m.valor))}</b></div>`).join("")}`:""}`}</div>`}
-const go=v=>{if(v!=="a_ped"&&typeof CANC!=="undefined"&&!CANC.n)CANC.msg="";if(v!=="orders"&&typeof SOLDEV_MSG!=="undefined")SOLDEV_MSG="";if(v==="sair"){admin=false;try{simLimpar()}catch(e){}try{fornLimpar()}catch(e){}EST_SEEN=null;PARADO_SEEN=null;SOLDEV_SEEN=null;try{CONTAS_SEEN=null;CONTAS_EDIT=null;CONTAS_MSG=""}catch(e){}try{FIADO_SEEN=null;FIADO_EDIT=null;FIADO_BAIXA=null;FIADO_MSG=""}catch(e){}try{LEM_SEEN=null;LEM_EDIT=null;LEM_MSG=""}catch(e){}try{BUSCA={q:"",tipo:"tudo",focar:false};BUSCA_RES=[]}catch(e){}try{D.confEstoque=null;D.confHist=[];CONF.msg="";CONF.ultima=null;CONF_HIST_CARREGADO=false}catch(e){}if(typeof SB!=="undefined"&&SB.on){D.custos={};D.concorrentes={};D.validades={};D.precoHist={};D.contas=[];D.fiados=[];D.lembretes=[];D.confHist=[];D.fluxoSaldo=null;D.fluxoSaldoEm=null;D.comissao={valor:0,nome:"",desde:"",acertos:[]};D.custoKm={comb:0,manut:0,veiculo:"",precoLitro:0,kmLitro:0,em:0};try{FLUXO_MSG="";COMISSAO_MSG="";CUSTOKM_MSG=""}catch(e){}try{CUSTO_CARREGADO=false;CONC_CARREGADO=false;VAL_CARREGADO=false;VAL_SEEN=null;try{PRECO_HIST_CARREGADO=false;PRECO_SEEN=null}catch(e){}CONTAS_CARREGADO=false;FIADO_CARREGADO=false;LEM_CARREGADO=false;CONF_HIST_CARREGADO=false}catch(e){}try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}}v="home"}if(v!=="a_vend"&&typeof META_MSG!=="undefined")META_MSG="";if(v==="a_busca"&&view!=="a_busca")try{BUSCA.focar=true}catch(e){}view=v;render();scrollTo(0,0)};
+const go=v=>{if(v!=="a_ped"&&typeof CANC!=="undefined"&&!CANC.n)CANC.msg="";if(v!=="orders"&&typeof SOLDEV_MSG!=="undefined")SOLDEV_MSG="";if(v==="sair"){admin=false;try{simLimpar()}catch(e){}try{fornLimpar()}catch(e){}EST_SEEN=null;PARADO_SEEN=null;SOLDEV_SEEN=null;try{CONTAS_SEEN=null;CONTAS_EDIT=null;CONTAS_MSG=""}catch(e){}try{FIADO_SEEN=null;FIADO_EDIT=null;FIADO_BAIXA=null;FIADO_MSG=""}catch(e){}try{LEM_SEEN=null;LEM_EDIT=null;LEM_MSG=""}catch(e){}try{BUSCA={q:"",tipo:"tudo",focar:false};BUSCA_RES=[]}catch(e){}try{D.confEstoque=null;D.confHist=[];CONF.msg="";CONF.ultima=null;CONF_HIST_CARREGADO=false}catch(e){}if(typeof SB!=="undefined"&&SB.on){D.custos={};D.concorrentes={};D.validades={};D.precoHist={};D.contas=[];D.fiados=[];D.lembretes=[];D.confHist=[];D.fluxoSaldo=null;D.fluxoSaldoEm=null;D.comissao={valor:0,nome:"",desde:"",acertos:[]};D.custoKm={comb:0,manut:0,veiculo:"",precoLitro:0,kmLitro:0,em:0};D.taxaCartao={pct:0,fixa:0,mensal:0,nome:"",em:0};try{FLUXO_MSG="";COMISSAO_MSG="";CUSTOKM_MSG="";TAXAC_MSG=""}catch(e){}try{CUSTO_CARREGADO=false;CONC_CARREGADO=false;VAL_CARREGADO=false;VAL_SEEN=null;try{PRECO_HIST_CARREGADO=false;PRECO_SEEN=null}catch(e){}CONTAS_CARREGADO=false;FIADO_CARREGADO=false;LEM_CARREGADO=false;CONF_HIST_CARREGADO=false}catch(e){}try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}}v="home"}if(v!=="a_vend"&&typeof META_MSG!=="undefined")META_MSG="";if(v==="a_busca"&&view!=="a_busca")try{BUSCA.focar=true}catch(e){}view=v;render();scrollTo(0,0)};
 function chg(id,d){const p=D.prods.find(x=>x.id===id),q=(cart[id]||0)+d;if(q<=0)delete cart[id];else if(q<=p.est)cart[id]=q;render()}
 const step=p=>{const q=cart[p.id]||0;return q?`<div class="st"><button onclick="chg(${p.id},-1)">−</button><b>${q}</b><button onclick="chg(${p.id},1)">+</button></div>`:`<button class="add" onclick="chg(${p.id},1)">+</button>`};
 const isFav=id=>(D.fav||[]).includes(id);
@@ -2122,7 +2122,8 @@ return h+"</div>"}
 // Backup dos dados do dono (Area da loja > Ajustes): baixa um arquivo
 // .json pra guardar com catalogo (com custo/concorrente/validade),
 // contas, fiados, lembretes, aniversarios, credito da loja,
-// conferencias, meta/fluxo/comissao/custo por km e as configuracoes da loja.
+// conferencias, meta/fluxo/comissao/custo por km/taxa de cartao e as
+// configuracoes da loja.
 // NUNCA entra senha/PIN, chave da IA nem token: backupLimpar tira
 // qualquer campo com esse nome, em qualquer nivel do arquivo.
 let BACKUP_MSG="",BACKUP_BUSY=false;
@@ -2146,7 +2147,7 @@ app:"Obra Go",tipo:"backup-do-dono",versao:1,gerado_em:new Date().toISOString(),
 aviso:"Arquivo do dono: tem custo, conta, fiado e telefone de cliente. Guarde em lugar seguro e nao mande pra cliente. Nao tem senha, PIN, chave da IA nem token.",
 configuracoes_loja:D.cfg||{},
 dono:{meta_mensal:backupRd(D.meta),fluxo_saldo:D.fluxoSaldo!=null?backupRd(D.fluxoSaldo):null,
-fluxo_saldo_em:D.fluxoSaldoEm||null,comissao_entrega:comissaoNorm(D.comissao),custo_km_entrega:custoKmNorm(D.custoKm)},
+fluxo_saldo_em:D.fluxoSaldoEm||null,comissao_entrega:comissaoNorm(D.comissao),custo_km_entrega:custoKmNorm(D.custoKm),taxa_cartao:taxaCartaoNorm(D.taxaCartao)},
 produtos,
 contas_a_pagar:D.contas||[],fiados:D.fiados||[],lembretes:D.lembretes||[],
 aniversarios:extra.aniversarios||(typeof ANIV_LOJA!=="undefined"?ANIV_LOJA:[]),
@@ -2504,8 +2505,10 @@ if(r.dono.comissao_entrega!==undefined)
 D.comissao=comissaoNorm(r.dono.comissao_entrega);
 if(r.dono.custo_km_entrega!==undefined)
 D.custoKm=custoKmNorm(r.dono.custo_km_entrega);
+if(r.dono.taxa_cartao!==undefined)
+D.taxaCartao=taxaCartaoNorm(r.dono.taxa_cartao);
 if(await pushMeta())cfgOk=true;
-else falhas.push("meta/saldo do fluxo/comissão/custo por km (ficaram neste aparelho)")}
+else falhas.push("meta/saldo do fluxo/comissão/custo por km/taxa de cartão (ficaram neste aparelho)")}
 try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}
 if(cfgOk)feito.push("configurações da loja e do dono")}
 const rstLista=async(lista,chave,pushFn,rotulo)=>{
@@ -2812,10 +2815,10 @@ mesNome:["janeiro","fevereiro","março","abril","maio","junho","julho","agosto",
 pct:valor>0?total/valor*100:0,falta,batida:valor>0&&total>=valor,
 esperado:valor*dia/diasMes,projecao:dia>0?total/dia*diasMes:0,
 porDia:diasRestantes>0?falta/diasRestantes:falta,chave:ano+"-"+(mes+1)+":"+valor}}
-async function pushMeta(){try{await api("config_dono",{m:"POST",b:{id:1,dados:{metaMensal:D.meta,fluxoSaldo:D.fluxoSaldo!=null?D.fluxoSaldo:null,fluxoSaldoEm:D.fluxoSaldoEm||null,comissaoEntrega:comissaoNorm(D.comissao),custoKmEntrega:custoKmNorm(D.custoKm)}},prefer:"resolution=merge-duplicates,return=minimal"});return true}catch(e){return false}}
+async function pushMeta(){try{await api("config_dono",{m:"POST",b:{id:1,dados:{metaMensal:D.meta,fluxoSaldo:D.fluxoSaldo!=null?D.fluxoSaldo:null,fluxoSaldoEm:D.fluxoSaldoEm||null,comissaoEntrega:comissaoNorm(D.comissao),custoKmEntrega:custoKmNorm(D.custoKm),taxaCartao:taxaCartaoNorm(D.taxaCartao)}},prefer:"resolution=merge-duplicates,return=minimal"});return true}catch(e){return false}}
 async function loadMeta(){try{const r=await api("config_dono?select=dados&id=eq.1");
-if(r&&r[0]&&r[0].dados&&(r[0].dados.metaMensal!=null||r[0].dados.fluxoSaldo!==undefined||r[0].dados.comissaoEntrega!==undefined||r[0].dados.custoKmEntrega!==undefined)){if(r[0].dados.metaMensal!=null)D.meta=Math.min(1e7,Math.max(0,+r[0].dados.metaMensal||0));if(r[0].dados.fluxoSaldo!==undefined){D.fluxoSaldo=r[0].dados.fluxoSaldo!=null&&+r[0].dados.fluxoSaldo>=0?Math.round(+r[0].dados.fluxoSaldo*100)/100:null;D.fluxoSaldoEm=/^\d{4}-\d{2}-\d{2}$/.test(String(r[0].dados.fluxoSaldoEm||""))?r[0].dados.fluxoSaldoEm:null}if(r[0].dados.comissaoEntrega!==undefined)D.comissao=comissaoNorm(r[0].dados.comissaoEntrega);if(r[0].dados.custoKmEntrega!==undefined)D.custoKm=custoKmNorm(r[0].dados.custoKmEntrega);try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}if((r[0].dados.comissaoEntrega===undefined&&D.comissao.valor>0)||(r[0].dados.custoKmEntrega===undefined&&custoKmTotal()>0))await pushMeta()}
-else if(D.meta>0||D.fluxoSaldo!=null||D.comissao.valor>0||custoKmTotal()>0)await pushMeta()}catch(e){}}
+if(r&&r[0]&&r[0].dados&&(r[0].dados.metaMensal!=null||r[0].dados.fluxoSaldo!==undefined||r[0].dados.comissaoEntrega!==undefined||r[0].dados.custoKmEntrega!==undefined||r[0].dados.taxaCartao!==undefined)){if(r[0].dados.metaMensal!=null)D.meta=Math.min(1e7,Math.max(0,+r[0].dados.metaMensal||0));if(r[0].dados.fluxoSaldo!==undefined){D.fluxoSaldo=r[0].dados.fluxoSaldo!=null&&+r[0].dados.fluxoSaldo>=0?Math.round(+r[0].dados.fluxoSaldo*100)/100:null;D.fluxoSaldoEm=/^\d{4}-\d{2}-\d{2}$/.test(String(r[0].dados.fluxoSaldoEm||""))?r[0].dados.fluxoSaldoEm:null}if(r[0].dados.comissaoEntrega!==undefined)D.comissao=comissaoNorm(r[0].dados.comissaoEntrega);if(r[0].dados.custoKmEntrega!==undefined)D.custoKm=custoKmNorm(r[0].dados.custoKmEntrega);if(r[0].dados.taxaCartao!==undefined)D.taxaCartao=taxaCartaoNorm(r[0].dados.taxaCartao);try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}if((r[0].dados.comissaoEntrega===undefined&&D.comissao.valor>0)||(r[0].dados.custoKmEntrega===undefined&&custoKmTotal()>0)||(r[0].dados.taxaCartao===undefined&&taxaCartaoAtiva()))await pushMeta()}
+else if(D.meta>0||D.fluxoSaldo!=null||D.comissao.valor>0||custoKmTotal()>0||taxaCartaoAtiva())await pushMeta()}catch(e){}}
 async function salvarMeta(v){const bruto=v!=null?v:(document.getElementById("metaIn")||{}).value,
 txt=String(bruto==null?"":bruto).trim(),n=parseFloat(txt.includes(",")?txt.replace(/\./g,"").replace(",","."):txt);
 if(isNaN(n)||n<0||n>1e7){META_MSG='<div class="err">Digite um valor válido pra meta (ex.: 20000). Zero apaga a meta.</div>';render();return}
@@ -9532,6 +9535,329 @@ ${r.ativo?`<a class="cta w" target="_blank" rel="noopener" href="https://wa.me/?
 <button class="cta s" onclick="exportCSVcustoKm()">📥 Planilha do custo por km (CSV)</button>`:""}</div>`}
 // CUSTO_KM_ENTREGA_FIM
 
+// TAXA_CARTAO_INICIO
+// Custo da taxa de cartao pro dono (so o dono): quanto a maquininha
+// comeu das vendas no cartao no periodo. A configuracao (% da
+// maquininha, taxa fixa por venda e mensalidade/aluguel opcionais,
+// nome da maquininha) fica na tabela privada config_dono
+// (dados.taxaCartao, cliente nao le); no aparelho fica em
+// D.taxaCartao, apagado ao sair da area da loja quando o servidor
+// esta ligado. Comeca desligado (tudo zero). Conta os pedidos
+// concluidos (entregues/retirados) pela data da conclusao, igual ao
+// Fechamento de caixa: a base da taxa e o total do pedido, que e o
+// valor passado na maquininha (credito da loja ja fica fora dele).
+// Cancelado fora; Pix concluido mas nao pago fora e avisado. O app
+// nao separa debito de credito, entao e uma % so (se a maquininha
+// cobra diferente, o dono poe a media). Devolucao de venda no
+// cartao aparece a parte: a taxa geralmente nao volta. Cruza com a
+// margem dos pedidos no cartao (custo cadastrado hoje) pra mostrar
+// quanto da margem a taxa comeu, e compara com Pix (que no app tem
+// 5% de desconto pro cliente) e dinheiro (sem taxa).
+let TAXAC_PER="mes",TAXAC_MSG="",TAXAC_BUSY=false;
+const tcRd=v=>Math.round((+v||0)*100)/100;
+function taxaCartaoNorm(c){c=c&&typeof c==="object"&&!Array.isArray(c)?c:{};
+return{pct:Math.round(Math.min(30,Math.max(0,+c.pct||0))*100)/100,
+fixa:tcRd(Math.min(100,Math.max(0,+c.fixa||0))),
+mensal:tcRd(Math.min(10000,Math.max(0,+c.mensal||0))),
+nome:String(c.nome||"").trim().slice(0,60),
+em:Math.max(0,+c.em||0)}}
+const taxaCartaoAtiva=c=>{const x=taxaCartaoNorm(c===undefined?D.taxaCartao:c);
+return x.pct>0||x.fixa>0||x.mensal>0};
+const tcPct=v=>v==null||!isFinite(v)?"—":
+String(Math.round(v*100)/100).replace(".",",")+"%";
+function parseTaxaValor(bruto,max){const txt=String(bruto==null?"":bruto).trim();
+if(!txt)return{ok:true,valor:0};
+const n=parseFloat(txt.includes(",")?txt.replace(/\./g,"").replace(",","."):txt);
+if(isNaN(n)||n<0||n>max)return{ok:false,valor:0};
+return{ok:true,valor:Math.round(n*100)/100}}
+function taxaCartaoPeriodo(per,agora){per=per||TAXAC_PER;agora=agora||Date.now();
+const d=new Date(agora),ano=d.getFullYear(),mes=d.getMonth();
+if(per==="mesPass"){const ini=new Date(ano,mes-1,1).getTime(),
+fim=new Date(ano,mes,1).getTime();
+return{ini,fim,rotulo:MESES[(mes+11)%12]+" (mês passado)",meses:1,
+prevIni:new Date(ano,mes-2,1).getTime(),prevFim:ini,
+prevRotulo:MESES[(mes+10)%12],prevMeses:1,dias:Math.round((fim-ini)/864e5)}}
+if(per==="30")return{ini:agora-30*864e5,fim:agora+1,rotulo:"últimos 30 dias",
+meses:1,prevIni:agora-60*864e5,prevFim:agora-30*864e5,
+prevRotulo:"30 dias anteriores",prevMeses:1,dias:30};
+if(per==="tudo")return{ini:0,fim:agora+1,rotulo:"tudo (desde o 1º pedido)",
+meses:null,prevIni:null,prevFim:null,prevRotulo:"",prevMeses:0,dias:null};
+const ini=new Date(ano,mes,1).getTime(),fim=new Date(ano,mes+1,1).getTime();
+return{ini,fim,rotulo:MESES[mes]+" (este mês)",meses:1,
+prevIni:new Date(ano,mes-1,1).getTime(),prevFim:ini,
+prevRotulo:MESES[(mes+11)%12]+" (mês passado)",prevMeses:1,
+dias:d.getDate(),diasMes:new Date(ano,mes+1,0).getDate()}}
+function taxaCartaoStats(ini,fim,meses,agora){agora=agora||Date.now();
+const cfg=taxaCartaoNorm(D.taxaCartao),
+concT=o=>o.concT||((o.st||0)>=3?(o.t||0):0),
+lista=(D.orders||[]).filter(o=>!cancelado(o)&&(o.st||0)>=3&&
+concT(o)>=ini&&concT(o)<fim).sort((a,b)=>concT(a)-concT(b)),
+formas={pix:{v:0,n:0},card:{v:0,n:0},cash:{v:0,n:0}};
+let pixPendV=0,pixPendN=0,cred=0;
+lista.forEach(o=>{const v=Math.max(0,+o.total||0);cred+=+o.credUsado||0;
+if(o.pay==="pix"&&typeof SB!=="undefined"&&SB.on&&!o.pago){pixPendV+=v;pixPendN++}
+else if(formas[o.pay]){formas[o.pay].v+=v;formas[o.pay].n++}
+else{formas.cash.v+=v;formas.cash.n++}});
+const cartao=lista.filter(o=>o.pay==="card"),
+linhas=cartao.map(o=>{const bruto=Math.max(0,+o.total||0),
+taxaPctV=bruto*cfg.pct/100,taxaVar=taxaPctV+cfg.fixa;
+return{o,t:concT(o),bruto:tcRd(bruto),taxaPctV:tcRd(taxaPctV),
+taxaFixaV:cfg.fixa,taxaVar:tcRd(taxaVar),liquidoVar:tcRd(bruto-taxaVar),
+efetivaVar:bruto>0?taxaVar/bruto*100:null}}),
+bruto=linhas.reduce((a,x)=>a+x.bruto,0),
+taxaPctValor=linhas.reduce((a,x)=>a+x.taxaPctV,0),
+taxaFixaValor=cartao.length*cfg.fixa,
+mesesUsados=meses!=null?meses:(lista.length?
+Math.max(1,Math.ceil((concT(lista[lista.length-1])-
+concT(lista[0])+1)/(30.44*864e5))):0),
+mensalValor=cfg.mensal*mesesUsados,
+taxaTotal=taxaPctValor+taxaFixaValor+mensalValor,
+liquido=bruto-taxaTotal,
+totalFormas=formas.pix.v+formas.card.v+formas.cash.v,
+nFormas=formas.pix.n+formas.card.n+formas.cash.n;
+let lucro=0,receitaCom=0,receitaMerc=0,comLucroN=0;
+cartao.forEach(o=>{try{const m=margemPedido(o);
+if(m&&m.lucro!=null){lucro+=m.lucro;receitaCom+=m.receitaCom;
+receitaMerc+=m.receita;comLucroN++}}catch(e){}});
+let devV=0,devN=0;
+(D.orders||[]).forEach(o=>{if(o.pay!=="card"||cancelado(o))return;
+devLista(o).forEach(dv=>{if(dv.em>=ini&&dv.em<fim){devN++;devV+=+dv.valor||0}})});
+const emAnd=(D.orders||[]).filter(o=>!cancelado(o)&&(o.st||0)<3&&o.pay==="card"),
+emAndV=emAnd.reduce((a,o)=>a+Math.max(0,+o.total||0),0),
+ticket=cartao.length?bruto/cartao.length:0,
+fixaPorVenda=cfg.fixa+(cartao.length?mensalValor/cartao.length:0),
+ticketCompensa=meta=>fixaPorVenda>0&&cfg.pct<meta?
+fixaPorVenda/((meta-cfg.pct)/100):null,
+t5=ticketCompensa(5),t1=ticketCompensa(1);
+return{cfg,ativo:taxaCartaoAtiva(cfg),lista,formas,totalFormas,nFormas,
+pixPendV:tcRd(pixPendV),pixPendN,cred:tcRd(cred),
+n:cartao.length,bruto:tcRd(bruto),linhas,
+taxaPctValor:tcRd(taxaPctValor),taxaFixaValor:tcRd(taxaFixaValor),
+mesesUsados,mensalValor:tcRd(mensalValor),taxaTotal:tcRd(taxaTotal),
+liquido:tcRd(liquido),efetiva:bruto>0?taxaTotal/bruto*100:null,
+ticket:tcRd(ticket),taxaPorVenda:cartao.length?tcRd(taxaTotal/cartao.length):0,
+participacao:totalFormas>0?bruto/totalFormas*100:null,
+lucro:comLucroN?tcRd(lucro):null,comLucroN,
+coberturaCusto:receitaMerc>0?Math.min(100,receitaCom/receitaMerc*100):null,
+lucroDepois:comLucroN?tcRd(lucro-taxaTotal):null,
+taxaSobreLucro:comLucroN&&lucro>0?taxaTotal/lucro*100:null,
+pixSimBruto:tcRd(bruto*0.95),pixSimDif:tcRd(liquido-bruto*0.95),
+fixaPorVenda:tcRd(fixaPorVenda),ticketCompensa5:t5?tcRd(t5):null,
+ticketCompensa1:t1?tcRd(t1):null,
+repassePct:cfg.pct>0&&cfg.pct<100?cfg.pct/(100-cfg.pct)*100:null,
+cobrarTicket:ticket>0&&cfg.pct<100?
+tcRd((ticket+cfg.fixa)/(1-cfg.pct/100)):null,
+pequenas:t5?linhas.filter(x=>x.bruto<t5):[],
+maior:linhas.length?[...linhas].sort((a,b)=>b.bruto-a.bruto)[0]:null,
+menor:linhas.length?[...linhas].sort((a,b)=>a.bruto-b.bruto)[0]:null,
+devV:tcRd(devV),devN,emAndN:emAnd.length,emAndV:tcRd(emAndV),
+emAndTaxa:tcRd(emAndV*cfg.pct/100+emAnd.length*cfg.fixa)}}
+function taxaCartaoCalc(per,agora){per=per||TAXAC_PER;agora=agora||Date.now();
+const pp=taxaCartaoPeriodo(per,agora),
+r=taxaCartaoStats(pp.ini,pp.fim,pp.meses,agora),
+prev=pp.prevIni==null?null:
+taxaCartaoStats(pp.prevIni,pp.prevFim,pp.prevMeses,agora),
+proj=per==="mes"&&pp.dias>0&&pp.diasMes>pp.dias?{
+bruto:tcRd(r.bruto/pp.dias*pp.diasMes),
+taxa:tcRd((r.taxaPctValor+r.taxaFixaValor)/pp.dias*pp.diasMes+
+r.mensalValor)}:null;
+return{...r,per,rotulo:pp.rotulo,prev,prevRotulo:pp.prevRotulo,proj,
+dias:pp.dias}}
+function taxaCartaoLeitura(r){const L=[];
+if(!r.ativo)return L;
+if(!r.n){L.push(r.mensalValor>0?
+"🚨 Nenhuma venda no cartão no período, mas a mensalidade de "+
+R(r.mensalValor)+" comeu do mesmo jeito — sem passar cartão, ela é só custo.":
+"Sem venda no cartão no período: a taxa não comeu nada. Quando passar a 1ª, ela entra aqui.");
+return L}
+L.push("💳 A maquininha comeu "+R(r.taxaTotal)+" de "+R(r.bruto)+
+" no cartão ("+tcPct(r.efetiva)+" efetivo, "+R(r.taxaPorVenda)+
+" por venda) — sobrou "+R(r.liquido)+" líquido.");
+if(r.participacao!=null)L.push("📊 Cartão é "+tcPct(r.participacao)+
+" do recebido no período ("+r.n+" de "+r.nFormas+" pedido(s) concluído(s)).");
+if(r.efetiva!=null&&r.efetiva<5)L.push("✅ Mesmo com a taxa, o cartão saiu mais barato que o desconto de 5% do Pix: nas mesmas vendas, no Pix você daria ≈"+
+R(r.bruto*0.05)+" de desconto contra "+R(r.taxaTotal)+
+" de taxa (conta aproximada, sem separar o frete).");
+else if(r.efetiva!=null)L.push("⚠️ A taxa efetiva ("+tcPct(r.efetiva)+
+") passou dos 5% de desconto do Pix: nessas vendas, Pix teria deixado ≈"+
+R(-r.pixSimDif)+" a mais no bolso (conta aproximada). Vale empurrar Pix no fechamento ou renegociar a maquininha.");
+if(r.lucro!=null&&r.taxaSobreLucro!=null)L.push(
+(r.taxaSobreLucro>=50?"🚨 ":"💰 ")+"A taxa comeu "+
+tcPct(r.taxaSobreLucro)+" do lucro bruto das vendas no cartão ("+
+R(r.lucro)+" → "+R(r.lucroDepois)+" depois da taxa"+
+(r.coberturaCusto!=null&&r.coberturaCusto<99.5?
+", cobertura de custo "+tcPct(r.coberturaCusto):"")+").");
+else if(r.lucro!=null&&r.lucro<=0)L.push("🚨 As vendas no cartão já estavam sem lucro bruto ("+
+R(r.lucro)+") antes da taxa — depois dela, "+R(r.lucroDepois)+
+". Rever custo/preço antes de culpar a maquininha.");
+if(r.ticketCompensa5)L.push("🎯 Com taxa fixa/mensalidade, o ticket que compensa (taxa efetiva até 5%) é a partir de "+
+R(r.ticketCompensa5)+" — seu ticket médio no cartão é "+R(r.ticket)+
+(r.pequenas.length?"; "+r.pequenas.length+" venda(s) ficaram abaixo disso, onde o fixo pesa mais.":"."));
+if(r.repassePct!=null)L.push("🏷️ Pra repassar a % sem perder: cobrar "+
+tcPct(r.repassePct)+" a mais no cartão (ex.: pra receber "+R(r.ticket)+
+" líquido, passar "+R(r.cobrarTicket)+" na maquininha).");
+if(r.devN)L.push("↩️ Teve "+r.devN+" devolução(ões) de venda no cartão no período ("+
+R(r.devV)+") — a taxa daquelas vendas geralmente não volta da maquininha.");
+return L}
+function taxaCartaoPreview(){const g=id=>document.getElementById(id),
+p=parseTaxaValor(g("tc_pct")?g("tc_pct").value:"",30),
+f=parseTaxaValor(g("tc_fixa")?g("tc_fixa").value:"",100),
+el=g("tc_preview");if(!el)return;
+el.textContent=(p.ok&&f.ok)?
+"Numa venda de R$ 100,00 no cartão: taxa de "+
+R(100*p.valor/100+f.valor)+" · sobra "+R(100-100*p.valor/100-f.valor)+
+" (sem contar a mensalidade).":"valor inválido"}
+async function salvarTaxaCartao(){if(TAXAC_BUSY)return;
+const g=id=>document.getElementById(id),
+pct=parseTaxaValor(g("tc_pct").value,30),
+fixa=parseTaxaValor(g("tc_fixa").value,100),
+mensal=parseTaxaValor(g("tc_mensal").value,10000);
+if(!pct.ok||!fixa.ok||!mensal.ok){
+TAXAC_MSG='<div class="err">Valor inválido: a % vai como <b>3,99</b>, a fixa e a mensalidade como <b>0,50</b> / <b>49,90</b> (zero ou vazio desliga aquela parte).</div>';
+render();return}
+D.taxaCartao=taxaCartaoNorm({pct:pct.valor,fixa:fixa.valor,
+mensal:mensal.valor,nome:g("tc_nome").value,em:Date.now()});
+try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}
+TAXAC_BUSY=true;render();
+let ok=true;if(typeof SB!=="undefined"&&SB.on&&SB.tok)ok=await pushMeta();
+TAXAC_BUSY=false;
+const r=taxaCartaoCalc();
+TAXAC_MSG='<div class="safe">💳 '+(r.ativo?
+"Taxa de cartão salva: <b>"+tcPct(r.cfg.pct)+"</b>"+
+(r.cfg.fixa>0?" + "+R(r.cfg.fixa)+" por venda":"")+
+(r.cfg.mensal>0?" + "+R(r.cfg.mensal)+" de mensalidade":"")+
+(r.cfg.nome?" ("+esc(r.cfg.nome)+")":"")+"."+
+(r.n?" Em "+esc(r.rotulo)+", a maquininha já comeu <b>"+
+R(r.taxaTotal)+"</b> de "+R(r.bruto)+" no cartão.":"")
+:"Taxa de cartão desligada. Liga de novo quando quiser.")+
+(ok?" Só você vê isso.":
+" <b>Salvei neste aparelho, mas não consegui mandar pro servidor</b> — confere a internet e salva de novo pra valer nos outros aparelhos.")+
+'</div>';render()}
+function taxaCartaoTxt(r){r=r||taxaCartaoCalc();
+const L=["💳 *Custo da taxa de cartão Obra Go* (só pra você — não manda pro cliente 😉)",
+"🗓️ "+r.rotulo,""];
+if(!r.ativo){L.push("Taxa de cartão desligada.",
+"Define a % da maquininha em Área da loja > Vendas > Custo da taxa de cartão.");
+if(r.n)L.push("💳 Vendas no cartão no período: "+R(r.bruto)+" ("+r.n+" pedido(s)) — sem a % cadastrada não dá pra saber quanto a maquininha comeu.");
+return L.join("\n")}
+L.push("⚙️ Maquininha"+(r.cfg.nome?" "+r.cfg.nome:"")+": "+tcPct(r.cfg.pct)+
+(r.cfg.fixa>0?" + "+R(r.cfg.fixa)+" por venda":"")+
+(r.cfg.mensal>0?" + "+R(r.cfg.mensal)+"/mês de mensalidade":""));
+if(!r.n){L.push("Nenhuma venda no cartão concluída no período.",
+r.mensalValor>0?"🚨 Mas a mensalidade de "+R(r.mensalValor)+" comeu do mesmo jeito.":null,
+"💠 Pix: "+R(r.formas.pix.v)+" ("+r.formas.pix.n+") · 💵 Dinheiro/local: "+
+R(r.formas.cash.v)+" ("+r.formas.cash.n+")");
+return L.filter(x=>x!=null).join("\n")}
+L.push("💳 Cartão bruto: "+R(r.bruto)+" ("+r.n+" venda(s), ticket médio "+R(r.ticket)+")",
+"🧾 Taxa que comeu: *"+R(r.taxaTotal)+"* ("+tcPct(r.efetiva)+" efetivo · "+
+R(r.taxaPorVenda)+" por venda)",
+"   % da maquininha: "+R(r.taxaPctValor)+
+(r.taxaFixaValor>0?" · fixa: "+R(r.taxaFixaValor):"")+
+(r.mensalValor>0?" · mensalidade: "+R(r.mensalValor):""),
+"✅ *Sobra líquida do cartão: "+R(r.liquido)+"*",
+"📊 Recebido no período: 💠 Pix "+R(r.formas.pix.v)+" ("+r.formas.pix.n+
+") · 💳 Cartão "+R(r.bruto)+" ("+r.n+") · 💵 Dinheiro/local "+
+R(r.formas.cash.v)+" ("+r.formas.cash.n+")"+
+(r.participacao!=null?" — cartão é "+tcPct(r.participacao)+" do total":""),
+r.pixPendN?"⏳ Pix concluído mas não pago fora da conta: "+R(r.pixPendV)+" ("+r.pixPendN+")":null,
+r.cred>0?"🎟️ Crédito da loja usado no período: "+R(r.cred)+" (não passa na maquininha)":null,
+r.lucro!=null?"💰 Lucro bruto das vendas no cartão: "+R(r.lucro)+
+" → depois da taxa: "+R(r.lucroDepois)+
+(r.taxaSobreLucro!=null?" (taxa = "+tcPct(r.taxaSobreLucro)+" do lucro)":"")+
+(r.coberturaCusto!=null&&r.coberturaCusto<99.5?" · cobertura de custo "+tcPct(r.coberturaCusto):""):null,
+r.ticketCompensa5?"🎯 Ticket que compensa (efetiva até 5%): a partir de "+R(r.ticketCompensa5):null,
+r.repassePct!=null?"🏷️ Pra repassar a %: cobrar "+tcPct(r.repassePct)+" a mais no cartão":null,
+r.proj?"🔮 Projeção do mês nesse ritmo: cartão ≈ "+R(r.proj.bruto)+" · taxa ≈ "+R(r.proj.taxa):null,
+r.prev&&r.prev.n?"📊 "+r.prevRotulo+": cartão "+R(r.prev.bruto)+" · taxa "+R(r.prev.taxaTotal)+" ("+tcPct(r.prev.efetiva)+") · sobrou "+R(r.prev.liquido):null,
+r.emAndN?"📦 Cartão ainda em andamento (não concluído): "+R(r.emAndV)+" em "+r.emAndN+" pedido(s) · taxa prevista ≈ "+R(r.emAndTaxa):null,
+"","🔎 Leitura rápida:");
+taxaCartaoLeitura(r).forEach(x=>L.push("• "+x));
+return L.filter(x=>x!=null).join("\n")}
+async function copiarTaxaCartao(b){try{
+await navigator.clipboard.writeText(taxaCartaoTxt());
+b.textContent="✅ Copiado!"}catch(e){
+b.textContent="Não consegui copiar 😕"}}
+function exportCSVtaxaCartao(){const r=taxaCartaoCalc(),
+esc2=v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"',
+num=v=>v==null?"":String(tcRd(v)).replace(".",","),
+lin=[["tipo","pedido","cliente","concluido_em","forma","bruto",
+"taxa_pct_valor","taxa_fixa","taxa_total_venda","liquido",
+"taxa_efetiva_pct","credito_loja","observacao"].join(";")];
+r.linhas.forEach(x=>lin.push(["venda_cartao",x.o.n,esc2(x.o.cli),
+esc2(tempoDataHora(x.t)),"cartao",num(x.bruto),num(x.taxaPctV),
+num(x.taxaFixaV),num(x.taxaVar),num(x.liquidoVar),
+x.efetivaVar==null?"":String(Math.round(x.efetivaVar*100)/100).replace(".",","),
+num(x.o.credUsado),esc2(r.ticketCompensa5&&x.bruto<r.ticketCompensa5?
+"abaixo do ticket que compensa":"")].join(";")));
+[["pix",r.formas.pix],["dinheiro_local",r.formas.cash]].forEach(([nome,f])=>{
+if(f.n)lin.push(["resumo_forma","","",esc2(r.rotulo),nome,num(f.v),
+"0","0","0",num(f.v),"0","",esc2(f.n+" pedido(s) concluído(s) sem taxa de maquininha")].join(";"))});
+lin.push(["resumo_cartao","","",esc2(r.rotulo),"cartao",num(r.bruto),
+num(r.taxaPctValor),num(r.taxaFixaValor),num(r.taxaTotal),num(r.liquido),
+r.efetiva==null?"":String(Math.round(r.efetiva*100)/100).replace(".",","),
+num(r.cred),esc2(r.n+" venda(s) · ticket médio "+R(r.ticket)+
+" · mensalidade no período "+R(r.mensalValor)+
+(r.lucro!=null?" · lucro bruto "+R(r.lucro)+" → "+R(r.lucroDepois)+" depois da taxa":""))].join(";"));
+if(r.prev&&r.prev.n)lin.push(["resumo_anterior","","",esc2(r.prevRotulo),
+"cartao",num(r.prev.bruto),num(r.prev.taxaPctValor),
+num(r.prev.taxaFixaValor),num(r.prev.taxaTotal),num(r.prev.liquido),
+r.prev.efetiva==null?"":String(Math.round(r.prev.efetiva*100)/100).replace(".",","),
+"",esc2(r.prev.n+" venda(s) no cartão")].join(";"));
+lin.push(["config","","","","cartao",
+String(r.cfg.pct).replace(".",","),num(r.cfg.fixa),num(r.cfg.mensal),
+"","","",esc2((r.cfg.nome||"")+" · % + fixa por venda + mensalidade")].join(";"));
+const blob=new Blob(["\ufeff"+lin.join("\n")],
+{type:"text/csv;charset=utf-8"}),a=document.createElement("a");
+a.href=URL.createObjectURL(blob);
+a.download="taxa-cartao-"+TAXAC_PER+".csv";a.click();
+setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+function taxaCartaoCard(){const r=taxaCartaoCalc(),txt=taxaCartaoTxt(r),
+leitura=taxaCartaoLeitura(r),
+veredito=!r.ativo?"":
+!r.n?'<span class="tag">sem cartão no período</span>':
+r.efetiva!=null&&r.efetiva>=5?'<span class="tag bad">⚠️ taxa acima dos 5% do Pix</span>':
+'<span class="tag ok">✅ taxa abaixo dos 5% do Pix</span>';
+return `<div class="card" style="border-color:${r.ativo&&r.efetiva!=null&&r.efetiva>=5?"var(--bad)":"var(--pri)"}"><b>💳 Custo da taxa de cartão</b> <span class="tag">${esc(r.rotulo)}</span> <span class="tag">só você vê</span> ${veredito}
+<div class="chips" style="margin-top:8px">${[["mes","Este mês"],["mesPass","Mês passado"],["30","30 dias"],["tudo","Tudo"]].map(x=>`<button class="chip ${TAXAC_PER===x[0]?"on":""}" onclick="TAXAC_PER='${x[0]}';render()">${x[1]}</button>`).join("")}</div>
+<p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:2px 0 6px">Quanto a <b>maquininha comeu</b> das vendas no cartão: <b>% + taxa fixa por venda + mensalidade</b> (fixa e mensalidade opcionais), sobre os pedidos <b>concluídos</b> do período — a base é o total do pedido, que é o valor passado na maquininha (crédito da loja já fica fora). Começa <b>desligado</b> e fica guardado só na sua área da loja — o cliente <b>nunca</b> vê. O app não separa débito de crédito: se a maquininha cobra diferente, põe a <b>média</b>.</p>
+<div id="tc_msg">${TAXAC_MSG}</div>
+${!r.ativo?`<p style="font-size:calc(13px*var(--fs,1));color:var(--mut)">Desligado por enquanto.${r.n?` Em ${esc(r.rotulo)} você já passou <b>${R(r.bruto)}</b> no cartão em ${r.n} venda(s) (ticket médio ${R(r.ticket)}) — põe a % da sua maquininha aqui embaixo (ex.: <b>3,99</b>) que eu mostro quanto ela comeu e quanto sobrou.`:` Põe a % da sua maquininha aqui embaixo (ex.: <b>3,99</b>) que, quando passar cartão, eu mostro quanto ela comeu e quanto sobrou.`}</p>`
+:!r.n?`<div class="row"><span>⚙️ Maquininha${r.cfg.nome?" · "+esc(r.cfg.nome):""}<br><small style="color:var(--mut)">${tcPct(r.cfg.pct)}${r.cfg.fixa>0?" + "+R(r.cfg.fixa)+" por venda":""}${r.cfg.mensal>0?" + "+R(r.cfg.mensal)+"/mês":""}</small></span><b>${tcPct(r.cfg.pct)}</b></div>
+<p style="font-size:calc(13px*var(--fs,1));color:var(--mut)">Nenhuma venda no cartão concluída em ${esc(r.rotulo)} ainda.${r.mensalValor>0?` <b style="color:var(--bad)">Mas a mensalidade de ${R(r.mensalValor)} comeu do mesmo jeito</b> — sem passar cartão, ela é só custo.`:" Assim que marcar um pedido no cartão como entregue/retirado, ele entra aqui."}</p>
+<div class="row"><span>💠 Pix · ${r.formas.pix.n} pedido(s)</span><b>${R(r.formas.pix.v)}</b></div>
+<div class="row"><span>💵 Dinheiro/local · ${r.formas.cash.n} pedido(s)</span><b>${R(r.formas.cash.v)}</b></div>`
+:`<div class="row"><span>⚙️ Maquininha${r.cfg.nome?" · "+esc(r.cfg.nome):""}<br><small style="color:var(--mut)">${tcPct(r.cfg.pct)}${r.cfg.fixa>0?" + "+R(r.cfg.fixa)+" por venda":""}${r.cfg.mensal>0?" + "+R(r.cfg.mensal)+"/mês de mensalidade":""}</small></span><b>${tcPct(r.cfg.pct)}</b></div>
+<div class="row"><span>💳 Cartão bruto · ${r.n} venda(s)<br><small style="color:var(--mut)">ticket médio ${R(r.ticket)}${r.participacao!=null?" · "+tcPct(r.participacao)+" do recebido no período":""}${r.maior?" · maior "+R(r.maior.bruto)+" (#"+r.maior.o.n+")":""}</small></span><b>${R(r.bruto)}</b></div>
+<div class="row"><span>🧾 <b>Taxa que comeu</b><br><small style="color:var(--mut)">% ${R(r.taxaPctValor)}${r.taxaFixaValor>0?" + fixa "+R(r.taxaFixaValor):""}${r.mensalValor>0?" + mensalidade "+R(r.mensalValor):""} · ${R(r.taxaPorVenda)} por venda</small></span><b style="color:var(--bad)">−${R(r.taxaTotal)} · ${tcPct(r.efetiva)}</b></div>
+<div class="row" style="border-top:1.5px solid var(--bd);margin-top:4px;padding-top:8px"><span><b>✅ Sobra líquida do cartão</b><br><small style="color:var(--mut)">bruto − taxa · é o que a maquininha te devolve</small></span><b style="color:var(--ok);flex-shrink:0;margin-left:8px">${R(r.liquido)}</b></div>
+<div class="row"><span>📊 Contra Pix e dinheiro no período<br><small style="color:var(--mut)">💠 Pix ${R(r.formas.pix.v)} (${r.formas.pix.n}) — sem taxa, mas com 5% de desconto pro cliente · 💵 Dinheiro/local ${R(r.formas.cash.v)} (${r.formas.cash.n}) — sem taxa nem desconto</small></span><b style="text-align:right">cartão ${tcPct(r.efetiva)}<br><small style="color:var(--mut)">de custo efetivo</small></b></div>
+${r.lucro!=null?`<div class="row"><span>💰 Lucro bruto das vendas no cartão → depois da taxa<br><small style="color:var(--mut)">${r.comLucroN} de ${r.n} venda(s) com custo cadastrado${r.coberturaCusto!=null&&r.coberturaCusto<99.5?" · cobertura "+tcPct(r.coberturaCusto)+" (parcial)":""}${r.taxaSobreLucro!=null?" · a taxa é "+tcPct(r.taxaSobreLucro)+" do lucro":""}</small></span><span style="text-align:right"><b>${R(r.lucro)}</b><br><b style="color:${r.lucroDepois>=0?"var(--ok)":"var(--bad)"}">→ ${R(r.lucroDepois)}</b></span></div>`:`<p style="font-size:calc(12px*var(--fs,1));color:var(--mut)">💰 Cadastra o <b>custo</b> dos produtos em Produtos (campo 💰) que eu mostro aqui quanto da <b>margem</b> das vendas no cartão a taxa comeu.</p>`}
+${r.ticketCompensa5?`<div class="row"><span>🎯 Ticket que compensa<br><small style="color:var(--mut)">a partir daí a taxa efetiva fica até 5% (o desconto do Pix)${r.ticketCompensa1?" · até 1% de peso do fixo: "+R(r.ticketCompensa1):""}${r.pequenas.length?" · ⚠️ "+r.pequenas.length+" venda(s) abaixo disso":""}</small></span><b>${R(r.ticketCompensa5)}</b></div>`:""}
+${r.repassePct!=null?`<div class="row"><span>🏷️ Pra repassar a % sem perder<br><small style="color:var(--mut)">pra receber o ticket médio de ${R(r.ticket)} líquido, passar ${R(r.cobrarTicket)} na maquininha</small></span><b>cobrar +${tcPct(r.repassePct)}</b></div>`:""}
+${r.proj?`<div class="row"><span>🔮 Projeção do mês nesse ritmo<br><small style="color:var(--mut)">cartão ≈ ${R(r.proj.bruto)} até o fim do mês</small></span><b>taxa ≈ ${R(r.proj.taxa)}</b></div>`:""}
+${r.prev&&r.prev.n?`<div class="row"><span>📊 ${esc(r.prevRotulo)}<br><small style="color:var(--mut)">cartão ${R(r.prev.bruto)} · ${r.prev.n} venda(s) · sobrou ${R(r.prev.liquido)}</small></span><b>taxa ${R(r.prev.taxaTotal)} · ${tcPct(r.prev.efetiva)}</b></div>`:""}
+${r.emAndN?`<div class="row"><span>📦 Cartão ainda em andamento<br><small style="color:var(--mut)">${r.emAndN} pedido(s) não concluído(s) — entra quando entregar/retirar</small></span><b>${R(r.emAndV)} · taxa ≈ ${R(r.emAndTaxa)}</b></div>`:""}
+${r.pixPendN?`<div class="row"><span>⏳ Pix concluído mas não pago (fora da conta)</span><b style="color:var(--bad)">${R(r.pixPendV)} · ${r.pixPendN}</b></div>`:""}
+<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:10px 0 2px">🔎 Leitura rápida</p>
+${leitura.map(x=>`<p style="font-size:calc(12.5px*var(--fs,1));margin:2px 0">${esc(x)}</p>`).join("")}
+<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:10px 0 2px">💳 Últimas vendas no cartão</p>
+${[...r.linhas].slice(-5).reverse().map(x=>`<div class="row" style="align-items:flex-start"><span>#${x.o.n} · ${esc(x.o.cli)}<br><small style="color:var(--mut)">${tempoDataHora(x.t)} · bruto ${R(x.bruto)} · taxa −${R(x.taxaVar)} (${tcPct(x.efetivaVar)})${r.ticketCompensa5&&x.bruto<r.ticketCompensa5?" · ⚠️ abaixo do ticket que compensa":""}</small></span><span style="display:flex;gap:6px;align-items:center;flex-shrink:0"><b style="color:var(--ok)">${R(x.liquidoVar)}</b><button class="chip" onclick="irPedidoTempo(${x.o.n})">Ver pedido</button></span></div>`).join("")}
+${r.n>5?`<p style="font-size:calc(12px*var(--fs,1));color:var(--mut)">…e mais ${r.n-5} venda(s) no cartão (todas na planilha CSV).</p>`:""}`}
+<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:12px 0 2px">${r.ativo?"⚙️ Ajustar taxa de cartão":"➕ Ligar taxa de cartão"}</p>
+<div style="display:flex;gap:8px;flex-wrap:wrap">
+<label style="font-size:calc(11px*var(--fs,1));color:var(--mut);flex:1;min-width:110px">💳 Taxa da maquininha (%)<input id="tc_pct" type="text" inputmode="decimal" placeholder="Ex.: 3,99" value="${r.cfg.pct>0?String(r.cfg.pct).replace(".",","):""}" oninput="taxaCartaoPreview()" style="margin:4px 0 0"></label>
+<label style="font-size:calc(11px*var(--fs,1));color:var(--mut);flex:1;min-width:110px">Taxa fixa por venda (R$, opcional)<input id="tc_fixa" type="text" inputmode="decimal" placeholder="Ex.: 0,50" value="${r.cfg.fixa>0?String(r.cfg.fixa).replace(".",","):""}" oninput="taxaCartaoPreview()" style="margin:4px 0 0"></label>
+<label style="font-size:calc(11px*var(--fs,1));color:var(--mut);flex:1;min-width:110px">Mensalidade/aluguel (R$/mês, opcional)<input id="tc_mensal" type="text" inputmode="decimal" placeholder="Ex.: 49,90" value="${r.cfg.mensal>0?String(r.cfg.mensal).replace(".",","):""}" style="margin:4px 0 0"></label>
+<label style="font-size:calc(11px*var(--fs,1));color:var(--mut);flex:2;min-width:150px">Maquininha (opcional)<input id="tc_nome" type="text" maxlength="60" placeholder="Ex.: Maquininha da loja" value="${esc(r.cfg.nome)}" style="margin:4px 0 0"></label></div>
+<p style="font-size:calc(12.5px*var(--fs,1));margin-top:6px" id="tc_preview">Numa venda de R$ 100,00 no cartão: taxa de ${R(100*r.cfg.pct/100+r.cfg.fixa)} · sobra ${R(100-100*r.cfg.pct/100-r.cfg.fixa)} (sem contar a mensalidade).</p>
+<button class="cta s" ${TAXAC_BUSY?"disabled":""} onclick="salvarTaxaCartao()">${TAXAC_BUSY?"Salvando…":r.ativo?"💾 Salvar taxa de cartão":"💳 Ligar taxa de cartão"}</button>
+<p style="font-size:calc(11.5px*var(--fs,1));color:var(--mut);margin-top:4px">Zero em tudo desliga. Mudar a taxa recalcula o período inteiro pelo valor novo (não guarda a taxa antiga de cada venda). Se a mensalidade já está lançada em Contas a pagar, deixa ela zerada aqui pra não contar duas vezes no fechamento do mês.</p>
+${D.orders.length>=500?'<p style="font-size:calc(11.5px*var(--fs,1));color:var(--mut);margin-top:6px">⚠️ Conta feita com os 500 pedidos mais recentes carregados no app.</p>':""}
+${r.ativo?`<a class="cta w" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(txt)}">📤 Mandar taxa de cartão no WhatsApp</a>
+<button class="cta s" onclick="copiarTaxaCartao(this)">📋 Copiar custo da taxa de cartão</button>
+<button class="cta s" onclick="exportCSVtaxaCartao()">📥 Planilha da taxa de cartão (CSV)</button>`:""}</div>`}
+// TAXA_CARTAO_FIM
+
 // PONTO_EQUILIBRIO_INICIO
 // Ponto de equilibrio do mes pro dono (so o dono): quanto precisa
 // vender no mes pra empatar. De um lado, as contas fixas que vencem
@@ -10501,7 +10827,7 @@ v.forEach(o=>{pm[o.pay]+=vendaLiquida(o);md[o.modo]++;o.it.forEach(x=>{const liq
 const top=Object.entries(rv).sort((a,b)=>b[1]-a[1]).slice(0,5),
 dias=[...Array(7)].map((_,i)=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-6+i);const a=d.getTime(),b=a+864e5;return{l:["D","S","T","Q","Q","S","S"][d.getDay()],s:D.orders.filter(o=>o.t>=a&&o.t<b&&ok(o)).reduce((x,o)=>x+vendaLiquida(o),0)}}),mx=Math.max(1,...dias.map(d=>d.s)),
 txt="Resumo de vendas: "+R(t)+" em "+v.length+" pedidos";
-return `<section><h2>Vendas</h2>${caixaCard()}${fechMesCard()}${equilCard()}${metaCard()}${lemCard()}${contasCard()}${fiadoCard()}${fluxoCard()}${comissaoCard()}${relEntCard()}${custoKmCard()}${margemCard()}${margemPedCard()}${margemCliCard()}${precoRealCard()}${simCard()}${concCard()}${abcCard()}${juntosCard()}${relSemanalCard()}${horarioPicoCard()}${vendasBairroCard()}${tempoEntregaCard()}${produtoParadoCard()}${fornecedorCard()}${giroCard()}${ticketCard()}${sazonCard()}${devAlertaCard()}${devResumoCard()}${rankingClientesCard()}${clientesCard()}
+return `<section><h2>Vendas</h2>${caixaCard()}${fechMesCard()}${equilCard()}${metaCard()}${lemCard()}${contasCard()}${fiadoCard()}${fluxoCard()}${comissaoCard()}${relEntCard()}${custoKmCard()}${taxaCartaoCard()}${margemCard()}${margemPedCard()}${margemCliCard()}${precoRealCard()}${simCard()}${concCard()}${abcCard()}${juntosCard()}${relSemanalCard()}${horarioPicoCard()}${vendasBairroCard()}${tempoEntregaCard()}${produtoParadoCard()}${fornecedorCard()}${giroCard()}${ticketCard()}${sazonCard()}${devAlertaCard()}${devResumoCard()}${rankingClientesCard()}${clientesCard()}
 <div class="chips">${[["1","Hoje"],["7","7 dias"],["30","30 dias"],["all","Tudo"]].map(x=>`<button class="chip ${vp===x[0]?"on":""}" onclick="vp='${x[0]}';render()">${x[1]}</button>`).join("")}</div>
 <div class="promo">Total vendido<br><span style="font-size:calc(28px*var(--fs,1));font-weight:900">${R(t)}</span><small>${v.length} pedidos · ticket médio ${R(v.length?t/v.length:0)}</small></div>
 <div class="card"><b>Últimos 7 dias</b><div style="display:flex;gap:6px;align-items:flex-end;height:90px;margin-top:10px">${dias.map(d=>`<div style="flex:1;text-align:center;font-size:calc(10px*var(--fs,1));color:var(--mut)"><div style="background:var(--pri);border-radius:6px 6px 0 0;height:${Math.round(d.s/mx*64)}px;min-height:2px"></div>${d.l}</div>`).join("")}</div></div>
@@ -10518,7 +10844,7 @@ a.href=URL.createObjectURL(blob);a.download=nome||"vendas-obra-go.csv";a.click()
 
 async function api(path,opt={}){const h={apikey:SB.key,"Content-Type":"application/json"};if(SB.tok)h.Authorization="Bearer "+SB.tok;if(opt.prefer)h.Prefer=opt.prefer;
 const r=await fetch(SB.url+"/rest/v1/"+path,{method:opt.m||"GET",headers:h,body:opt.b?JSON.stringify(opt.b):undefined});
-if(r.status===401&&SB.tok){SB.tok=null;admin=false;D.custos={};D.concorrentes={};D.validades={};D.precoHist={};D.contas=[];D.fiados=[];D.lembretes=[];D.confHist=[];D.fluxoSaldo=null;D.fluxoSaldoEm=null;D.comissao={valor:0,nome:"",desde:"",acertos:[]};D.custoKm={comb:0,manut:0,veiculo:"",precoLitro:0,kmLitro:0,em:0};try{COMISSAO_MSG="";CUSTOKM_MSG=""}catch(e){}CUSTO_CARREGADO=false;CONC_CARREGADO=false;VAL_CARREGADO=false;VAL_SEEN=null;try{PRECO_HIST_CARREGADO=false;PRECO_SEEN=null}catch(e){}try{CONTAS_CARREGADO=false;CONTAS_SEEN=null;FIADO_CARREGADO=false;FIADO_SEEN=null;LEM_CARREGADO=false;LEM_SEEN=null;CONF_HIST_CARREGADO=false}catch(e){}view="conta";render();throw new Error("401")}
+if(r.status===401&&SB.tok){SB.tok=null;admin=false;D.custos={};D.concorrentes={};D.validades={};D.precoHist={};D.contas=[];D.fiados=[];D.lembretes=[];D.confHist=[];D.fluxoSaldo=null;D.fluxoSaldoEm=null;D.comissao={valor:0,nome:"",desde:"",acertos:[]};D.custoKm={comb:0,manut:0,veiculo:"",precoLitro:0,kmLitro:0,em:0};D.taxaCartao={pct:0,fixa:0,mensal:0,nome:"",em:0};try{COMISSAO_MSG="";CUSTOKM_MSG="";TAXAC_MSG=""}catch(e){}CUSTO_CARREGADO=false;CONC_CARREGADO=false;VAL_CARREGADO=false;VAL_SEEN=null;try{PRECO_HIST_CARREGADO=false;PRECO_SEEN=null}catch(e){}try{CONTAS_CARREGADO=false;CONTAS_SEEN=null;FIADO_CARREGADO=false;FIADO_SEEN=null;LEM_CARREGADO=false;LEM_SEEN=null;CONF_HIST_CARREGADO=false}catch(e){}view="conta";render();throw new Error("401")}
 const t=await r.text();if(!r.ok)throw new Error(r.status+":"+t.slice(0,500));return t?JSON.parse(t):null}
 async function loadPub(silencioso){try{const [p,c,av,top,juntos]=await Promise.all([api("produtos?select=*&order=id"),api("config?select=dados&id=eq.1"),api("avaliacoes?select=estrelas").catch(()=>[]),api("rpc/mais_vendidos",{m:"POST",b:{}}).catch(()=>null),api("rpc/produtos_juntos",{m:"POST",b:{}}).catch(()=>null)]);
 if(Array.isArray(top)){const mapa={};top.forEach(x=>{if(x&&x.produto_id!=null)mapa[x.produto_id]={pos:+x.posicao||0,q:+x.vendido||0}});D.topVend={em:Date.now(),mapa}}if(Array.isArray(juntos)){D.juntosCache={em:Date.now(),pares:juntos.filter(x=>x&&x.a_id!=null&&x.b_id!=null).map(x=>({a:+x.a_id,b:+x.b_id,n:+x.pedidos||0,pa:+x.pedidos_a||0,pb:+x.pedidos_b||0}))}}if(av&&av.length)D.aval={m:av.reduce((a,x)=>a+x.estrelas,0)/av.length,q:av.length};
@@ -10701,6 +11027,7 @@ if(/fluxo de caixa|saldo previsto|vai faltar dinheiro|dia que aperta|previs[aã]
 if(/pre[çc]o realizado|por quanto (realmente )?(saiu|vendi)|desconto m[ée]dio (dado|por produto)|produto que s[óo] (sai|vende) com desconto|saiu abaixo do custo/.test(tl))return "🏷️ O preço realizado por produto fica na área da loja: Vendas > Preço realizado por produto (logo depois de Margem por cliente) — lá o dono vê, por período (7/30/90 dias ou tudo, pela data do pedido), por quanto cada produto realmente saiu por unidade já com os descontos rateados igual à margem, o desconto médio dado, a comparação com tabela/Pix/atacado de hoje, quem só sai com desconto e quem saiu abaixo do custo, com WhatsApp/copiar/CSV. Só o dono vê, nunca mostrar desconto médio nem custo pro cliente.";
 if(/margem (do|por|de cada) cliente|lucro (do|por|de cada) cliente|cliente no preju[ií]zo|cliente que (só )?compra no preju/.test(tl))return "👥 A margem por cliente fica na área da loja: Vendas > Margem por cliente (logo depois de Margem por pedido) — lá o dono vê, por período (7/30/90 dias ou tudo, pela data da conclusão), o lucro bruto e a margem média de cada cliente pelo WhatsApp, a cobertura de custo, quem está no prejuízo, só compra no prejuízo ou com margem baixa, e quem mais deixa lucro, com WhatsApp/copiar/CSV. Só o dono vê, nunca mostrar custo nem lucro pro cliente.";
 if(/margem (do|por|de cada) pedido|lucro (do|por|de cada) pedido|pedido no preju[ií]zo|quanto lucrei (nesse|neste|no) pedido/.test(tl))return "🧾 A margem por pedido fica na área da loja: Vendas > Margem por pedido (logo depois de Custo e margem) — lá o dono vê, por período (7/30/90 dias ou tudo, pela data da conclusão), o lucro bruto de cada pedido concluído pelo custo cadastrado, a cobertura de custo, a margem média, o lucro médio por pedido, quem ficou no prejuízo ou com margem baixa e o maior lucro, com WhatsApp/copiar/CSV. No cartão de cada pedido em Pedidos também aparece a margem — prevista, se ainda não concluiu — com prejuízo destacado. Só o dono vê, nunca mostrar custo nem lucro pro cliente.";
+if(/taxa (de|do|da) cart[aã]o|taxa da maquininha|quanto a maquininha (cobra|come)|custo da maquininha|maquininha (t[aá]|esta) (comendo|cobrando)/.test(tl))return "💳 O custo da taxa de cartão fica na área da loja: Vendas > Custo da taxa de cartão (logo depois do Custo da entrega por km) — lá o dono define a % da maquininha (começa desligado, só ele vê, com taxa fixa por venda e mensalidade opcionais) e o app mostra quanto a taxa comeu das vendas no cartão no mês/período, quanto sobrou líquido contra Pix e dinheiro, quanto da margem ela levou e o ticket que compensa, com WhatsApp/copiar/CSV. Nunca mostrar a taxa pro cliente.";
 if(/custo (da entrega )?(por|do) km|combust[ií]vel|manuten[çc][ãa]o (da moto|do carro|do ve[ií]culo)|frete (t[áa]|esta) pagando|quanto custa (rodar|a entrega)|custo da rua/.test(tl))return "⛽ O custo da entrega por km fica na área da loja: Vendas > Custo da entrega por km (logo depois do Relatório de entregas) — lá o dono define combustível + manutenção em R$ por km (começa desligado, só ele vê, com calculadora pelo preço do litro e consumo) e o app cruza com os km rodados e o frete cobrado do período: quanto a rua custou (ida e volta), quanto o frete cobriu, a sobra ou falta depois da comissão e se o frete por km está pagando a rua, com WhatsApp/copiar/CSV.";
 if(/relat[óo]rio de entregas|km rodados|quantas entregas|entregas (de )?(hoje|da semana|do m[êe]s)|recebido no local/.test(tl))return "🚚 O relatório de entregas fica na área da loja: Vendas > Relatório de entregas (logo depois da Comissão de entrega) — lá o dono fecha a conta com o entregador por hoje, esta semana, este mês ou mês passado: entregas feitas, km rodados, tempo médio até entregar, frete cobrado, quanto foi recebido no local por forma de pagamento (cartão + dinheiro), comissão gerada, já acertada e quanto falta acertar, com WhatsApp/copiar/CSV.";
 if(/comiss[aã]o|acerto (do|com o) entregador|pagar (o )?entregador/.test(tl))return "🛵 A comissão de entrega fica na área da loja: Vendas > Comissão de entrega — lá o dono define quanto paga por entrega concluída (começa desligado, valor guardado só na área do dono), vê o total de hoje, deste mês e do mês passado, quanto falta acertar com o entregador e lança o acerto como conta a pagar em 1 toque (ou marca como já pago direto). Retirada na loja não gera comissão.";

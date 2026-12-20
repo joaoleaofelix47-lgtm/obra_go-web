@@ -3624,6 +3624,149 @@ ${D.orders.length>=500?'<p style="font-size:calc(11.5px*var(--fs,1));color:var(-
 <button class="cta s" onclick="copiarPontualidade(this)">📋 Copiar pontualidade</button>
 <button class="cta s" onclick="exportCSVpontualidade()">📥 Planilha de pontualidade (CSV)</button></div>`}
 // PONTUALIDADE_FIM
+// HISTORICO_JANELAS_INICIO
+// Historico de ocupacao das janelas pro dono em Vendas (so o dono):
+// quantos pedidos cada janela (manha 8h-12h / tarde 13h-18h) teve
+// nos ultimos 7/30 dias corridos (terminando hoje, hoje ainda
+// enchendo), pela data agendada (hoje/amanha a partir da criacao,
+// igual rota/pontualidade), cancelado fora da ocupacao e contado a
+// parte. Mostra media/mediana/maximo por janela, dia e janela mais
+// cheios, por dia da semana, lista dia a dia e sugestao de
+// capacidade: o menor limite que teria atendido cerca de 90% dos
+// dias com movimento (dias sem nenhum agendado nao puxam a
+// sugestao pra baixo), comparado com o limite atual dos Ajustes.
+// Pedido pra amanha (futuro) e sem agendamento ficam fora e sao
+// contados a parte. So leitura dos pedidos carregados, sem banco.
+let JAN_HIST_PER="30",JAN_HIST_TODOS=false;
+const JAN_HIST_DIAS=["domingo","segunda","terça","quarta","quinta","sexta","sábado"];
+const janHistISO=t=>{const d=new Date(t);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+const janHistData=t=>{const d=new Date(t);return String(d.getDate()).padStart(2,"0")+"/"+String(d.getMonth()+1).padStart(2,"0")};
+const janHistMediana=l=>{if(!l.length)return 0;const o=[...l].sort((a,b)=>a-b),n=o.length;return n%2?o[(n-1)/2]:(o[n/2-1]+o[n/2])/2};
+function janHistInfo(per,agora){per=per||JAN_HIST_PER;agora=agora||Date.now();
+const dias=per==="7"?7:30,hoje=new Date(agora);hoje.setHours(0,0,0,0);
+const iniD=new Date(hoje);iniD.setDate(iniD.getDate()-(dias-1));
+const ini=iniD.getTime(),fim=hoje.getTime()+86400000;
+const listaDias=[];for(let i=0;i<dias;i++){const d=new Date(iniD);d.setDate(d.getDate()+i);
+const mk=p=>({data:janHistISO(d.getTime()),t:d.getTime(),dow:d.getDay(),per:p,n:0,entrega:0,retirada:0,cancelados:0,concluidos:0,pendentes:0,valor:0});
+listaDias.push({data:janHistISO(d.getTime()),t:d.getTime(),dow:d.getDay(),manha:mk("manha"),tarde:mk("tarde")})}
+const porData={};listaDias.forEach(d=>porData[d.data]=d);
+let semAg=0,semAgCanc=0,futuros=0;
+(D.orders||[]).forEach(o=>{const q=typeof rotaQuando==="function"?rotaQuando(o):null;
+if(!q){if(+o.t>=ini&&+o.t<fim){if(cancelado(o))semAgCanc++;else semAg++}return}
+const d=new Date(q.t);d.setHours(0,0,0,0);const t=d.getTime();
+if(t>=fim){if(!cancelado(o))futuros++;return}
+if(t<ini)return;const dia=porData[janHistISO(t)];if(!dia)return;
+const s=capPeriodo(o.ag)==="tarde"?dia.tarde:dia.manha;
+if(cancelado(o)){s.cancelados++;return}
+s.n++;s.valor+=+o.total||0;if(o.modo==="entrega")s.entrega++;else s.retirada++;
+if((+o.st||0)>=3)s.concluidos++;else s.pendentes++});
+listaDias.forEach(d=>{d.total=d.manha.n+d.tarde.n;d.cancelados=d.manha.cancelados+d.tarde.cancelados});
+const ativos=listaDias.filter(d=>d.total>0);
+const grupo=p=>{const slots=listaDias.map(d=>d[p]),counts=slots.map(s=>s.n),
+countsAtivos=ativos.map(d=>d[p].n),total=counts.reduce((a,b)=>a+b,0),
+maxSlot=slots.slice().sort((a,b)=>b.n-a.n||b.t-a.t)[0],
+ordenados=[...countsAtivos].sort((a,b)=>a-b),
+sugestao=total&&ordenados.length?Math.max(1,ordenados[Math.ceil(ordenados.length*0.9)-1]):null,
+atual=capJanelaCfg()[p];
+return{per:p,rotulo:p==="tarde"?"tarde (13h–18h)":"manhã (8h–12h)",slots,total,
+media:total/dias,mediaAtivo:ativos.length?total/ativos.length:0,
+medianaAtivo:janHistMediana(countsAtivos),maxSlot,max:maxSlot?maxSlot.n:0,
+diasCom:counts.filter(n=>n>0).length,diasAtivos:ativos.length,
+sugestao,cobertura:sugestao==null?0:countsAtivos.filter(n=>n<=sugestao).length/Math.max(1,countsAtivos.length)*100,
+atual,diasCheios:atual>0?counts.filter(n=>n>=atual).length:0,
+diasQuase:atual>0?counts.filter(n=>n<atual&&n>=Math.ceil(atual*0.8)).length:0,
+entrega:slots.reduce((a,s)=>a+s.entrega,0),retirada:slots.reduce((a,s)=>a+s.retirada,0),
+cancelados:slots.reduce((a,s)=>a+s.cancelados,0),
+concluidos:slots.reduce((a,s)=>a+s.concluidos,0),pendentes:slots.reduce((a,s)=>a+s.pendentes,0),
+valor:slots.reduce((a,s)=>a+s.valor,0)}};
+const manha=grupo("manha"),tarde=grupo("tarde");
+const janelaCheia=[...manha.slots,...tarde.slots].sort((a,b)=>b.n-a.n||b.t-a.t)[0];
+const diaCheio=listaDias.slice().sort((a,b)=>b.total-a.total||b.t-a.t)[0];
+const porDow=[1,2,3,4,5,6,0].map(dow=>{const l=listaDias.filter(d=>d.dow===dow);
+return{dow,rotulo:JAN_HIST_DIAS[dow],ocorrencias:l.length,
+mediaManha:l.length?l.reduce((a,d)=>a+d.manha.n,0)/l.length:0,
+mediaTarde:l.length?l.reduce((a,d)=>a+d.tarde.n,0)/l.length:0,
+mediaTotal:l.length?l.reduce((a,d)=>a+d.total,0)/l.length:0,
+maxTotal:l.length?Math.max(...l.map(d=>d.total)):0}}).filter(x=>x.ocorrencias>0);
+const fds=listaDias.filter(d=>d.dow===0||d.dow===6),semana=listaDias.filter(d=>d.dow>=1&&d.dow<=5);
+const mediaDe=l=>l.length?l.reduce((a,d)=>a+d.total,0)/l.length:0;
+return{per,dias,ini,fim,listaDias,ativos,manha,tarde,janelaCheia,diaCheio,porDow,
+total:manha.total+tarde.total,cancelados:manha.cancelados+tarde.cancelados,
+semAg,semAgCanc,futuros,mediaFds:mediaDe(fds),mediaSemana:mediaDe(semana),
+diasFds:fds.length,diasSemana:semana.length,agora}}
+function janHistSugTxt(g){if(g.sugestao==null)return "sem pedido agendado no período pra sugerir capacidade ainda";
+const base="sugestão de "+g.sugestao+" pedido(s) na "+g.rotulo+" (cobre "+Math.round(g.cobertura)+"% dos "+g.diasAtivos+" dia(s) com movimento; maior dia teve "+g.max+")";
+if(!(g.atual>0))return base+" — hoje está sem limite; se quiser limitar, começa por aí em Ajustes > Capacidade por janela";
+if(g.atual<g.sugestao)return base+" — o limite atual ("+g.atual+") está abaixo: encheu em "+g.diasCheios+" dia(s) do período, então cliente já deve ter sido empurrado pra outra janela";
+if(g.atual===g.sugestao)return base+" — o limite atual ("+g.atual+") está alinhado com o histórico ✅ (encheu em "+g.diasCheios+" dia(s), que é o esperado nos dias de pico)";
+if(g.atual>g.max)return base+" — o limite atual ("+g.atual+") tem folga: nunca encheu no período (maior dia: "+g.max+"), dá pra baixar sem apertar ou deixar assim pra pico";
+return base+" — o limite atual ("+g.atual+") está acima da sugestão, com folga na maioria dos dias (encheu em "+g.diasCheios+" dia(s))"}
+function janHistLeitura(r){const out=[];if(!r.total)return out;
+if(r.ativos.length<4)out.push("Amostra pequena: só "+r.ativos.length+" dia(s) com pedido agendado no período — a sugestão ainda balança muito, confere de novo com mais dias.");
+out.push("Janela mais cheia: "+JAN_HIST_DIAS[r.janelaCheia.dow]+" "+janHistData(r.janelaCheia.t)+" de "+(r.janelaCheia.per==="tarde"?"tarde":"manhã")+", com "+r.janelaCheia.n+" pedido(s). Dia inteiro mais cheio: "+JAN_HIST_DIAS[r.diaCheio.dow]+" "+janHistData(r.diaCheio.t)+", com "+r.diaCheio.total+" (🌅 "+r.diaCheio.manha.n+" de manhã · ☀️ "+r.diaCheio.tarde.n+" à tarde).");
+if(r.manha.total&&r.tarde.total){const forte=r.manha.total>=r.tarde.total?r.manha:r.tarde,fraca=forte===r.manha?r.tarde:r.manha;
+out.push("A "+forte.rotulo+" carrega mais: "+forte.total+" de "+r.total+" agendado(s) ("+Math.round(forte.total/r.total*100)+"%), média de "+rankNum1(forte.mediaAtivo)+" por dia com movimento contra "+rankNum1(fraca.mediaAtivo)+" da outra.")}
+if(r.dias===30&&r.mediaSemana>0&&r.mediaFds>0&&Math.abs(r.mediaFds-r.mediaSemana)>=1)
+out.push(r.mediaFds>r.mediaSemana?"Fim de semana pesa mais: média de "+rankNum1(r.mediaFds)+" agendado(s)/dia contra "+rankNum1(r.mediaSemana)+" de segunda a sexta — capacidade maior no sábado/domingo pode ajudar.":"Fim de semana é mais leve: média de "+rankNum1(r.mediaFds)+" agendado(s)/dia contra "+rankNum1(r.mediaSemana)+" de segunda a sexta.");
+out.push("🌅 Manhã: "+janHistSugTxt(r.manha)+".");
+out.push("☀️ Tarde: "+janHistSugTxt(r.tarde)+".");
+if(r.cancelados)out.push("❌ "+r.cancelados+" agendado(s) cancelado(s) no período ficaram fora da ocupação (a vaga foi liberada).");
+return out}
+function janHistTxt(r){r=r||janHistInfo();
+const cab=["🗓️ *Histórico de ocupação das janelas Obra Go* (só pra você — não manda pro cliente 😉)",
+"Últimos "+r.dias+" dias (até hoje, hoje ainda enchendo) · manhã 8h–12h · tarde 13h–18h",""];
+if(!r.total)return cab.concat(["Nenhum pedido agendado no período ainda.",
+r.semAg?"📦 Sem agendamento no período: "+r.semAg+" pedido(s)":null,
+r.futuros?"📅 Agendado pra amanhã em diante: "+r.futuros+" pedido(s) (fora do histórico)":null]).filter(x=>x!=null).join("\n");
+const linG=g=>(g.per==="tarde"?"☀️":"🌅")+" "+g.rotulo+": "+g.total+" pedido(s) · média "+rankNum1(g.media)+"/dia ("+rankNum1(g.mediaAtivo)+" nos "+g.diasAtivos+" dia(s) com movimento, típico "+rankNum1(g.medianaAtivo)+") · maior dia "+g.max+" ("+janHistData(g.maxSlot.t)+") · 🚚 "+g.entrega+" entrega(s) · 🏪 "+g.retirada+" retirada(s)"+(g.cancelados?" · ❌ "+g.cancelados+" cancelado(s)":"")+" · limite atual "+(g.atual>0?g.atual+" (encheu em "+g.diasCheios+" dia(s)"+(g.diasQuase?", quase em "+g.diasQuase:"")+")":"sem limite");
+return cab.concat([
+"🗓️ "+r.total+" pedido(s) agendado(s) em "+r.ativos.length+" dia(s) com movimento de "+r.dias,
+linG(r.manha),linG(r.tarde),
+"🏆 Janela mais cheia: "+JAN_HIST_DIAS[r.janelaCheia.dow]+" "+janHistData(r.janelaCheia.t)+" de "+(r.janelaCheia.per==="tarde"?"tarde":"manhã")+" — "+r.janelaCheia.n+" pedido(s)",
+"🏆 Dia mais cheio: "+JAN_HIST_DIAS[r.diaCheio.dow]+" "+janHistData(r.diaCheio.t)+" — "+r.diaCheio.total+" pedido(s) (🌅 "+r.diaCheio.manha.n+" · ☀️ "+r.diaCheio.tarde.n+")",
+r.semAg?"📦 Sem agendamento no período: "+r.semAg+" pedido(s) (fora da conta das janelas)":null,
+r.futuros?"📅 Pra amanhã em diante: "+r.futuros+" pedido(s) (fora do histórico)":null,"",
+"📅 *Média por dia da semana* (🌅 manhã · ☀️ tarde)",
+...r.porDow.map(d=>"• "+d.rotulo+": 🌅 "+rankNum1(d.mediaManha)+" · ☀️ "+rankNum1(d.mediaTarde)+" (maior dia: "+d.maxTotal+")"),
+"","💡 *Leitura rápida e sugestão de capacidade*",...janHistLeitura(r).map(x=>"• "+x)])
+.filter(x=>x!=null).join("\n")}
+async function copiarJanHist(b){try{await navigator.clipboard.writeText(janHistTxt());b.textContent="Histórico copiado ✓"}catch(e){b.textContent="Não consegui copiar — usa o botão do WhatsApp"}}
+function exportCSVjanHist(){const r=janHistInfo(),esc2=v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"',
+lin=[["data","dia_semana","janela","horario","pedidos","entregas","retiradas","pendentes","concluidos","cancelados","valor_pedidos","limite_atual","sugestao_capacidade"].join(";")];
+r.listaDias.forEach(d=>{[d.manha,d.tarde].forEach(s=>{const g=s.per==="tarde"?r.tarde:r.manha;
+lin.push([s.data,JAN_HIST_DIAS[s.dow],s.per==="tarde"?"tarde":"manha",s.per==="tarde"?"13h-18h":"8h-12h",s.n,s.entrega,s.retirada,s.pendentes,s.concluidos,s.cancelados,String(Math.round(s.valor*100)/100).replace(".",","),g.atual>0?g.atual:"",g.sugestao==null?"":g.sugestao].map((v,i)=>i<4?esc2(v):v).join(";"))})});
+lin.push("");lin.push(["resumo","periodo_dias","dias_com_movimento","agendados","manha_total","tarde_total","manha_sugestao","tarde_sugestao","manha_limite_atual","tarde_limite_atual","sem_agendamento","futuros"].join(";"));
+lin.push(["atual",r.dias,r.ativos.length,r.total,r.manha.total,r.tarde.total,r.manha.sugestao==null?"":r.manha.sugestao,r.tarde.sugestao==null?"":r.tarde.sugestao,r.manha.atual>0?r.manha.atual:"",r.tarde.atual>0?r.tarde.atual:"",r.semAg,r.futuros].join(";"));
+const blob=new Blob(["\ufeff"+lin.join("\n")],{type:"text/csv;charset=utf-8"}),a=document.createElement("a");
+a.href=URL.createObjectURL(blob);a.download="historico-janelas-"+r.dias+"d.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+function janHistCard(){const r=janHistInfo(),txt=janHistTxt(r),maxSlot=Math.max(1,r.janelaCheia?r.janelaCheia.n:0);
+const linhaG=g=>`<div style="margin-top:10px"><div class="row"><span>${g.per==="tarde"?"☀️":"🌅"} <b>Janela da ${g.rotulo}</b></span><b style="color:var(--pri)">${g.total} pedido(s) · média ${rankNum1(g.media)}/dia</b></div>
+<p style="font-size:calc(11.5px*var(--fs,1));color:var(--mut);margin:2px 0 0">${rankNum1(g.mediaAtivo)} por dia com movimento · dia típico ${rankNum1(g.medianaAtivo)} · maior dia <b>${g.max}</b> (${JAN_HIST_DIAS[g.maxSlot.dow]} ${janHistData(g.maxSlot.t)}) · teve pedido em ${g.diasCom} de ${r.dias} dia(s)<br>🚚 ${g.entrega} entrega(s) · 🏪 ${g.retirada} retirada(s) · ${g.concluidos} concluído(s) · ${g.pendentes} pendente(s)${g.cancelados?" · ❌ "+g.cancelados+" cancelado(s) fora da conta":""}<br>Limite atual: <b>${g.atual>0?g.atual+" pedido(s) (encheu em "+g.diasCheios+" dia(s)"+(g.diasQuase?", quase cheia em "+g.diasQuase:"")+")":"sem limite"}</b> · 💡 <b>Sugestão: ${g.sugestao==null?"—":g.sugestao+" pedido(s)"}</b>${g.sugestao!=null?" (cobre "+Math.round(g.cobertura)+"% dos dias com movimento)":""}</p></div>`;
+const diasVis=(JAN_HIST_TODOS?r.listaDias:r.listaDias.slice(-7)).slice().reverse();
+const linhaDia=d=>{const bar=(s,cor)=>`<span style="display:inline-block;vertical-align:middle;width:64px;height:8px;border-radius:99px;background:var(--bd);overflow:hidden"><i style="display:block;height:100%;width:${Math.round(s.n/maxSlot*100)}%;background:${cor}"></i></span>`;
+return `<div class="row" style="align-items:flex-start"><span><b>${janHistData(d.t)}</b> <small style="color:var(--mut)">${JAN_HIST_DIAS[d.dow]}${d.data===janHistISO(Date.now())?" · hoje (ainda enchendo)":""}</small><br><small style="color:var(--mut)">🌅 ${bar(d.manha,"var(--pri)")} ${d.manha.n} &nbsp; ☀️ ${bar(d.tarde,"var(--ok)")} ${d.tarde.n}${d.cancelados?" · ❌ "+d.cancelados:""}</small></span><b>${d.total} pedido(s)</b></div>`};
+return `<div class="card" style="border-color:var(--pri)"><b>🗓️ Histórico de ocupação das janelas</b> <span class="tag">últimos ${r.dias} dias</span> <span class="tag">só você vê</span>${r.total?` <span class="tag ok">${r.total} agendado(s)</span>`:""}
+<div class="chips" style="margin-top:8px">${[["7","7 dias"],["30","30 dias"]].map(x=>`<button class="chip ${JAN_HIST_PER===x[0]?"on":""}" onclick="JAN_HIST_PER='${x[0]}';JAN_HIST_TODOS=false;render()">${x[1]}</button>`).join("")}</div>
+<p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:2px 0 6px">Quantos pedidos cada janela teve nos <b>últimos ${r.dias} dias corridos</b> (terminando hoje — hoje ainda está enchendo), pela <b>data agendada</b>: <b>manhã 8h–12h</b> e <b>tarde 13h–18h</b>, entrega e retirada juntas. Cancelado fica fora da ocupação. A <b>sugestão de capacidade</b> é o menor limite que teria atendido cerca de <b>90% dos dias com movimento</b> — dia sem nenhum agendado não puxa a sugestão pra baixo.</p>
+${r.total?`<div class="row"><span>🏆 <b>Janela mais cheia</b></span><b>${JAN_HIST_DIAS[r.janelaCheia.dow]} ${janHistData(r.janelaCheia.t)} de ${r.janelaCheia.per==="tarde"?"tarde":"manhã"} · ${r.janelaCheia.n} pedido(s)</b></div>
+<div class="row"><span>🏆 <b>Dia inteiro mais cheio</b></span><b>${JAN_HIST_DIAS[r.diaCheio.dow]} ${janHistData(r.diaCheio.t)} · ${r.diaCheio.total} pedido(s) (🌅 ${r.diaCheio.manha.n} · ☀️ ${r.diaCheio.tarde.n})</b></div>
+<div class="row"><span>📅 Dias com movimento</span><b>${r.ativos.length} de ${r.dias} dia(s)</b></div>
+${linhaG(r.manha)}${linhaG(r.tarde)}
+<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:12px 0 2px">📅 Média por dia da semana</p>
+${r.porDow.map(d=>`<div class="row"><span>${d.rotulo} <small style="color:var(--mut)">(${d.ocorrencias}x no período)</small></span><b>🌅 ${rankNum1(d.mediaManha)} · ☀️ ${rankNum1(d.mediaTarde)} · maior dia ${d.maxTotal}</b></div>`).join("")}
+<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:12px 0 2px">🗓️ Dia a dia ${JAN_HIST_TODOS?"(todos os "+r.dias+" dias)":"(últimos 7 dias)"}</p>
+${diasVis.map(linhaDia).join("")}
+${r.dias>7&&!JAN_HIST_TODOS?`<button class="cta s" onclick="JAN_HIST_TODOS=true;render()">Ver todos os ${r.dias} dias</button>`:""}
+<div class="safe" style="margin-top:8px">💡 <b>Leitura rápida e sugestão:</b><br>${janHistLeitura(r).map(x=>"• "+esc(x)).join("<br>")}</div>`:
+`<p style="font-size:calc(13px*var(--fs,1));color:var(--mut)">Nenhum pedido agendado nos últimos ${r.dias} dias ainda. Assim que entrar pedido pra hoje/amanhã de manhã ou à tarde, ele aparece aqui sozinho — e a sugestão de capacidade nasce do seu movimento real.</p>`}
+${r.semAg?`<p style="font-size:calc(11.5px*var(--fs,1));color:var(--mut);margin-top:6px">📦 ${r.semAg} pedido(s) sem agendamento no período ficaram fora da conta das janelas${r.semAgCanc?" (mais "+r.semAgCanc+" cancelado(s))":""}.</p>`:""}
+${r.futuros?`<p style="font-size:calc(11.5px*var(--fs,1));color:var(--mut);margin-top:6px">📅 ${r.futuros} pedido(s) agendado(s) pra amanhã em diante ficaram fora do histórico (veja o resumo de hoje/amanhã em Pedidos).</p>`:""}
+${D.orders.length>=500?'<p style="font-size:calc(11.5px*var(--fs,1));color:var(--mut);margin-top:6px">⚠️ Conta feita com os 500 pedidos mais recentes carregados no app.</p>':""}
+<button class="cta s" onclick="go('a_cfg')">⚙️ Ajustar a capacidade em Ajustes</button>
+<a class="cta w" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(txt)}">📤 Mandar histórico no WhatsApp</a>
+<button class="cta s" onclick="copiarJanHist(this)">📋 Copiar histórico</button>
+<button class="cta s" onclick="exportCSVjanHist()">📥 Planilha do histórico (CSV)</button></div>`}
+// HISTORICO_JANELAS_FIM
 // PRODUTO_PARADO_INICIO
 // Produto parado no estoque em Vendas: o que tem estoque mas nao vende ha
 // 30/60/90 dias (ou nunca vendeu), com o valor preso na prateleira pelo
@@ -12703,7 +12846,7 @@ v.forEach(o=>{pm[o.pay]+=vendaLiquida(o);md[o.modo]++;o.it.forEach(x=>{const liq
 const top=Object.entries(rv).sort((a,b)=>b[1]-a[1]).slice(0,5),
 dias=[...Array(7)].map((_,i)=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-6+i);const a=d.getTime(),b=a+864e5;return{l:["D","S","T","Q","Q","S","S"][d.getDay()],s:D.orders.filter(o=>o.t>=a&&o.t<b&&ok(o)).reduce((x,o)=>x+vendaLiquida(o),0)}}),mx=Math.max(1,...dias.map(d=>d.s)),
 txt="Resumo de vendas: "+R(t)+" em "+v.length+" pedidos";
-return `<section><h2>Vendas</h2>${caixaCard()}${fechMesCard()}${equilCard()}${metaCard()}${lemCard()}${contasCard()}${fiadoCard()}${fluxoCard()}${comissaoCard()}${relEntCard()}${custoKmCard()}${taxaCartaoCard()}${custoFixoCard()}${margemCard()}${margemPedCard()}${margemCliCard()}${precoRealCard()}${descAlertaCard()}${cupomPerfCard()}${simCard()}${concCard()}${abcCard()}${juntosCard()}${relSemanalCard()}${horarioPicoCard()}${vendasBairroCard()}${tempoEntregaCard()}${pontualidadeCard()}${produtoParadoCard()}${fornecedorCard()}${giroCard()}${ticketCard()}${sazonCard()}${devAlertaCard()}${devResumoCard()}${cancelamentosCard()}${rankingClientesCard()}${recompraCard()}${clientesCard()}
+return `<section><h2>Vendas</h2>${caixaCard()}${fechMesCard()}${equilCard()}${metaCard()}${lemCard()}${contasCard()}${fiadoCard()}${fluxoCard()}${comissaoCard()}${relEntCard()}${custoKmCard()}${taxaCartaoCard()}${custoFixoCard()}${margemCard()}${margemPedCard()}${margemCliCard()}${precoRealCard()}${descAlertaCard()}${cupomPerfCard()}${simCard()}${concCard()}${abcCard()}${juntosCard()}${relSemanalCard()}${horarioPicoCard()}${vendasBairroCard()}${tempoEntregaCard()}${pontualidadeCard()}${janHistCard()}${produtoParadoCard()}${fornecedorCard()}${giroCard()}${ticketCard()}${sazonCard()}${devAlertaCard()}${devResumoCard()}${cancelamentosCard()}${rankingClientesCard()}${recompraCard()}${clientesCard()}
 <div class="chips">${[["1","Hoje"],["7","7 dias"],["30","30 dias"],["all","Tudo"]].map(x=>`<button class="chip ${vp===x[0]?"on":""}" onclick="vp='${x[0]}';render()">${x[1]}</button>`).join("")}</div>
 <div class="promo">Total vendido<br><span style="font-size:calc(28px*var(--fs,1));font-weight:900">${R(t)}</span><small>${v.length} pedidos · ticket médio ${R(v.length?t/v.length:0)}</small></div>
 <div class="card"><b>Últimos 7 dias</b><div style="display:flex;gap:6px;align-items:flex-end;height:90px;margin-top:10px">${dias.map(d=>`<div style="flex:1;text-align:center;font-size:calc(10px*var(--fs,1));color:var(--mut)"><div style="background:var(--pri);border-radius:6px 6px 0 0;height:${Math.round(d.s/mx*64)}px;min-height:2px"></div>${d.l}</div>`).join("")}</div></div>
@@ -12893,6 +13036,7 @@ if(/troca|devolu|devolver|sobrou|reembolso/.test(tl)){const pend=D.orders.filter
 if(/bloque|indispon|janela.*(feriado|fechada)|feriado.*janela/.test(tl)){const _bs=bloqueiosCfg(),_hj=JANELAS.filter(janBloqueada);return _bs.length?"🚫 Janela(s) bloqueada(s) pela loja: "+_bs.map(b=>bloqQuandoTxt(b)+(b.motivo?" ("+b.motivo+")":"")).join(" · ")+". "+(_hj.length?"No fechamento do pedido a janela indisponível vem marcada — é só escolher outra 😉":"Pra hoje e amanhã está tudo liberado 😉"):"🚫 Nenhuma janela bloqueada agora: no fechamento você escolhe hoje ou amanhã, manhã (8h–12h) ou tarde (13h–18h), pra entregar ou retirar 😉"}
 if(/corte de hor|janela encerrada|at[ée] que hora.*(pedir|janela|entrega|retirar|pedido)|hor[áa]rio limite.*(pedido|janela)/.test(tl)){const _c=corteCfg(),_e=JANELAS.filter(janEncerrada);return corteAtivo()?"⏰ Corte de horário pra pedir hoje: "+(_c.manha?"manhã (8h–12h) só até "+corteTxt(_c.manha):"manhã sem corte")+" e "+(_c.tarde?"tarde (13h–18h) só até "+corteTxt(_c.tarde):"tarde sem corte")+", horário de Manaus (agora "+agoraManausTxt()+"), pra entrega e retirada. "+(_e.length?"Encerrada agora: "+_e.join(" · ")+". ":"Nenhuma janela encerrada agora. ")+"Pra amanhã não encerra: o corte vale no próprio dia. No fechamento a janela encerrada vem marcada — é só escolher outra 😉":"⏰ Não tem corte de horário agora: dá pra pedir pra hoje de manhã (8h–12h) ou à tarde (13h–18h) a qualquer hora, e pra amanhã também 😉"}
 if(/resumo das janelas|janelas (de hoje|do dia|hoje e amanh)|como (est[aã]o|t[aã]o) as janelas/.test(tl))return "🗓️ O resumo das janelas fica na área da loja: Pedidos, logo no topo — um cartão só junta ocupação, capacidade, bloqueio e corte de hoje e amanhã, com o que precisa de atenção primeiro (bloqueio com pedido já feito, janela cheia, quase cheia, corte encerrado ou fechando), pedidos por janela com entrega/retirada e pendentes, próxima janela aberta e WhatsApp/copiar/CSV. Só o dono vê o resumo completo; pro cliente, no fechamento aparece só a janela escolhida, vagas e se está cheia, bloqueada ou encerrada.";
+if(/hist[óo]rico (de )?(ocupa[çc][ãa]o|das janelas)|ocupa[çc][ãa]o (das janelas|nos [úu]ltimos)|dia mais cheio|sugest[ãa]o de capacidade|quantos pedidos (cada janela|a janela|por janela) (teve|nos)/.test(tl))return "🗓️ O histórico de ocupação das janelas fica na área da loja: Vendas > Histórico de ocupação das janelas (logo depois da Pontualidade do agendamento) — lá o dono vê, nos últimos 7/30 dias, quantos pedidos cada janela (manhã 8h–12h, tarde 13h–18h) teve, média e dia típico, a janela e o dia mais cheios, média por dia da semana, o dia a dia e a sugestão de capacidade (o limite que teria atendido cerca de 90% dos dias com movimento), com WhatsApp/copiar/CSV. Só o dono vê, nunca revelar histórico nem sugestão pro cliente.";
 if(/capacidade|janela cheia|janela (de )?(entrega|agendamento)|vagas? (na|da|de) (janela|entrega)|quantos pedidos (por|na) janela|limite de pedidos/.test(tl))return capJanelaAtiva()?"🗓️ A loja aceita até "+(capJanelaCfg().manha>0?capJanelaCfg().manha+" pedido(s) na janela da manhã (8h–12h)":"sem limite na manhã (8h–12h)")+" e "+(capJanelaCfg().tarde>0?capJanelaCfg().tarde+" na da tarde (13h–18h)":"sem limite na tarde (13h–18h)")+", hoje e amanhã, entrega e retirada juntas. "+(JANELAS.filter(janCheia).length?"Cheia agora: "+JANELAS.filter(janCheia).join(" · ")+". No fechamento do pedido a janela cheia vem marcada — é só escolher outra 😉":"Nenhuma janela cheia agora — no fechamento do pedido você escolhe hoje/amanhã, manhã ou tarde 😉")+" O dono recebe notificação quando uma janela de hoje/amanhã chega a 80% do limite e de novo quando enche, com selo na aba Pedidos.":"🗓️ Não tem limite de pedidos por janela agora: no fechamento você escolhe hoje ou amanhã, manhã (8h–12h) ou tarde (13h–18h), pra entregar ou retirar 😉";
 if(/pontualidade|entregas? agendadas? (atras|no prazo)|atraso (m[ée]dio|das entregas|do agendamento)|quantas entregas atrasaram|fora da janela/.test(tl))return "🗓️ A pontualidade do agendamento fica na área da loja: Vendas > Pontualidade do agendamento (logo depois do Tempo médio de entrega) — lá o dono vê, por período (7/30 dias, este mês ou tudo) e tolerância depois da janela (0/15/30/60 min), quantos agendados concluíram adiantados, dentro da janela (manhã 8h–12h, tarde 13h–18h) ou atrasados e quanto, a % que não atrasou, atraso médio/típico e maior atraso, por dia da semana, manhã x tarde, entrega x retirada, agendado x sem agendamento e quem está fora da janela agora, com WhatsApp/copiar/CSV. Só o dono vê, nunca revelar pontualidade nem atraso pro cliente.";
 if(/cancelamentos em vendas|taxa de cancelamento|quantos pedidos (foram )?cancel|pedidos cancelados|valor perdido (com|em|por) cancel|motivo (que )?mais cancela|cliente que mais cancela/.test(tl))return "❌ Os cancelamentos ficam na área da loja: Vendas > Cancelamentos (logo depois do Resumo de devoluções) — lá o dono vê, por período (7/30/90 dias ou tudo, pela data do pedido), a taxa de cancelamento em pedidos e em valor, o valor perdido, os motivos mais comuns, cancelamento por forma de pagamento e entrega x retirada, a etapa e o tempo até cancelar, o cliente que mais cancela, o produto que mais estava em pedido cancelado e a comparação com o período anterior, com WhatsApp/copiar/CSV. A base são todos os pedidos feitos no período, com Pix ainda não pago em aberto contado à parte, e Pix já pago em pedido cancelado aparece pra conferir o estorno manual. Só o dono vê, nunca revelar taxa, valor perdido nem quem cancela pro cliente.";

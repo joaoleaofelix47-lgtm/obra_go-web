@@ -14866,6 +14866,184 @@ ${(r.cancAtual||r.cancAnt||r.pixAtual||r.pixAnt)?`<p style="font-size:calc(11.5p
 <div style="display:flex;gap:8px;margin-top:10px"><a class="cta w" style="flex:1;margin:0" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(mesProdTxt(r))}">📤 WhatsApp</a><button class="cta s" style="flex:1;margin:0" onclick="copiarMesProd(this)">📋 Copiar</button><button class="cta s" style="flex:1;margin:0" onclick="exportCSVmesProd()">⬇️ CSV</button></div>
 <p style="font-size:calc(11.5px*var(--fs,1));color:var(--mut);margin-top:6px">Faturamento do item = unidades líquidas × preço do item no pedido, sem ratear desconto e sem frete — pode diferir do vendido total. Conta com os pedidos carregados (500 mais recentes), sem mexer no banco.</p></div>`}
 
+function mesCli(agora){agora=agora||Date.now();
+const pt=manausPartes(agora),hojeIso=pt.iso,corteMin=pt.min;
+const [ano,mes,dia]=hojeIso.split("-").map(Number);
+const antAno=mes===1?ano-1:ano,antMes=mes===1?12:mes-1;
+const diasAnt=new Date(Date.UTC(antAno,antMes,0)).getUTCDate();
+const diaAnt=Math.min(dia,diasAnt),cortado=diaAnt<dia;
+const pad=n=>String(n).padStart(2,"0");
+const prefAtual=ano+"-"+pad(mes),prefAnt=antAno+"-"+pad(antMes);
+const mapa={},hist={};
+let cancAtual=0,cancAnt=0,pixAtual=0,pixAnt=0,antFullV=0,antFullPed=0;
+const semAtual={n:0,v:0},semAnt={n:0,v:0},semFull={n:0,v:0};
+(D.orders||[]).forEach(o=>{if(!(+o.t>0)||+o.t>agora)return;
+const p=manausPartes(+o.t),iso=p.iso,dOrd=+iso.slice(8,10);
+const ehAtual=iso.startsWith(prefAtual)&&iso<=hojeIso;
+const ehAntFull=iso.startsWith(prefAnt);
+const ehAnt=ehAntFull&&(dOrd<diaAnt||(dOrd===diaAnt&&p.min<=corteMin));
+if(cancelado(o)){if(ehAtual)cancAtual++;else if(ehAnt)cancAnt++;return}
+if(o.pay==="pix"&&typeof SB!=="undefined"&&SB.on&&!o.pago){
+if(ehAtual)pixAtual++;else if(ehAnt)pixAnt++;return}
+if(!vendaOk(o))return;
+const tel=fidTel(o.tel),v=vendaLiquida(o),nome=String(o.cli||"Cliente").trim()||"Cliente";
+if(tel.length>=10){const h=hist[tel]||(hist[tel]={primeira:+o.t,ultima:+o.t,nome,nomeT:+o.t});
+if(+o.t<h.primeira)h.primeira=+o.t;
+if(+o.t>h.ultima)h.ultima=+o.t;
+if(+o.t>=h.nomeT){h.nome=nome;h.nomeT=+o.t}}
+if(!ehAtual&&!ehAntFull)return;
+if(tel.length<10){
+if(ehAtual){semAtual.n++;semAtual.v=cmpRd(semAtual.v+v)}
+if(ehAnt){semAnt.n++;semAnt.v=cmpRd(semAnt.v+v)}
+if(ehAntFull){semFull.n++;semFull.v=cmpRd(semFull.v+v)}
+return}
+if(ehAntFull){antFullPed++;antFullV=cmpRd(antFullV+v)}
+if(!ehAtual&&!ehAnt)return;
+const e=mapa[tel]||(mapa[tel]={tel,n:nome,atualV:0,antV:0,atualPed:0,antPed:0});
+if(ehAtual){e.atualV=cmpRd(e.atualV+v);e.atualPed++}
+else{e.antV=cmpRd(e.antV+v);e.antPed++}});
+const lista0=Object.values(mapa);
+const atualV=cmpRd(lista0.reduce((a,e)=>a+e.atualV,0));
+const antV=cmpRd(lista0.reduce((a,e)=>a+e.antV,0));
+const atualPed=lista0.reduce((a,e)=>a+e.atualPed,0);
+const antPed=lista0.reduce((a,e)=>a+e.antPed,0);
+const lista=lista0.map(e=>{const h=hist[e.tel]||{};
+const partAtual=atualV>0?Math.round(e.atualV/atualV*1000)/10:0;
+const partAnt=antV>0?Math.round(e.antV/antV*1000)/10:0;
+const primeiraIso=h.primeira?manausPartes(h.primeira).iso:"";
+const novo=e.atualPed>0&&e.antPed===0&&primeiraIso.startsWith(prefAtual);
+const voltou=e.atualPed>0&&e.antPed===0&&!novo;
+const sumiu=e.antPed>0&&e.atualPed===0;
+return{...e,n:h.nome||e.n,
+ticketAtual:e.atualPed?cmpRd(e.atualV/e.atualPed):0,
+ticketAnt:e.antPed?cmpRd(e.antV/e.antPed):0,
+diffV:cmpRd(e.atualV-e.antV),diffPed:e.atualPed-e.antPed,
+pctV:e.antV>0?Math.round((e.atualV-e.antV)/e.antV*1000)/10:null,
+partAtual,partAnt,partDiff:Math.round((partAtual-partAnt)*10)/10,
+novo,voltou,sumiu,primeira:h.primeira||0,ultima:h.ultima||0,
+ultimaTxt:h.ultima?cmpDataTxt(manausPartes(h.ultima).iso):"",
+diasSem:h.ultima?Math.max(0,Math.floor((agora-h.ultima)/864e5)):null}});
+const crescidos=lista.filter(e=>e.atualPed>0&&e.antPed>0&&e.diffV>0)
+.sort((a,b)=>b.diffV-a.diffV);
+const caidos=lista.filter(e=>e.atualPed>0&&e.antPed>0&&e.diffV<0)
+.sort((a,b)=>a.diffV-b.diffV);
+const novos=lista.filter(e=>e.novo).sort((a,b)=>b.atualV-a.atualV);
+const voltaram=lista.filter(e=>e.voltou).sort((a,b)=>b.atualV-a.atualV);
+const sumiram=lista.filter(e=>e.sumiu).sort((a,b)=>b.antV-a.antV);
+const maiorAltaPct=lista.filter(e=>e.antPed>=2&&e.atualPed>0&&e.diffV>0&&e.pctV!=null)
+.sort((a,b)=>b.pctV-a.pctV)[0]||null;
+const maiorQuedaPct=lista.filter(e=>e.antPed>=2&&e.atualPed>0&&e.diffV<0&&e.pctV!=null)
+.sort((a,b)=>a.pctV-b.pctV)[0]||null;
+const topPart=lista.filter(e=>e.atualV>0)
+.sort((a,b)=>b.partAtual-a.partAtual||b.atualV-a.atualV);
+const clientesAtual=lista.filter(e=>e.atualPed>0).length;
+const clientesAnt=lista.filter(e=>e.antPed>0).length;
+const ganhos=cmpRd(lista.filter(e=>e.diffV>0).reduce((a,e)=>a+e.diffV,0));
+const perdas=cmpRd(lista.filter(e=>e.diffV<0).reduce((a,e)=>a-e.diffV,0));
+const novosV=cmpRd(novos.reduce((a,e)=>a+e.atualV,0));
+const voltaramV=cmpRd(voltaram.reduce((a,e)=>a+e.atualV,0));
+const sumiramV=cmpRd(sumiram.reduce((a,e)=>a+e.antV,0));
+const dTotal={diff:cmpRd(atualV-antV),
+pct:antV>0?Math.round((atualV-antV)/antV*1000)/10:null};
+const nomeMes=(a,m)=>new Date(Date.UTC(a,m-1,1))
+.toLocaleDateString("pt-BR",{month:"long",timeZone:"UTC"});
+const mesAtualTxt=nomeMes(ano,mes)+" de "+ano;
+const mesAntTxt=nomeMes(antAno,antMes)+" de "+antAno;
+const atualTxt="01/"+pad(mes)+"/"+ano+" a "+cmpDataTxt(hojeIso);
+const antTxt="01/"+pad(antMes)+"/"+antAno+" a "+
+pad(diaAnt)+"/"+pad(antMes)+"/"+antAno;
+const leitura=[];
+if(!lista.length)leitura.push("Ainda sem venda válida de cliente com WhatsApp neste mês nem no mês passado até o mesmo dia pra comparar — quando entrar pedido, este cartão mostra quem cresceu, quem caiu, quem é novo e quem ainda não voltou.");
+else{
+leitura.push((dTotal.diff>=0?"📈":"📉")+" Nos clientes com WhatsApp, "+mesAtualTxt+" até hoje está "+(dTotal.diff>=0?"+":"−")+R(Math.abs(dTotal.diff))+(dTotal.pct!=null?" ("+rankNum1(Math.abs(dTotal.pct))+"% "+(dTotal.diff>=0?"acima":"abaixo")+")":"")+" do mesmo período de "+mesAntTxt+": "+R(antV)+" ("+clientesAnt+" cliente(s), "+antPed+" pedido(s)) → "+R(atualV)+" ("+clientesAtual+" cliente(s), "+atualPed+" pedido(s)).");
+if(crescidos.length)leitura.push("🚀 Quem mais cresceu em dinheiro foi "+crescidos[0].n+": "+R(crescidos[0].antV)+" em "+crescidos[0].antPed+" pedido(s) → "+R(crescidos[0].atualV)+" em "+crescidos[0].atualPed+", +"+R(crescidos[0].diffV)+(crescidos[0].pctV!=null?" ("+rankNum1(crescidos[0].pctV)+"%)":"")+" — hoje é "+rankNum1(crescidos[0].partAtual)+"% do mês.");
+if(caidos.length)leitura.push("📉 Quem mais caiu (ainda comprando) foi "+caidos[0].n+": "+R(caidos[0].antV)+" em "+caidos[0].antPed+" pedido(s) → "+R(caidos[0].atualV)+" em "+caidos[0].atualPed+", "+R(Math.abs(caidos[0].diffV))+" a menos"+(caidos[0].pctV!=null?" ("+rankNum1(Math.abs(caidos[0].pctV))+"%)":"")+".");
+else if(lista.some(e=>e.atualPed>0&&e.antPed>0))leitura.push("✅ Nenhum cliente que comprou nos dois meses caiu em valor contra o mês passado até o mesmo dia.");
+if(maiorAltaPct&&(!crescidos.length||maiorAltaPct.tel!==crescidos[0].tel))
+leitura.push("📊 Em percentual (base de 2+ pedidos no mês passado), a maior alta foi "+maiorAltaPct.n+": +"+rankNum1(maiorAltaPct.pctV)+"% ("+R(maiorAltaPct.antV)+" → "+R(maiorAltaPct.atualV)+").");
+if(maiorQuedaPct&&(!caidos.length||maiorQuedaPct.tel!==caidos[0].tel))
+leitura.push("📊 Em percentual (base de 2+ pedidos no mês passado), a maior queda foi "+maiorQuedaPct.n+": "+rankNum1(Math.abs(maiorQuedaPct.pctV))+"% ("+R(maiorQuedaPct.antV)+" → "+R(maiorQuedaPct.atualV)+").");
+if(novos.length)leitura.push("🌱 "+novos.length+" cliente(s) novo(s) neste mês (primeira compra no histórico carregado), somando "+R(novosV)+": "+novos.slice(0,3).map(e=>e.n+" ("+R(e.atualV)+")").join(", ")+(novos.length>3?" e mais "+(novos.length-3):"")+".");
+if(voltaram.length)leitura.push("🔁 "+voltaram.length+" cliente(s) que já eram da loja voltaram neste mês sem ter comprado no mês passado até o mesmo dia, somando "+R(voltaramV)+".");
+if(sumiram.length)leitura.push("👋 "+sumiram.length+" cliente(s) compraram no mês passado até o mesmo dia ("+R(sumiramV)+") e ainda não voltaram neste mês: "+sumiram.slice(0,3).map(e=>e.n+" ("+R(e.antV)+", última compra "+e.ultimaTxt+")").join(", ")+(sumiram.length>3?" e mais "+(sumiram.length-3):"")+" — botão 💬 na lista pra chamar no WhatsApp.");
+if(topPart.length)leitura.push("🏆 Maior participação neste mês: "+topPart.slice(0,3).map(e=>e.n+" "+rankNum1(e.partAtual)+"%").join(", ")+".");
+if(perdas>0&&ganhos>0)leitura.push("⚖️ As altas somam +"+R(ganhos)+" e as quedas −"+R(perdas)+" no comparativo (novo/voltou e ainda não voltou entram na conta).")}
+if(semAtual.n||semAnt.n)leitura.push("ℹ️ Pedido sem WhatsApp válido fica fora do por-cliente: este mês "+semAtual.n+" pedido(s) ("+R(semAtual.v)+") x mês passado até o mesmo dia "+semAnt.n+" ("+R(semAnt.v)+").");
+return{agora,hojeIso,corteMin,dia,diaAnt,cortado,mesAtualTxt,mesAntTxt,
+atualTxt,antTxt,lista,crescidos,caidos,novos,voltaram,sumiram,
+maiorAltaPct,maiorQuedaPct,topPart,atualV,antV,atualPed,antPed,
+clientesAtual,clientesAnt,antFullV,antFullPed,perdas,ganhos,
+novosV,voltaramV,sumiramV,dTotal,semAtual,semAnt,semFull,
+cancAtual,cancAnt,pixAtual,pixAnt,leitura}}
+const mesCliLinhaTxt=e=>"• "+e.n+": "+R(e.atualV)+" ("+rankNum1(e.partAtual)+"% do mês) em "+e.atualPed+" pedido(s), ticket "+R(e.ticketAtual)+" x "+R(e.antV)+" ("+rankNum1(e.partAnt)+"%) em "+e.antPed+", ticket "+R(e.ticketAnt)+" — "+quedaDeltaTxt({diff:e.diffV,pct:e.pctV},v=>R(v))+(e.novo?" · 🌱 novo no mês":e.voltou?" · 🔁 voltou neste mês":e.sumiu?" · 👋 ainda não voltou · última compra "+e.ultimaTxt+(e.diasSem!=null?" (há "+e.diasSem+" dia(s))":""):"");
+function mesCliTxt(r){r=r||mesCli();
+const sec=(titulo,l)=>l.length?["",titulo,...l.slice(0,5).map(mesCliLinhaTxt)]:[];
+return["📅 *Este mês x mês passado por cliente — Obra Go* (só pra você — não manda pro cliente 😉)",
+"📅 "+r.mesAtualTxt+": "+r.atualTxt+" (hoje parcial, até "+cmpHoraTxt(r.corteMin)+" de Manaus) x "+r.mesAntTxt+": "+r.antTxt+" (último dia cortado no mesmo horário"+(r.cortado?"; mês passado mais curto, cortou no dia "+r.diaAnt:"")+")","",
+"👥 Clientes com WhatsApp: "+R(r.atualV)+" ("+r.clientesAtual+" cliente(s) em "+r.atualPed+" pedido(s)) x "+R(r.antV)+" ("+r.clientesAnt+" em "+r.antPed+") — "+quedaDeltaTxt(r.dTotal,v=>R(v)),
+"ℹ️ Referência: "+r.mesAntTxt+" inteiro fechou "+R(r.antFullV)+" nos clientes com WhatsApp ("+r.antFullPed+" pedido(s)).",
+(r.ganhos>0||r.perdas>0)?"⚖️ Altas somam +"+R(r.ganhos)+" · quedas somam −"+R(r.perdas):null,
+r.maiorAltaPct?"📊 Maior alta em % (base de 2+ pedidos): "+r.maiorAltaPct.n+" +"+rankNum1(r.maiorAltaPct.pctV)+"% ("+R(r.maiorAltaPct.antV)+" → "+R(r.maiorAltaPct.atualV)+")":null,
+r.maiorQuedaPct?"📊 Maior queda em % (base de 2+ pedidos): "+r.maiorQuedaPct.n+" "+rankNum1(Math.abs(r.maiorQuedaPct.pctV))+"% ("+R(r.maiorQuedaPct.antV)+" → "+R(r.maiorQuedaPct.atualV)+")":null,
+...sec("🚀 Quem mais cresceu (em R$):",r.crescidos),
+...sec("📉 Quem mais caiu (em R$, ainda comprando):",r.caidos),
+...sec("🌱 Novos neste mês:",r.novos),
+...sec("🔁 Voltaram neste mês:",r.voltaram),
+...sec("👋 Compraram no mês passado e ainda não voltaram:",r.sumiram),
+...sec("🏆 Maior participação neste mês:",r.topPart),
+(r.semAtual.n||r.semAnt.n)?"ℹ️ Fora do por-cliente (sem WhatsApp válido): este mês "+r.semAtual.n+" pedido(s) / "+R(r.semAtual.v)+" x mês passado até o mesmo dia "+r.semAnt.n+" / "+R(r.semAnt.v):null,
+(r.cancAtual||r.cancAnt||r.pixAtual||r.pixAnt)?"ℹ️ Fora da conta: cancelado este mês "+r.cancAtual+" x mês passado até o mesmo dia "+r.cancAnt+" · Pix não pago este mês "+r.pixAtual+" x mês passado "+r.pixAnt:null,
+"",
+"💡 "+r.leitura.join(" "),
+"ℹ️ Vendido líquido = total do pedido menos devolução sem crédito (com frete e descontos, igual ao vendido das outras telas). Cliente agrupado pelo WhatsApp; novo = primeira compra no histórico carregado (500 pedidos mais recentes). Participação é sobre os clientes com WhatsApp do período. Conta pelo dia do pedido (Manaus); cancelado e Pix não pago fora."].filter(x=>x!=null&&x!=="").join("\n")}
+async function copiarMesCli(b){try{await navigator.clipboard.writeText(mesCliTxt());if(b)b.textContent="Comparativo copiado ✓"}catch(e){if(b)b.textContent="Não consegui copiar — usa o WhatsApp"}}
+function exportCSVmesCli(){const r=mesCli(),
+q=v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"',
+num=v=>String(cmpRd(v)).replace(".",","),
+pct=v=>v==null?"":String(v).replace(".",","),
+lin=[["cliente","whatsapp","situacao","vendido_este_mes","vendido_mes_passado_ate_mesmo_dia","diferenca_rs","diferenca_pct","pedidos_este_mes","pedidos_mes_passado","ticket_este_mes","ticket_mes_passado","participacao_este_mes_pct","participacao_mes_passado_pct","diferenca_participacao_pp","primeira_compra","ultima_compra","dias_sem_comprar"].join(";")];
+const sit=e=>e.novo?"novo_no_mes":e.voltou?"voltou_neste_mes":e.sumiu?"ainda_nao_voltou":e.diffV<0?"caiu":e.diffV>0?"cresceu":"igual";
+[...r.lista].sort((a,b)=>b.diffV-a.diffV).forEach(e=>lin.push(
+[q(e.n),q(e.tel),q(sit(e)),num(e.atualV),num(e.antV),
+num(e.diffV),q(pct(e.pctV)),e.atualPed,e.antPed,
+num(e.ticketAtual),num(e.ticketAnt),q(pct(e.partAtual)),q(pct(e.partAnt)),
+q(pct(e.partDiff)),e.primeira?manausPartes(e.primeira).iso:"",
+e.ultima?manausPartes(e.ultima).iso:"",e.diasSem==null?"":e.diasSem].join(";")));
+lin.push(["resumo","clientes_com_whatsapp","periodo",num(r.atualV),num(r.antV),num(r.dTotal.diff),q(pct(r.dTotal.pct)),r.atualPed,r.antPed,"","","","","","","",""].join(";"));
+lin.push(["resumo","","mes_passado_inteiro","",num(r.antFullV),"","",r.antFullPed,"","","","","","","","",""].join(";"));
+lin.push(["resumo","","sem_whatsapp_valido",num(r.semAtual.v),num(r.semAnt.v),"","",r.semAtual.n,r.semAnt.n,"","","","","","","",""].join(";"));
+lin.push(["resumo","","altas_quedas",num(r.ganhos),num(r.perdas),"","","","","","","","","","","",""].join(";"));
+r.leitura.forEach((t,i)=>lin.push(["leitura_"+(i+1),q(t),"","","","","","","","","","","","","","",""].join(";")));
+const blob=new Blob(["\ufeff"+lin.join("\n")],{type:"text/csv;charset=utf-8"}),
+a=document.createElement("a");
+a.href=URL.createObjectURL(blob);a.download="este-mes-x-mes-passado-cliente-obra-go.csv";
+a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+const mesCliChamarTxt=e=>{const loja=((ui().n1||"")+" "+(ui().n2||"")).trim()||"Obra Go";
+return "Olá "+e.n+"! 👋 Aqui é da "+loja+". Faz um tempinho que você não pede com a gente — tá precisando de material pra obra? Me chama aqui que eu separo pra você com capricho 🧱"};
+function mesCliCard(){const r=mesCli();
+const linha=(e,chamar)=>{const cls=e.diffV>0?"ok":e.diffV<0?"bad":"";
+const selo=e.novo?' <span class="tag ok">🌱 novo</span>':e.voltou?' <span class="tag ok">🔁 voltou</span>':e.sumiu?' <span class="tag bad">👋 ainda não voltou</span>':"";
+return `<div class="row" style="align-items:flex-start"><span style="flex:1;min-width:0"><b>${esc(e.n)}</b>${selo}<br><small style="color:var(--mut)">${esc(e.tel)} · ${e.atualPed} pedido(s) · ticket ${R(e.ticketAtual)} · ${rankNum1(e.partAtual)}% do mês x ${e.antPed} · ticket ${R(e.ticketAnt)} · ${rankNum1(e.partAnt)}% · última compra ${esc(e.ultimaTxt)}${e.diasSem?" · há "+e.diasSem+" dia(s)":" · hoje"}</small>${chamar?`<br><a class="tag" style="display:inline-flex;margin-top:4px;background:var(--ok);color:#fff;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/55${esc(e.tel)}?text=${encodeURIComponent(mesCliChamarTxt(e))}">💬 Chamar no WhatsApp</a>`:""}</span><span style="text-align:right"><b>${R(e.atualV)}</b> <small style="color:var(--mut)">x ${R(e.antV)}</small><br><span class="tag ${cls}">${esc(quedaDeltaTxt({diff:e.diffV,pct:e.pctV},v=>R(v)))}</span></span></div>`};
+const sec=(titulo,l,extra,chamar)=>l.length?`<p style="font-size:calc(12.5px*var(--fs,1));font-weight:850;margin:10px 0 2px">${titulo}${extra||""}</p>${l.slice(0,5).map(e=>linha(e,chamar)).join("")}`:"";
+return `<div class="card" id="card-mes-cliente" style="border-color:var(--pri)"><b>📅 Este mês x mês passado por cliente</b> <span class="tag">só você vê</span> ${r.crescidos.length?`<span class="tag ok">${r.crescidos.length} cresceram</span>`:""} ${r.caidos.length?`<span class="tag bad">${r.caidos.length} caíram</span>`:""} ${r.novos.length?`<span class="tag ok">🌱 ${r.novos.length} novo(s)</span>`:""} ${r.sumiram.length?`<span class="tag bad">👋 ${r.sumiram.length} ainda não voltaram</span>`:""}
+<p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:4px 0 2px"><b>${esc(r.mesAtualTxt)}</b> (${esc(r.atualTxt)}; hoje parcial até ${cmpHoraTxt(r.corteMin)} de Manaus) contra <b>${esc(r.mesAntTxt)}</b> (${esc(r.antTxt)}, último dia cortado no mesmo horário${r.cortado?`; mês passado mais curto, cortou no dia ${r.diaAnt}`:""}). Por cliente (pelo WhatsApp): vendido líquido, pedidos, ticket e <b>participação no mês</b>, quem mais <b>cresceu/caiu em R$ e %</b>, quem é <b>novo</b>, quem <b>voltou</b> e quem comprou no mês passado e <b>ainda não voltou</b> (com botão pra chamar). Cancelado e Pix não pago fora.</p>
+<div class="promo" style="margin-top:8px">Clientes com WhatsApp neste mês até hoje<br><span style="font-size:calc(28px*var(--fs,1));font-weight:900">${R(r.atualV)}</span><small>${r.clientesAtual} cliente(s) em ${r.atualPed} pedido(s) · mês passado até o mesmo dia: ${R(r.antV)} (${r.clientesAnt} em ${r.antPed}) · ${esc(quedaDeltaTxt(r.dTotal,v=>R(v)))} · mês passado inteiro: ${R(r.antFullV)}</small></div>
+${(r.ganhos>0||r.perdas>0)?`<div class="row" style="align-items:flex-start"><span>⚖️ Altas x quedas<br><small style="color:var(--mut)">soma das diferenças por cliente, com novo/voltou e ainda não voltou</small></span><span style="text-align:right"><b style="color:var(--ok)">+${R(r.ganhos)}</b> <small style="color:var(--mut)">x</small> <b style="color:var(--bad)">−${R(r.perdas)}</b></span></div>`:""}
+${r.maiorAltaPct?`<div class="row" style="align-items:flex-start"><span>📊 Maior alta em % <small style="color:var(--mut)">(base de 2+ pedidos no mês passado)</small><br><small style="color:var(--mut)">${esc(r.maiorAltaPct.n)}: ${R(r.maiorAltaPct.antV)} → ${R(r.maiorAltaPct.atualV)}</small></span><span class="tag ok">+${rankNum1(r.maiorAltaPct.pctV)}%</span></div>`:""}
+${r.maiorQuedaPct?`<div class="row" style="align-items:flex-start"><span>📊 Maior queda em % <small style="color:var(--mut)">(base de 2+ pedidos no mês passado)</small><br><small style="color:var(--mut)">${esc(r.maiorQuedaPct.n)}: ${R(r.maiorQuedaPct.antV)} → ${R(r.maiorQuedaPct.atualV)}</small></span><span class="tag bad">−${rankNum1(Math.abs(r.maiorQuedaPct.pctV))}%</span></div>`:""}
+${sec("🚀 Quem mais cresceu (em R$)",r.crescidos)}
+${sec("📉 Quem mais caiu (em R$)",r.caidos,` <small style="color:var(--mut);font-weight:600">— ainda comprando neste mês</small>`)}
+${sec("🌱 Novos neste mês",r.novos,` <small style="color:var(--mut);font-weight:600">— primeira compra no histórico carregado</small>`)}
+${sec("🔁 Voltaram neste mês",r.voltaram,` <small style="color:var(--mut);font-weight:600">— já eram da loja, não compraram no mês passado até o mesmo dia</small>`)}
+${sec("👋 Compraram no mês passado e ainda não voltaram",r.sumiram,` <small style="color:var(--mut);font-weight:600">— toca no 💬 pra chamar</small>`,1)}
+${sec("🏆 Maior participação neste mês",r.topPart)}
+${!r.lista.length?`<p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut);margin-top:8px">Sem venda válida de cliente com WhatsApp neste mês nem no mês passado até o mesmo dia pra comparar.</p>`:""}
+${(r.semAtual.n||r.semAnt.n)?`<p style="font-size:calc(11.5px*var(--fs,1));color:var(--mut);margin-top:6px">Fora do por-cliente (sem WhatsApp válido): este mês ${r.semAtual.n} pedido(s) / ${R(r.semAtual.v)} x mês passado até o mesmo dia ${r.semAnt.n} / ${R(r.semAnt.v)}.</p>`:""}
+${(r.cancAtual||r.cancAnt||r.pixAtual||r.pixAnt)?`<p style="font-size:calc(11.5px*var(--fs,1));color:var(--mut);margin-top:6px">Fora da conta: cancelado este mês ${r.cancAtual} x mês passado até o mesmo dia ${r.cancAnt} · Pix não pago este mês ${r.pixAtual} x mês passado ${r.pixAnt}.</p>`:""}
+<div class="safe" style="margin-top:8px">💡 ${esc(r.leitura.join(" "))}</div>
+<div style="display:flex;gap:8px;margin-top:10px"><a class="cta w" style="flex:1;margin:0" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(mesCliTxt(r))}">📤 WhatsApp</a><button class="cta s" style="flex:1;margin:0" onclick="copiarMesCli(this)">📋 Copiar</button><button class="cta s" style="flex:1;margin:0" onclick="exportCSVmesCli()">⬇️ CSV</button></div>
+<p style="font-size:calc(11.5px*var(--fs,1));color:var(--mut);margin-top:6px">Vendido líquido = total do pedido menos devolução sem crédito. Conta com os pedidos carregados (500 mais recentes), sem mexer no banco.</p></div>`}
+
 let vp="7";
 function a_vend2(){const lim=vp==="1"?new Date().setHours(0,0,0,0):Date.now()-(+vp||0)*864e5,
 ok=vendaOk,
@@ -14874,7 +15052,7 @@ v.forEach(o=>{pm[o.pay]+=vendaLiquida(o);md[o.modo]++;o.it.forEach(x=>{const liq
 const top=Object.entries(rv).sort((a,b)=>b[1]-a[1]).slice(0,5),
 dias=[...Array(7)].map((_,i)=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-6+i);const a=d.getTime(),b=a+864e5;return{l:["D","S","T","Q","Q","S","S"][d.getDay()],s:D.orders.filter(o=>o.t>=a&&o.t<b&&ok(o)).reduce((x,o)=>x+vendaLiquida(o),0)}}),mx=Math.max(1,...dias.map(d=>d.s)),
 txt="Resumo de vendas: "+R(t)+" em "+v.length+" pedidos";
-return `<section><h2>Vendas</h2>${painelDiaCard()}${cmpSemanaCard()}${resumoSemanaCard()}${quedaCard()}${prodQuedaCard()}${mesProdCard()}${caixaCard()}${fechMesCard()}${equilCard()}${metaCard()}${lemCard()}${contasCard()}${fiadoCard()}${fluxoCard()}${comissaoCard()}${relEntCard()}${custoKmCard()}${taxaCartaoCard()}${custoFixoCard()}${margemCard()}${margemPedCard()}${margemCliCard()}${precoRealCard()}${descAlertaCard()}${cupomPerfCard()}${simCard()}${concCard()}${abcCard()}${juntosCard()}${relSemanalCard()}${horarioPicoCard()}${vendasBairroCard()}${tempoEntregaCard()}${pontualidadeCard()}${janHistCard()}${produtoParadoCard()}${fornecedorCard()}${giroCard()}${ticketCard()}${sazonCard()}${devAlertaCard()}${devResumoCard()}${cancelamentosCard()}${rankingClientesCard()}${recompraCard()}${clientesCard()}
+return `<section><h2>Vendas</h2>${painelDiaCard()}${cmpSemanaCard()}${resumoSemanaCard()}${quedaCard()}${prodQuedaCard()}${mesProdCard()}${mesCliCard()}${caixaCard()}${fechMesCard()}${equilCard()}${metaCard()}${lemCard()}${contasCard()}${fiadoCard()}${fluxoCard()}${comissaoCard()}${relEntCard()}${custoKmCard()}${taxaCartaoCard()}${custoFixoCard()}${margemCard()}${margemPedCard()}${margemCliCard()}${precoRealCard()}${descAlertaCard()}${cupomPerfCard()}${simCard()}${concCard()}${abcCard()}${juntosCard()}${relSemanalCard()}${horarioPicoCard()}${vendasBairroCard()}${tempoEntregaCard()}${pontualidadeCard()}${janHistCard()}${produtoParadoCard()}${fornecedorCard()}${giroCard()}${ticketCard()}${sazonCard()}${devAlertaCard()}${devResumoCard()}${cancelamentosCard()}${rankingClientesCard()}${recompraCard()}${clientesCard()}
 <div class="chips">${[["1","Hoje"],["7","7 dias"],["30","30 dias"],["all","Tudo"]].map(x=>`<button class="chip ${vp===x[0]?"on":""}" onclick="vp='${x[0]}';render()">${x[1]}</button>`).join("")}</div>
 <div class="promo">Total vendido<br><span style="font-size:calc(28px*var(--fs,1));font-weight:900">${R(t)}</span><small>${v.length} pedidos · ticket médio ${R(v.length?t/v.length:0)}</small></div>
 <div class="card"><b>Últimos 7 dias</b><div style="display:flex;gap:6px;align-items:flex-end;height:90px;margin-top:10px">${dias.map(d=>`<div style="flex:1;text-align:center;font-size:calc(10px*var(--fs,1));color:var(--mut)"><div style="background:var(--pri);border-radius:6px 6px 0 0;height:${Math.round(d.s/mx*64)}px;min-height:2px"></div>${d.l}</div>`).join("")}</div></div>
@@ -15099,6 +15277,7 @@ if(/comiss[aã]o|acerto (do|com o) entregador|pagar (o )?entregador/.test(tl))re
 if(/busca r[aá]pida|buscar na (loja|[aá]rea)|achar (o |um |uma )?(pedido|cliente|produto|conta|fiado|lembrete)|procurar (o |um |uma )?(pedido|conta|fiado|lembrete)/.test(tl))return "🔎 A busca rápida fica na área da loja, na aba Buscar: um campo só pra achar pedido, cliente, produto, conta a pagar, fiado e lembrete pelo nome, número do pedido ou telefone (sem acento também acha). Tocando no resultado, abre a tela certa já no item.";
 if(/lembrete|me lembra|tarefa.*(loja|dono)|n[aã]o (posso )?esquecer/.test(tl))return "⏰ Os lembretes internos ficam na área da loja: Vendas > Lembretes — lá o dono cria a tarefa com data e hora (atalhos daqui 1h, hoje 18h, amanhã 9h), marca urgente se quiser, e o app avisa no selo da aba Vendas e com notificação 1h antes e na hora marcada (app aberto na área da loja). Dá pra marcar feito, adiar +1h ou pra amanhã 9h, editar e apagar.";
 if(/contas? a pagar|boleto.*(vence|vencendo|atrasad)|conta.*(atrasada|vencendo)|o que (eu )?tenho que pagar/.test(tl))return "🧾 As contas a pagar ficam na área da loja: Vendas > Contas a pagar — lá o dono lança fornecedor, valor e vencimento (boleto, aluguel, luz…), marca paga, vê o total do mês, o que falta pagar até o fim do mês, atrasadas e vencendo, e recebe aviso no selo da aba e com notificação quando vence em até 3 dias ou atrasa. Conta que repete todo mês gera a do mês seguinte ao pagar.";
+if(/este m[eê]s.*m[eê]s passado.*cliente|m[eê]s passado.*cliente|comparar.*m[eê]s.*cliente|cliente.*m[eê]s passado|cliente novo (no|neste) m[eê]s|quem (ainda )?n[aã]o voltou (neste|no) m[eê]s/.test(tl))return "📅 O comparativo do mês por cliente fica na área da loja: Vendas > Este mês x mês passado por cliente (logo depois do Este mês x mês passado por produto) — ele compara o mês atual até hoje com o mês passado até o mesmo dia, por cliente pelo WhatsApp (vendido líquido, pedidos, ticket e participação no mês), mostra quem mais cresceu/caiu em R$ e %, quem é novo no mês, quem voltou e quem comprou no mês passado e ainda não voltou, com botão pra chamar no WhatsApp. Só o dono vê.";
 if(/este m[eê]s.*m[eê]s passado|m[eê]s passado.*produto|comparar.*m[eê]s.*produto|produto.*m[eê]s passado/.test(tl))return "📅 O comparativo do mês por produto fica na área da loja: Vendas > Este mês x mês passado por produto (logo depois do Produto que mais caiu) — ele compara o mês atual até hoje com o mês passado até o mesmo dia, por produto (unidades, faturamento do item e participação no mês), mostra quem mais cresceu/caiu em R$ e %, quem apareceu e quem sumiu. Só o dono vê.";
 if(/produto que mais caiu|produto.*(caiu|caindo|sumiu)|sumiu da venda|quem mais caiu/.test(tl))return "📉 O produto que mais caiu fica na área da loja: Vendas > Produto que mais caiu nas vendas (logo depois do Alerta de queda) — ele compara os últimos 7 dias com os 7 anteriores por produto (unidades e faturamento do item), mostra quem mais caiu em R$ e %, quem sumiu da venda, quem subiu pra compensar e se o produto está esgotado ou pausado hoje. Só o dono vê.";
 if(/queda (nas|de) vendas|vendas ca[ií]ram|vendendo menos|alerta de queda|venda esfriando/.test(tl))return "📉 O alerta de queda nas vendas fica na área da loja: Vendas > Alerta de queda nas vendas (logo depois do Resumo da semana) — ele compara os últimos 3 dias completos com a média diária dos 7 anteriores (vendido/pedidos por dia, ticket, entrega x retirada e janela) e, se cair 30%+ com movimento suficiente na base, destaca o cartão e notifica o dono uma vez por dia neste aparelho. Só o dono vê.";

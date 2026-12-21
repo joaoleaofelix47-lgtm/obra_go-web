@@ -14566,6 +14566,137 @@ ${(r.cancRec||r.cancBase||r.pixRec||r.pixBase)?`<p style="font-size:calc(11.5px*
 <p style="font-size:calc(11.5px*var(--fs,1));color:var(--mut);margin-top:6px">Janela é a agendada no pedido. Conta com os pedidos carregados no app (500 mais recentes) — sem mexer no banco.</p></div>`}
 
 
+// Produto que mais caiu nas vendas: ultimos 7 dias corridos de
+// Manaus (hoje parcial) x 7 dias anteriores, com o ultimo dia
+// anterior cortado no mesmo horario de hoje pra comparacao ser
+// justa. Por produto: unidades e faturamento do item (preco do
+// item no pedido, sem ratear desconto nem frete), quem mais caiu
+// em R$ e em % (base de 3+ un.), quem sumiu da venda, quem subiu
+// pra compensar e quem apareceu agora. Cancelado, Pix nao pago
+// e unidade devolvida fora. So leitura, sem mexer no banco.
+function prodQueda(agora){agora=agora||Date.now();
+const pt=manausPartes(agora),hojeIso=pt.iso,corteMin=pt.min;
+const recIsos=[-6,-5,-4,-3,-2,-1,0].map(d=>corteISOmais(hojeIso,d));
+const baseIsos=[-13,-12,-11,-10,-9,-8,-7].map(d=>corteISOmais(hojeIso,d));
+const mapa={};let cancRec=0,cancBase=0,pixRec=0,pixBase=0,recPed=0,basePed=0;
+(D.orders||[]).forEach(o=>{if(!(+o.t>0))return;
+const p=manausPartes(+o.t),iso=p.iso;
+const ehRec=recIsos.includes(iso),ehBase=baseIsos.includes(iso);
+if(!ehRec&&!ehBase)return;
+if(ehBase&&iso===baseIsos[6]&&p.min>corteMin)return;
+if(cancelado(o)){if(ehRec)cancRec++;else cancBase++;return}
+if(o.pay==="pix"&&typeof SB!=="undefined"&&SB.on&&!o.pago){
+if(ehRec)pixRec++;else pixBase++;return}
+if(!vendaOk(o))return;
+if(ehRec)recPed++;else basePed++;
+const vistos=new Set();
+(o.it||[]).forEach(x=>{const q=Math.max(0,(+x.q||0)-devJa(o,x.id));
+if(q<=0)return;
+const id=+x.id||0,nome=String(x.n||"Produto");
+const chave=id>0?"id:"+id:"n:"+nome.toLowerCase();
+if(!mapa[chave])mapa[chave]={id,n:nome,recQ:0,baseQ:0,recV:0,baseV:0,
+recPed:0,basePed:0,ultimaRec:"",ultimaBase:""};
+const e=mapa[chave];e.n=nome;
+const v=cmpRd(q*(+x.p||0));
+if(ehRec){e.recQ+=q;e.recV=cmpRd(e.recV+v);if(iso>e.ultimaRec)e.ultimaRec=iso}
+else{e.baseQ+=q;e.baseV=cmpRd(e.baseV+v);if(iso>e.ultimaBase)e.ultimaBase=iso}
+if(!vistos.has(chave)){vistos.add(chave);if(ehRec)e.recPed++;else e.basePed++}})});
+const lista=Object.values(mapa).map(e=>{
+const atual=e.id>0?(D.prods||[]).find(p=>p.id===e.id):null;
+return{...e,diffQ:e.recQ-e.baseQ,diffV:cmpRd(e.recV-e.baseV),
+pctV:e.baseV>0?Math.round((e.recV-e.baseV)/e.baseV*1000)/10:null,
+pctQ:e.baseQ>0?Math.round((e.recQ-e.baseQ)/e.baseQ*1000)/10:null,
+est:atual?+atual.est:null,on:atual?!!atual.on:null,
+precoAtual:atual?+atual.p:null}});
+const recV=cmpRd(lista.reduce((a,e)=>a+e.recV,0));
+const baseV=cmpRd(lista.reduce((a,e)=>a+e.baseV,0));
+const recQ=lista.reduce((a,e)=>a+e.recQ,0);
+const baseQ=lista.reduce((a,e)=>a+e.baseQ,0);
+const caidos=lista.filter(e=>e.diffV<0).sort((a,b)=>a.diffV-b.diffV);
+const subidos=lista.filter(e=>e.diffV>0).sort((a,b)=>b.diffV-a.diffV);
+const sumiram=lista.filter(e=>e.baseQ>0&&e.recQ===0)
+.sort((a,b)=>b.baseV-a.baseV);
+const novos=lista.filter(e=>e.baseQ===0&&e.recQ>0)
+.sort((a,b)=>b.recV-a.recV);
+const maiorPct=lista.filter(e=>e.baseQ>=3&&e.diffV<0&&e.pctV!=null)
+.sort((a,b)=>a.pctV-b.pctV)[0]||null;
+const perdas=cmpRd(caidos.reduce((a,e)=>a-e.diffV,0));
+const ganhos=cmpRd(subidos.reduce((a,e)=>a+e.diffV,0));
+const compensou=perdas>0?Math.round(ganhos/perdas*1000)/10:null;
+const dTotal={diff:cmpRd(recV-baseV),
+pct:baseV>0?Math.round((recV-baseV)/baseV*1000)/10:null};
+const leitura=[];
+if(!lista.length)leitura.push("Ainda sem venda válida de produto nos últimos 14 dias pra comparar — quando entrar pedido, este cartão mostra quem caiu, quem sumiu e quem subiu.");
+else{
+if(caidos.length)leitura.push("📉 Quem mais caiu em dinheiro foi "+caidos[0].n+": "+R(caidos[0].baseV)+" ("+caidos[0].baseQ+" un.) nos 7 anteriores → "+R(caidos[0].recV)+" ("+caidos[0].recQ+" un.) nos últimos 7 ("+R(Math.abs(caidos[0].diffV))+" a menos"+(caidos[0].pctV!=null?", "+rankNum1(Math.abs(caidos[0].pctV))+"%":"")+")"+(caidos[0].est!=null&&caidos[0].est<=0?" — e hoje está ESGOTADO, pode ser falta de estoque, não de procura":caidos[0].on===false?" — e hoje está PAUSADO na vitrine":" — confere estoque, preço e divulgação dele")+".");
+else leitura.push("✅ Nenhum produto caiu em faturamento de item comparando os últimos 7 dias com os 7 anteriores.");
+if(maiorPct&&(!caidos.length||maiorPct.n!==caidos[0].n))
+leitura.push("📊 Em percentual (base de 3+ un.), a maior queda foi "+maiorPct.n+": "+rankNum1(Math.abs(maiorPct.pctV))+"% ("+maiorPct.baseQ+" → "+maiorPct.recQ+" un., "+R(maiorPct.baseV)+" → "+R(maiorPct.recV)+").");
+if(sumiram.length)leitura.push("👻 "+sumiram.length+" produto(s) venderam nos 7 anteriores e sumiram nos últimos 7: "+sumiram.slice(0,3).map(e=>e.n+" ("+e.baseQ+" un., "+R(e.baseV)+(e.est!=null&&e.est<=0?", esgotado hoje":e.on===false?", pausado hoje":"")+")").join(", ")+(sumiram.length>3?" e mais "+(sumiram.length-3):"")+".");
+if(subidos.length)leitura.push("📈 Quem subiu pra compensar: "+subidos.slice(0,3).map(e=>e.n+" (+"+R(e.diffV)+", "+e.baseQ+" → "+e.recQ+" un.)").join(", ")+".");
+if(perdas>0)leitura.push("⚖️ No conjunto, as quedas somam "+R(perdas)+" e as altas "+R(ganhos)+" — as altas compensaram "+rankNum1(compensou)+"% das quedas; saldo dos itens "+(dTotal.diff>=0?"+":"−")+R(Math.abs(dTotal.diff))+" ("+R(baseV)+" → "+R(recV)+").");
+if(novos.length)leitura.push("✨ "+novos.length+" produto(s) só venderam nos últimos 7 dias (não venderam nos 7 anteriores): "+novos.slice(0,3).map(e=>e.n+" ("+e.recQ+" un., "+R(e.recV)+")").join(", ")+".")}
+return{agora,hojeIso,corteMin,recIsos,baseIsos,lista,caidos,subidos,
+sumiram,novos,maiorPct,recV,baseV,recQ,baseQ,recPed,basePed,
+perdas,ganhos,compensou,dTotal,cancRec,cancBase,pixRec,pixBase,leitura,
+recTxt:cmpDataTxt(recIsos[0])+" a "+cmpDataTxt(recIsos[6]),
+baseTxt:cmpDataTxt(baseIsos[0])+" a "+cmpDataTxt(baseIsos[6])}}
+const prodQuedaLinhaTxt=e=>"• "+e.n+": "+e.recQ+" un. / "+R(e.recV)+" em "+e.recPed+" pedido(s) x "+e.baseQ+" un. / "+R(e.baseV)+" em "+e.basePed+" — "+quedaDeltaTxt({diff:e.diffV,pct:e.pctV},v=>R(v))+(e.est!=null&&e.est<=0?" · esgotado hoje":e.on===false?" · pausado hoje":e.est!=null?" · estoque hoje "+e.est:"");
+function prodQuedaTxt(r){r=r||prodQueda();
+const sec=(titulo,l)=>l.length?["",titulo,...l.slice(0,5).map(prodQuedaLinhaTxt)]:[];
+return["📉 *Produto que mais caiu nas vendas — Obra Go* (só pra você — não manda pro cliente 😉)",
+"📅 Últimos 7 dias: "+r.recTxt+" (hoje parcial, até "+cmpHoraTxt(r.corteMin)+" de Manaus) x 7 anteriores: "+r.baseTxt+" (último dia anterior cortado no mesmo horário)","",
+"🧱 Itens vendidos: "+R(r.recV)+" ("+r.recQ+" un. em "+r.recPed+" pedido(s)) x "+R(r.baseV)+" ("+r.baseQ+" un. em "+r.basePed+") — "+quedaDeltaTxt(r.dTotal,v=>R(v)),
+r.perdas>0?"⚖️ Quedas somam "+R(r.perdas)+" · altas somam "+R(r.ganhos)+" · altas compensaram "+rankNum1(r.compensou)+"% das quedas":null,
+r.maiorPct?"📊 Maior queda em % (base de 3+ un.): "+r.maiorPct.n+" "+rankNum1(Math.abs(r.maiorPct.pctV))+"% ("+r.maiorPct.baseQ+" → "+r.maiorPct.recQ+" un.)":null,
+...sec("📉 Quem mais caiu (em R$):",r.caidos),
+...sec("👻 Sumiram da venda (venderam antes, zero nos últimos 7):",r.sumiram),
+...sec("📈 Quem subiu pra compensar:",r.subidos),
+...sec("✨ Só venderam nos últimos 7 dias:",r.novos),
+(r.cancRec||r.cancBase||r.pixRec||r.pixBase)?"ℹ️ Fora da conta: cancelado últimos 7 dias "+r.cancRec+" x anteriores "+r.cancBase+" · Pix não pago últimos 7 dias "+r.pixRec+" x anteriores "+r.pixBase:null,
+"",
+"💡 "+r.leitura.join(" "),
+"ℹ️ Faturamento do item = unidades líquidas (devolução fora) × preço do item no pedido, sem ratear cupom/Pix/fidelidade/kit/atacado e sem frete — por isso pode diferir do vendido total. Conta pelo dia do pedido (Manaus); cancelado e Pix não pago fora. Pedidos são os 500 mais recentes carregados."].filter(x=>x!=null&&x!=="").join("\n")}
+async function copiarProdQueda(b){try{await navigator.clipboard.writeText(prodQuedaTxt());if(b)b.textContent="Comparativo copiado ✓"}catch(e){if(b)b.textContent="Não consegui copiar — usa o WhatsApp"}}
+function exportCSVprodQueda(){const r=prodQueda(),
+q=v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"',
+num=v=>String(cmpRd(v)).replace(".",","),
+pct=v=>v==null?"":String(v).replace(".",","),
+lin=[["produto","situacao","un_ultimos_7","un_7_anteriores","diferenca_un","faturamento_item_ultimos_7","faturamento_item_7_anteriores","diferenca_rs","diferenca_pct","pedidos_ultimos_7","pedidos_7_anteriores","estoque_hoje","pausado_hoje","ultima_venda_ultimos_7","ultima_venda_7_anteriores"].join(";")];
+const sit=e=>e.baseQ>0&&e.recQ===0?"sumiu":e.baseQ===0&&e.recQ>0?"novo_nos_ultimos_7":e.diffV<0?"caiu":e.diffV>0?"subiu":"igual";
+[...r.lista].sort((a,b)=>a.diffV-b.diffV).forEach(e=>lin.push(
+[q(e.n),q(sit(e)),e.recQ,e.baseQ,e.diffQ,num(e.recV),num(e.baseV),
+num(e.diffV),q(pct(e.pctV)),e.recPed,e.basePed,
+e.est==null?"":e.est,e.on===false?"sim":e.on===true?"nao":"",
+e.ultimaRec,e.ultimaBase].join(";")));
+lin.push(["resumo","periodo",q(r.recTxt),q(r.baseTxt),"",num(r.recV),num(r.baseV),num(r.dTotal.diff),q(pct(r.dTotal.pct)),r.recPed,r.basePed,"","","",""].join(";"));
+lin.push(["resumo","quedas_altas","","","",num(r.ganhos),num(r.perdas),"",q(pct(r.compensou)),"","","","","",""].join(";"));
+r.leitura.forEach((t,i)=>lin.push(["leitura_"+(i+1),q(t),"","","","","","","","","","","","",""].join(";")));
+const blob=new Blob(["\ufeff"+lin.join("\n")],{type:"text/csv;charset=utf-8"}),
+a=document.createElement("a");
+a.href=URL.createObjectURL(blob);a.download="produto-que-mais-caiu-obra-go.csv";
+a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+function prodQuedaCard(){const r=prodQueda();
+const linha=e=>{const cls=e.diffV>0?"ok":e.diffV<0?"bad":"";
+const aviso=e.est!=null&&e.est<=0?` · <b style="color:var(--bad)">esgotado hoje</b>`:e.on===false?` · <b style="color:var(--bad)">pausado hoje</b>`:e.est!=null?` · estoque hoje ${e.est}`:"";
+return `<div class="row" style="align-items:flex-start"><span><b>${esc(e.n)}</b><br><small style="color:var(--mut)">${e.recQ} un. em ${e.recPed} pedido(s) x ${e.baseQ} un. em ${e.basePed}${aviso}</small></span><span style="text-align:right"><b>${R(e.recV)}</b> <small style="color:var(--mut)">x ${R(e.baseV)}</small><br><span class="tag ${cls}">${esc(quedaDeltaTxt({diff:e.diffV,pct:e.pctV},v=>R(v)))}</span></span></div>`};
+const sec=(titulo,l,extra)=>l.length?`<p style="font-size:calc(12.5px*var(--fs,1));font-weight:850;margin:10px 0 2px">${titulo}${extra||""}</p>${l.slice(0,5).map(linha).join("")}`:"";
+return `<div class="card" id="card-produto-caiu" style="border-color:var(--pri)"><b>📉 Produto que mais caiu nas vendas</b> <span class="tag">só você vê</span> ${r.caidos.length?`<span class="tag bad">${r.caidos.length} caíram</span>`:`<span class="tag ok">nenhum caiu</span>`} ${r.sumiram.length?`<span class="tag bad">👻 ${r.sumiram.length} sumiram</span>`:""}
+<p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:4px 0 2px"><b>Últimos 7 dias</b> (${esc(r.recTxt)}; hoje parcial até ${cmpHoraTxt(r.corteMin)} de Manaus) contra os <b>7 dias anteriores</b> (${esc(r.baseTxt)}, último dia cortado no mesmo horário). Por produto: unidades e faturamento do item, quem mais caiu em <b>R$ e %</b>, quem <b>sumiu</b> e quem <b>subiu pra compensar</b>. Cancelado, Pix não pago e devolvido fora.</p>
+<div class="promo" style="margin-top:8px">Itens vendidos nos últimos 7 dias<br><span style="font-size:calc(28px*var(--fs,1));font-weight:900">${R(r.recV)}</span><small>${r.recQ} un. em ${r.recPed} pedido(s) · 7 anteriores: ${R(r.baseV)} (${r.baseQ} un. em ${r.basePed}) · ${esc(quedaDeltaTxt(r.dTotal,v=>R(v)))}</small></div>
+${r.perdas>0?`<div class="row" style="align-items:flex-start"><span>⚖️ Quedas x altas<br><small style="color:var(--mut)">altas compensaram ${rankNum1(r.compensou)}% das quedas</small></span><span style="text-align:right"><b style="color:var(--bad)">−${R(r.perdas)}</b> <small style="color:var(--mut)">x</small> <b style="color:var(--ok)">+${R(r.ganhos)}</b></span></div>`:""}
+${r.maiorPct?`<div class="row" style="align-items:flex-start"><span>📊 Maior queda em % <small style="color:var(--mut)">(base de 3+ un.)</small><br><small style="color:var(--mut)">${esc(r.maiorPct.n)}: ${r.maiorPct.baseQ} → ${r.maiorPct.recQ} un.</small></span><span class="tag bad">−${rankNum1(Math.abs(r.maiorPct.pctV))}%</span></div>`:""}
+${sec("📉 Quem mais caiu (em R$)",r.caidos)}
+${sec("👻 Sumiram da venda",r.sumiram,` <small style="color:var(--mut);font-weight:600">— venderam antes, zero nos últimos 7</small>`)}
+${sec("📈 Quem subiu pra compensar",r.subidos)}
+${sec("✨ Só venderam nos últimos 7 dias",r.novos)}
+${!r.lista.length?`<p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut);margin-top:8px">Sem venda válida de produto nos últimos 14 dias pra comparar.</p>`:""}
+${(r.cancRec||r.cancBase||r.pixRec||r.pixBase)?`<p style="font-size:calc(11.5px*var(--fs,1));color:var(--mut);margin-top:6px">Fora da conta: cancelado últimos 7 dias ${r.cancRec} x anteriores ${r.cancBase} · Pix não pago últimos 7 dias ${r.pixRec} x anteriores ${r.pixBase}.</p>`:""}
+<div class="safe" style="margin-top:8px">💡 ${esc(r.leitura.join(" "))}</div>
+<div style="display:flex;gap:8px;margin-top:10px"><a class="cta w" style="flex:1;margin:0" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(prodQuedaTxt(r))}">📤 WhatsApp</a><button class="cta s" style="flex:1;margin:0" onclick="copiarProdQueda(this)">📋 Copiar</button><button class="cta s" style="flex:1;margin:0" onclick="exportCSVprodQueda()">⬇️ CSV</button></div>
+<p style="font-size:calc(11.5px*var(--fs,1));color:var(--mut);margin-top:6px">Faturamento do item = unidades líquidas × preço do item no pedido, sem ratear desconto e sem frete — pode diferir do vendido total. Conta com os pedidos carregados (500 mais recentes), sem mexer no banco.</p></div>`}
+
+
 let vp="7";
 function a_vend2(){const lim=vp==="1"?new Date().setHours(0,0,0,0):Date.now()-(+vp||0)*864e5,
 ok=vendaOk,
@@ -14574,7 +14705,7 @@ v.forEach(o=>{pm[o.pay]+=vendaLiquida(o);md[o.modo]++;o.it.forEach(x=>{const liq
 const top=Object.entries(rv).sort((a,b)=>b[1]-a[1]).slice(0,5),
 dias=[...Array(7)].map((_,i)=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-6+i);const a=d.getTime(),b=a+864e5;return{l:["D","S","T","Q","Q","S","S"][d.getDay()],s:D.orders.filter(o=>o.t>=a&&o.t<b&&ok(o)).reduce((x,o)=>x+vendaLiquida(o),0)}}),mx=Math.max(1,...dias.map(d=>d.s)),
 txt="Resumo de vendas: "+R(t)+" em "+v.length+" pedidos";
-return `<section><h2>Vendas</h2>${painelDiaCard()}${cmpSemanaCard()}${resumoSemanaCard()}${quedaCard()}${caixaCard()}${fechMesCard()}${equilCard()}${metaCard()}${lemCard()}${contasCard()}${fiadoCard()}${fluxoCard()}${comissaoCard()}${relEntCard()}${custoKmCard()}${taxaCartaoCard()}${custoFixoCard()}${margemCard()}${margemPedCard()}${margemCliCard()}${precoRealCard()}${descAlertaCard()}${cupomPerfCard()}${simCard()}${concCard()}${abcCard()}${juntosCard()}${relSemanalCard()}${horarioPicoCard()}${vendasBairroCard()}${tempoEntregaCard()}${pontualidadeCard()}${janHistCard()}${produtoParadoCard()}${fornecedorCard()}${giroCard()}${ticketCard()}${sazonCard()}${devAlertaCard()}${devResumoCard()}${cancelamentosCard()}${rankingClientesCard()}${recompraCard()}${clientesCard()}
+return `<section><h2>Vendas</h2>${painelDiaCard()}${cmpSemanaCard()}${resumoSemanaCard()}${quedaCard()}${prodQuedaCard()}${caixaCard()}${fechMesCard()}${equilCard()}${metaCard()}${lemCard()}${contasCard()}${fiadoCard()}${fluxoCard()}${comissaoCard()}${relEntCard()}${custoKmCard()}${taxaCartaoCard()}${custoFixoCard()}${margemCard()}${margemPedCard()}${margemCliCard()}${precoRealCard()}${descAlertaCard()}${cupomPerfCard()}${simCard()}${concCard()}${abcCard()}${juntosCard()}${relSemanalCard()}${horarioPicoCard()}${vendasBairroCard()}${tempoEntregaCard()}${pontualidadeCard()}${janHistCard()}${produtoParadoCard()}${fornecedorCard()}${giroCard()}${ticketCard()}${sazonCard()}${devAlertaCard()}${devResumoCard()}${cancelamentosCard()}${rankingClientesCard()}${recompraCard()}${clientesCard()}
 <div class="chips">${[["1","Hoje"],["7","7 dias"],["30","30 dias"],["all","Tudo"]].map(x=>`<button class="chip ${vp===x[0]?"on":""}" onclick="vp='${x[0]}';render()">${x[1]}</button>`).join("")}</div>
 <div class="promo">Total vendido<br><span style="font-size:calc(28px*var(--fs,1));font-weight:900">${R(t)}</span><small>${v.length} pedidos · ticket médio ${R(v.length?t/v.length:0)}</small></div>
 <div class="card"><b>Últimos 7 dias</b><div style="display:flex;gap:6px;align-items:flex-end;height:90px;margin-top:10px">${dias.map(d=>`<div style="flex:1;text-align:center;font-size:calc(10px*var(--fs,1));color:var(--mut)"><div style="background:var(--pri);border-radius:6px 6px 0 0;height:${Math.round(d.s/mx*64)}px;min-height:2px"></div>${d.l}</div>`).join("")}</div></div>
@@ -14799,6 +14930,7 @@ if(/comiss[aã]o|acerto (do|com o) entregador|pagar (o )?entregador/.test(tl))re
 if(/busca r[aá]pida|buscar na (loja|[aá]rea)|achar (o |um |uma )?(pedido|cliente|produto|conta|fiado|lembrete)|procurar (o |um |uma )?(pedido|conta|fiado|lembrete)/.test(tl))return "🔎 A busca rápida fica na área da loja, na aba Buscar: um campo só pra achar pedido, cliente, produto, conta a pagar, fiado e lembrete pelo nome, número do pedido ou telefone (sem acento também acha). Tocando no resultado, abre a tela certa já no item.";
 if(/lembrete|me lembra|tarefa.*(loja|dono)|n[aã]o (posso )?esquecer/.test(tl))return "⏰ Os lembretes internos ficam na área da loja: Vendas > Lembretes — lá o dono cria a tarefa com data e hora (atalhos daqui 1h, hoje 18h, amanhã 9h), marca urgente se quiser, e o app avisa no selo da aba Vendas e com notificação 1h antes e na hora marcada (app aberto na área da loja). Dá pra marcar feito, adiar +1h ou pra amanhã 9h, editar e apagar.";
 if(/contas? a pagar|boleto.*(vence|vencendo|atrasad)|conta.*(atrasada|vencendo)|o que (eu )?tenho que pagar/.test(tl))return "🧾 As contas a pagar ficam na área da loja: Vendas > Contas a pagar — lá o dono lança fornecedor, valor e vencimento (boleto, aluguel, luz…), marca paga, vê o total do mês, o que falta pagar até o fim do mês, atrasadas e vencendo, e recebe aviso no selo da aba e com notificação quando vence em até 3 dias ou atrasa. Conta que repete todo mês gera a do mês seguinte ao pagar.";
+if(/produto que mais caiu|produto.*(caiu|caindo|sumiu)|sumiu da venda|quem mais caiu/.test(tl))return "📉 O produto que mais caiu fica na área da loja: Vendas > Produto que mais caiu nas vendas (logo depois do Alerta de queda) — ele compara os últimos 7 dias com os 7 anteriores por produto (unidades e faturamento do item), mostra quem mais caiu em R$ e %, quem sumiu da venda, quem subiu pra compensar e se o produto está esgotado ou pausado hoje. Só o dono vê.";
 if(/queda (nas|de) vendas|vendas ca[ií]ram|vendendo menos|alerta de queda|venda esfriando/.test(tl))return "📉 O alerta de queda nas vendas fica na área da loja: Vendas > Alerta de queda nas vendas (logo depois do Resumo da semana) — ele compara os últimos 3 dias completos com a média diária dos 7 anteriores (vendido/pedidos por dia, ticket, entrega x retirada e janela) e, se cair 30%+ com movimento suficiente na base, destaca o cartão e notifica o dono uma vez por dia neste aparelho. Só o dono vê.";
 if(/sazonalidade|vendas por m[eê]s|faturamento por m[eê]s|m[eê]s a m[eê]s|mesmo m[eê]s.*ano|m[eê]s mais (forte|fraco)|[eé]poca.*(vende|venda)|crescimento.*m[eê]s/.test(tl))return "📆 A sazonalidade mês a mês fica na área da loja: Vendas > Sazonalidade mês a mês — lá o dono vê, nos últimos 6/12/24 meses, faturamento, pedidos e ticket de cada mês, crescimento contra o mês anterior e contra o mesmo mês do ano anterior, projeção do mês atual, ano atual contra o ano passado no mesmo período e o índice sazonal de cada mês do ano, com WhatsApp/copiar/CSV.";
 if(/ticket (m[eé]dio|por pedido)|itens por pedido|evolu[çc][ãa]o do ticket|cesta m[eé]dia/.test(tl))return "🧾 O ticket e itens por pedido fica na área da loja: Vendas > Ticket e itens por pedido — lá o dono vê, por semana (últimas 8) ou por mês (últimos 6), a evolução do ticket médio, do pedido típico e de quantos itens vão em cada pedido, com tendência entre períodos completos, faixas de ticket e entrega x retirada, com WhatsApp/copiar/CSV.";

@@ -14132,6 +14132,256 @@ ${(r.cancHoje||r.cancPrev||r.pixHoje||r.pixPrev)?`<p style="font-size:calc(11.5p
 <div style="display:flex;gap:8px;margin-top:10px"><a class="cta w" style="flex:1;margin:0" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(cmpSemanaTxt(r))}">📤 WhatsApp</a><button class="cta s" style="flex:1;margin:0" onclick="copiarCmpSemana(this)">📋 Copiar</button><button class="cta s" style="flex:1;margin:0" onclick="exportCSVcmpSemana()">⬇️ CSV</button></div>
 <p style="font-size:calc(11.5px*var(--fs,1));color:var(--mut);margin-top:6px">Janela é a agendada no pedido; pedido feito na véspera pra hoje não entra no vendido de hoje. Conta com os pedidos carregados no app (500 mais recentes) — sem mexer no banco.</p></div>`}
 
+
+// Resumo da semana pro dono (logo depois de Hoje x semana passada em
+// Vendas): ultimos 7 dias corridos de Manaus (hoje parcial, ate esta
+// hora) contra os 7 dias anteriores ate o mesmo horario no ultimo
+// dia -- vendido/pedidos/ticket/clientes/itens, melhor dia, janela
+// e modo, top produtos, contas pagas na semana e vencendo nos
+// proximos 7 dias, fiado quitado na semana e vencendo, estoque
+// critico e leitura rapida. Conta pelo dia do pedido; cancelado e
+// Pix nao pago fora (contados a parte). So leitura dos dados ja
+// carregados, sem mexer no banco.
+function resumoSemana(agora){agora=agora||Date.now();
+const pt=manausPartes(agora),hojeIso=pt.iso,agoraMin=pt.min;
+const iniIso=corteISOmais(hojeIso,-6),fimAntIso=corteISOmais(hojeIso,-7),
+iniAntIso=corteISOmais(hojeIso,-13),proxIso=corteISOmais(hojeIso,6);
+const isosAtual=[...Array(7)].map((_,i)=>corteISOmais(iniIso,i));
+const isosAnt=[...Array(7)].map((_,i)=>corteISOmais(iniAntIso,i));
+const porDia={};isosAtual.concat(isosAnt).forEach(iso=>porDia[iso]=[]);
+const atualLista=[],antLista=[];
+let cancAtual=0,cancAnt=0,pixAtual=0,pixAnt=0;
+(D.orders||[]).forEach(o=>{if(!(+o.t>0))return;
+const p=manausPartes(+o.t);
+const ehAtual=p.iso>=iniIso&&p.iso<=hojeIso;
+const ehAnt=p.iso>=iniAntIso&&p.iso<=fimAntIso;
+if(!ehAtual&&!ehAnt)return;
+if(ehAnt&&p.iso===fimAntIso&&p.min>agoraMin)return;
+if(cancelado(o)){if(ehAtual)cancAtual++;else cancAnt++;return}
+if(o.pay==="pix"&&typeof SB!=="undefined"&&SB.on&&!o.pago){
+if(ehAtual)pixAtual++;else pixAnt++;return}
+if(!vendaOk(o))return;
+porDia[p.iso].push(o);
+if(ehAtual)atualLista.push(o);else antLista.push(o)});
+const atual=cmpSemanaAgg(atualLista),ant=cmpSemanaAgg(antLista);
+const delta=(a,b)=>({diff:cmpRd(a-b),
+pct:b>0?Math.round((a-b)/b*1000)/10:null});
+const dValor=delta(atual.valor,ant.valor),dN=delta(atual.n,ant.n),
+dTicket=delta(atual.ticket,ant.ticket),
+dCli=delta(atual.clientes,ant.clientes),
+dItens=delta(atual.itens,ant.itens);
+const diaAgg=iso=>{const a=cmpSemanaAgg(porDia[iso]);
+return{iso,nome:cmpDiaSemanaTxt(iso),data:cmpDataTxt(iso),
+n:a.n,valor:a.valor,ticket:a.ticket}};
+const dias=isosAtual.map(diaAgg),diasAnt=isosAnt.map(diaAgg);
+const melhorDia=dias.reduce((m,d)=>d.valor>m.valor||
+(d.valor===m.valor&&d.n>m.n)?d:m,dias[0]);
+const diasComVenda=dias.filter(d=>d.n>0);
+const piorDia=diasComVenda.length>=3?diasComVenda.reduce((m,d)=>
+d.valor<m.valor?d:m,diasComVenda[0]):null;
+const melhorAnt=diasAnt.reduce((m,d)=>d.valor>m.valor?d:m,diasAnt[0]);
+const janOrd=[["manha","manhã (8h–12h)","🌅"],["tarde","tarde (13h–18h)","☀️"]]
+.map(x=>({chave:x[0],rot:x[1],ic:x[2],n:atual.jan[x[0]].n,
+valor:atual.jan[x[0]].valor,
+antN:ant.jan[x[0]].n,antValor:ant.jan[x[0]].valor}))
+.sort((a,b)=>b.valor-a.valor||b.n-a.n);
+const melhorJan=janOrd[0].valor>0?janOrd[0]:null;
+const modoOrd=[["entrega","entrega","🚚"],["retirada","retirada","🏪"]]
+.map(x=>({chave:x[0],rot:x[1],ic:x[2],n:atual.modo[x[0]].n,
+valor:atual.modo[x[0]].valor,
+antN:ant.modo[x[0]].n,antValor:ant.modo[x[0]].valor}))
+.sort((a,b)=>b.valor-a.valor||b.n-a.n);
+const melhorModo=modoOrd[0].valor>0?modoOrd[0]:null;
+const prodMap={};
+atualLista.forEach(o=>(o.it||[]).forEach(x=>{
+const liq=Math.max(0,(+x.q||0)-devJa(o,x.id));if(!liq)return;
+const e=prodMap[x.n]||(prodMap[x.n]={n:x.n,q:0,rv:0});
+e.q+=liq;e.rv=cmpRd(e.rv+liq*(+x.p||0))}));
+const top=Object.values(prodMap).sort((a,b)=>b.rv-a.rv||b.q-a.q).slice(0,3);
+const novosCli=[...atual.cliSet].filter(t=>!ant.cliSet.has(t)).length;
+const voltaramCli=[...atual.cliSet].filter(t=>ant.cliSet.has(t)).length;
+let contas=null;
+try{const lista=contasLista(),soma=l=>cmpRd(l.reduce((a,c)=>a+c.valor,0));
+const pagasSemana=lista.filter(c=>c.pago&&c.pago_em&&
+c.pago_em>=iniIso&&c.pago_em<=hojeIso);
+const atrasadas=lista.filter(c=>!c.pago&&c.vencimento<hojeIso);
+const vencendo=lista.filter(c=>!c.pago&&c.vencimento>=hojeIso&&
+c.vencimento<=proxIso);
+const abertas=lista.filter(c=>!c.pago);
+contas={pagasSemana,nPagasSemana:pagasSemana.length,
+totalPagasSemana:soma(pagasSemana),atrasadas,
+totalAtrasado:soma(atrasadas),vencendo,totalVencendo:soma(vencendo),
+nAbertas:abertas.length,totalAberto:soma(abertas),
+proxima:[...vencendo].sort((a,b)=>a.vencimento<b.vencimento?-1:
+a.vencimento>b.vencimento?1:b.valor-a.valor)[0]||null}}catch(e){}
+let fiado=null;
+try{const lista=fiadosLista(),
+somaSaldo=l=>cmpRd(l.reduce((a,c)=>a+fiadoSaldo(c),0));
+const quitadosSemana=lista.filter(c=>fiadoQuitado(c)&&c.quitado_em&&
+c.quitado_em>=iniIso&&c.quitado_em<=hojeIso);
+const abertos=lista.filter(c=>!fiadoQuitado(c));
+const atrasados=abertos.filter(c=>c.vencimento<hojeIso);
+const vencendo=abertos.filter(c=>c.vencimento>=hojeIso&&
+c.vencimento<=proxIso);
+fiado={quitadosSemana,nQuitadosSemana:quitadosSemana.length,
+totalQuitadoSemana:cmpRd(quitadosSemana.reduce((a,c)=>a+(+c.valor||0),0)),
+atrasados,totalAtrasado:somaSaldo(atrasados),vencendo,
+totalVencendo:somaSaldo(vencendo),nAbertos:abertos.length,
+totalAberto:somaSaldo(abertos),
+proximo:[...vencendo].sort((a,b)=>a.vencimento<b.vencimento?-1:
+a.vencimento>b.vencimento?1:fiadoSaldo(b)-fiadoSaldo(a))[0]||null}}catch(e){}
+let reposicao=[],criticos=[];
+try{reposicao=listaReposicao();
+criticos=reposicao.filter(x=>x.p.est<=0||x.nivel==="critico")}catch(e){}
+const pctDe=(v,total)=>total>0?Math.round(v/total*100):0;
+const leitura=[];
+if(!atual.n&&!ant.n)leitura.push("Nenhum pedido válido nos últimos 7 dias nem nos 7 anteriores — semana ainda sem movimento pra resumir.");
+else if(!ant.n)leitura.push("📈 Nos 7 dias anteriores não tinha entrado nada; nos últimos 7 já são "+atual.n+" pedido(s) e "+R(atual.valor)+".");
+else if(!atual.n)leitura.push("📉 Nos últimos 7 dias não entrou pedido válido; nos 7 anteriores foram "+ant.n+" pedido(s) e "+R(ant.valor)+" — vale conferir divulgação e se a loja está aberta.");
+else{
+if(dValor.pct>=20)leitura.push("📈 Semana forte: "+rankNum1(dValor.pct)+"% acima dos 7 dias anteriores ("+R(atual.valor)+" x "+R(ant.valor)+").");
+else if(dValor.pct<=-20)leitura.push("📉 Semana fraca: "+rankNum1(Math.abs(dValor.pct))+"% abaixo dos 7 dias anteriores ("+R(atual.valor)+" x "+R(ant.valor)+") — hoje ainda é parcial, mas vale chamar cliente e soltar oferta.");
+else if(Math.abs(dValor.pct)<=10)leitura.push("➖ Semana parecida com a anterior: "+R(atual.valor)+" x "+R(ant.valor)+" ("+(dValor.pct>=0?"+":"")+rankNum1(dValor.pct)+"%).");
+else leitura.push((dValor.pct>0?"📈 Semana um pouco acima":"📉 Semana um pouco abaixo")+" dos 7 dias anteriores: "+R(atual.valor)+" x "+R(ant.valor)+" ("+(dValor.pct>=0?"+":"")+rankNum1(dValor.pct)+"%).");
+if(dValor.diff>0&&dN.diff<0)leitura.push("🎟️ Vendeu mais com menos pedidos: o ticket subiu de "+R(ant.ticket)+" pra "+R(atual.ticket)+".");
+else if(dValor.diff<0&&dN.diff>0)leitura.push("🎟️ Entrou mais pedido, mas o ticket caiu de "+R(ant.ticket)+" pra "+R(atual.ticket)+" — pedido menor puxou a semana pra baixo.");
+else if(dValor.diff>0&&dN.diff>0)leitura.push("🧾 Subiu nos dois: mais pedidos ("+ant.n+" → "+atual.n+") e ticket de "+R(ant.ticket)+" pra "+R(atual.ticket)+".");
+else if(dValor.diff<0&&dN.diff<0)leitura.push("🧾 Caiu nos dois: menos pedidos ("+ant.n+" → "+atual.n+") e ticket de "+R(ant.ticket)+" pra "+R(atual.ticket)+".");
+if(melhorDia.valor>0)leitura.push("🏆 Melhor dia: "+melhorDia.nome+" ("+melhorDia.data+") com "+R(melhorDia.valor)+" em "+melhorDia.n+" pedido(s) — "+pctDe(melhorDia.valor,atual.valor)+"% da semana"+(piorDia&&piorDia.iso!==melhorDia.iso?"; dia mais fraco com venda foi "+piorDia.nome+" ("+piorDia.data+") com "+R(piorDia.valor):"")+".");
+if(melhorJan)leitura.push("🗓️ Janela que mais vendeu: "+melhorJan.ic+" "+melhorJan.rot+" com "+R(melhorJan.valor)+" ("+pctDe(melhorJan.valor,atual.valor)+"% do vendido, "+melhorJan.n+" pedido(s)) — reforça separação/equipe nessa janela.");
+if(melhorModo)leitura.push(melhorModo.ic+" Modo que mais vendeu: "+melhorModo.rot+" com "+R(melhorModo.valor)+" ("+pctDe(melhorModo.valor,atual.valor)+"%, "+melhorModo.n+" pedido(s)).");
+if(atual.clientes||ant.clientes)leitura.push("👥 Clientes (WhatsApp): "+ant.clientes+" → "+atual.clientes+(novosCli?" · "+novosCli+" que não compraram nos 7 anteriores":"")+(voltaramCli?" · "+voltaramCli+" voltaram":"")+".")}
+if(contas){
+if(contas.nPagasSemana)leitura.push("🧾 Contas pagas nos últimos 7 dias: "+contas.nPagasSemana+" conta(s), "+R(contas.totalPagasSemana)+(atual.valor>0?" ("+pctDe(contas.totalPagasSemana,atual.valor)+"% do vendido da semana — não é lucro, é só comparação de caixa)":"")+".");
+if(contas.atrasadas.length)leitura.push("🚨 Contas atrasadas: "+contas.atrasadas.length+" conta(s), "+R(contas.totalAtrasado)+" — resolve essas primeiro.");
+if(contas.vencendo.length)leitura.push("🧾 Contas vencendo hoje ou nos próximos 6 dias: "+contas.vencendo.length+" conta(s), "+R(contas.totalVencendo)+(contas.proxima?" (próxima: "+contas.proxima.fornecedor+" "+R(contas.proxima.valor)+" em "+contaFmtData(contas.proxima.vencimento)+")":"")+".");
+else if(!contas.atrasadas.length)leitura.push("🧾 Nenhuma conta atrasada nem vencendo nos próximos 7 dias.")}
+if(fiado){
+if(fiado.nQuitadosSemana)leitura.push("📒 Fiado quitado nos últimos 7 dias: "+fiado.nQuitadosSemana+" cliente(s), "+R(fiado.totalQuitadoSemana)+" recebido.");
+if(fiado.atrasados.length)leitura.push("🚨 Fiado atrasado: "+fiado.atrasados.length+" cliente(s), "+R(fiado.totalAtrasado)+" a receber — vale cobrar no WhatsApp.");
+if(fiado.vencendo.length)leitura.push("📒 Fiado vencendo hoje ou nos próximos 6 dias: "+fiado.vencendo.length+" cliente(s), "+R(fiado.totalVencendo)+" a receber"+(fiado.proximo?" (próximo: "+fiado.proximo.cliente+" "+R(fiadoSaldo(fiado.proximo))+" em "+contaFmtData(fiado.proximo.vencimento)+")":"")+".");
+else if(!fiado.atrasados.length&&fiado.nAbertos)leitura.push("📒 Fiado em aberto de "+R(fiado.totalAberto)+", sem atraso nem vencimento nos próximos 7 dias.")}
+if(criticos.length)leitura.push("📦 Estoque crítico/esgotado: "+criticos.length+" produto(s) — "+criticos.slice(0,3).map(x=>x.p.n+" ("+x.p.est+" un.)").join(", ")+(criticos.length>3?" e mais "+(criticos.length-3):"")+". Repõe antes de virar venda perdida.");
+else if(reposicao.length)leitura.push("📦 Nenhum produto crítico, mas "+reposicao.length+" pra repor no total.");
+else leitura.push("✅ Estoque: nenhum produto crítico nem pra repor agora.");
+return{agora,hojeIso,iniIso,fimAntIso,iniAntIso,proxIso,agoraMin,
+agoraTxt:cmpHoraTxt(agoraMin),
+periodoTxt:cmpDataTxt(iniIso)+" a "+cmpDataTxt(hojeIso),
+periodoAntTxt:cmpDataTxt(iniAntIso)+" a "+cmpDataTxt(fimAntIso),
+atual,ant,dValor,dN,dTicket,dCli,dItens,dias,diasAnt,
+melhorDia,piorDia,melhorAnt,melhorJan,melhorModo,janOrd,modoOrd,top,
+novosCli,voltaramCli,contas,fiado,reposicao,criticos,
+cancAtual,cancAnt,pixAtual,pixAnt,leitura}}
+const semDeltaTxt=(d,fmt)=>{if(!d||d.diff===0)return "＝ igual";
+const sinal=d.diff>0?"▲ +":"▼ −";
+return sinal+fmt(Math.abs(d.diff))+(d.pct!=null?
+" ("+(d.pct>=0?"+":"−")+rankNum1(Math.abs(d.pct))+"%)":
+" (7 anteriores eram zero)")};
+function resumoSemanaTxt(r){r=r||resumoSemana();
+const delta=(a,b)=>({diff:cmpRd(a-b),
+pct:b>0?Math.round((a-b)/b*1000)/10:null});
+return["🗓️ *Resumo da semana — Obra Go* (só pra você — não manda pro cliente 😉)",
+"📅 Últimos 7 dias: "+r.periodoTxt+" (hoje até "+r.agoraTxt+" Manaus) · 7 anteriores: "+r.periodoAntTxt+" (último dia até o mesmo horário)","",
+"💰 Vendido: "+R(r.atual.valor)+" x "+R(r.ant.valor)+" — "+semDeltaTxt(r.dValor,v=>R(v)),
+"🧾 Pedidos: "+r.atual.n+" x "+r.ant.n+" — "+semDeltaTxt(r.dN,v=>v+" pedido(s)"),
+"🎟️ Ticket médio: "+R(r.atual.ticket)+" x "+R(r.ant.ticket)+" — "+semDeltaTxt(r.dTicket,v=>R(v)),
+"👥 Clientes (WhatsApp): "+r.atual.clientes+" x "+r.ant.clientes+" — "+semDeltaTxt(r.dCli,v=>v+" cliente(s)")+(r.novosCli?" · "+r.novosCli+" que não compraram nos 7 anteriores":"")+(r.voltaramCli?" · "+r.voltaramCli+" voltaram":""),
+"🧱 Itens vendidos: "+r.atual.itens+" un. x "+r.ant.itens+" un. — "+semDeltaTxt(r.dItens,v=>v+" un."),
+"",
+r.melhorDia.valor>0?"🏆 Melhor dia: "+r.melhorDia.nome+" ("+r.melhorDia.data+") — "+R(r.melhorDia.valor)+" em "+r.melhorDia.n+" pedido(s)":"🏆 Melhor dia: sem venda nos últimos 7 dias",
+r.melhorJan?"🗓️ Melhor janela: "+r.melhorJan.ic+" "+r.melhorJan.rot+" — "+R(r.melhorJan.valor)+" em "+r.melhorJan.n+" pedido(s) (manhã "+R(r.atual.jan.manha.valor)+" · tarde "+R(r.atual.jan.tarde.valor)+(r.atual.jan.sem.n?" · sem janela legível "+R(r.atual.jan.sem.valor):"")+")":null,
+r.melhorModo?r.melhorModo.ic+" Melhor modo: "+r.melhorModo.rot+" — "+R(r.melhorModo.valor)+" em "+r.melhorModo.n+" pedido(s) (🚚 entrega "+R(r.atual.modo.entrega.valor)+" · 🏪 retirada "+R(r.atual.modo.retirada.valor)+")":null,
+"",
+"📆 Dia a dia (últimos 7 x mesmo dia da semana anterior):",
+...r.dias.map((d,i)=>"• "+d.nome+" "+d.data+": "+R(d.valor)+" em "+d.n+" pedido(s) x "+R(r.diasAnt[i].valor)+" em "+r.diasAnt[i].n),
+r.top.length?"":"🏅 Sem produto vendido nos últimos 7 dias.",
+...(r.top.length?["","🏅 Mais vendidos da semana (por faturamento):",
+...r.top.map((x,i)=>(i+1)+". "+x.n+" — "+x.q+" un. · "+R(x.rv))]:[]),
+"",
+r.contas?"🧾 Contas: pagas nos últimos 7 dias "+r.contas.nPagasSemana+" ("+R(r.contas.totalPagasSemana)+") · atrasadas "+r.contas.atrasadas.length+" ("+R(r.contas.totalAtrasado)+") · vencendo hoje/próximos 6 dias "+r.contas.vencendo.length+" ("+R(r.contas.totalVencendo)+") · em aberto no total "+R(r.contas.totalAberto):"🧾 Contas: não carregadas",
+r.fiado?"📒 Fiado: quitado nos últimos 7 dias "+r.fiado.nQuitadosSemana+" ("+R(r.fiado.totalQuitadoSemana)+") · atrasado "+r.fiado.atrasados.length+" ("+R(r.fiado.totalAtrasado)+" a receber) · vencendo hoje/próximos 6 dias "+r.fiado.vencendo.length+" ("+R(r.fiado.totalVencendo)+") · em aberto no total "+R(r.fiado.totalAberto):"📒 Fiado: não carregado",
+r.criticos.length?"📦 Estoque crítico/esgotado: "+r.criticos.length+" produto(s) — "+r.criticos.slice(0,5).map(x=>x.p.n+" ("+x.p.est+" un.)").join(", ")+(r.reposicao.length>r.criticos.length?" · "+r.reposicao.length+" pra repor no total":""):"✅ Estoque: nenhum crítico"+(r.reposicao.length?" · "+r.reposicao.length+" pra repor":" nem pra repor"),
+(r.cancAtual||r.cancAnt||r.pixAtual||r.pixAnt)?"ℹ️ Fora da conta: cancelado últimos 7 dias "+r.cancAtual+" x anteriores "+r.cancAnt+" · Pix não pago últimos 7 dias "+r.pixAtual+" x anteriores "+r.pixAnt:null,
+"",
+"💡 "+r.leitura.join(" "),
+"ℹ️ Conta pelo dia do pedido (horário de Manaus; hoje parcial e o último dia anterior cortado no mesmo horário, pra comparação justa), cancelado e Pix não pago fora, devolução sem crédito descontada. Janela é a agendada no pedido. Pedidos são os 500 mais recentes carregados."].filter(x=>x!=null&&x!=="").join("\n")}
+async function copiarResumoSemana(b){try{await navigator.clipboard.writeText(resumoSemanaTxt());if(b)b.textContent="Resumo copiado ✓"}catch(e){if(b)b.textContent="Não consegui copiar — usa o WhatsApp"}}
+function exportCSVresumoSemana(){const r=resumoSemana(),
+q=v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"',
+num=v=>String(cmpRd(v)).replace(".",","),
+lin=[["item","ultimos_7_dias","7_dias_anteriores","diferenca","diferenca_pct","detalhe"].join(";")],
+add=(i,a,b,d,det)=>lin.push([q(i),q(a),q(b),q(d?num(d.diff):""),
+q(d&&d.pct!=null?String(d.pct).replace(".",","):""),q(det||"")].join(";")),
+delta=(a,b)=>({diff:cmpRd(a-b),
+pct:b>0?Math.round((a-b)/b*1000)/10:null});
+add("periodo",r.periodoTxt,r.periodoAntTxt,null,"hoje ate "+r.agoraTxt+" Manaus; ultimo dia anterior ate o mesmo horario");
+add("vendido",num(r.atual.valor),num(r.ant.valor),r.dValor,"");
+add("pedidos",r.atual.n,r.ant.n,r.dN,"");
+add("ticket_medio",num(r.atual.ticket),num(r.ant.ticket),r.dTicket,"");
+add("clientes_whatsapp",r.atual.clientes,r.ant.clientes,r.dCli,r.novosCli+" nao compraram nos 7 anteriores; "+r.voltaramCli+" voltaram");
+add("itens_unidades",r.atual.itens,r.ant.itens,r.dItens,"");
+r.dias.forEach((d,i)=>{add("dia_"+d.iso+"_vendido",num(d.valor),num(r.diasAnt[i].valor),delta(d.valor,r.diasAnt[i].valor),d.nome+" "+d.data+" x "+r.diasAnt[i].nome+" "+r.diasAnt[i].data);
+add("dia_"+d.iso+"_pedidos",d.n,r.diasAnt[i].n,delta(d.n,r.diasAnt[i].n),"")});
+add("melhor_dia",r.melhorDia.valor>0?r.melhorDia.nome+" "+r.melhorDia.data:"",r.melhorAnt.valor>0?r.melhorAnt.nome+" "+r.melhorAnt.data:"",null,num(r.melhorDia.valor)+" em "+r.melhorDia.n+" pedidos");
+[["manha","janela_manha"],["tarde","janela_tarde"],["sem","sem_janela"]].forEach(x=>{
+add(x[1]+"_pedidos",r.atual.jan[x[0]].n,r.ant.jan[x[0]].n,delta(r.atual.jan[x[0]].n,r.ant.jan[x[0]].n),"");
+add(x[1]+"_valor",num(r.atual.jan[x[0]].valor),num(r.ant.jan[x[0]].valor),delta(r.atual.jan[x[0]].valor,r.ant.jan[x[0]].valor),"")});
+[["entrega"],["retirada"]].forEach(x=>{
+add(x[0]+"_pedidos",r.atual.modo[x[0]].n,r.ant.modo[x[0]].n,delta(r.atual.modo[x[0]].n,r.ant.modo[x[0]].n),"");
+add(x[0]+"_valor",num(r.atual.modo[x[0]].valor),num(r.ant.modo[x[0]].valor),delta(r.atual.modo[x[0]].valor,r.ant.modo[x[0]].valor),"")});
+r.top.forEach((x,i)=>add("top_"+(i+1),x.n,"",null,x.q+" un.; "+num(x.rv)));
+if(r.contas){add("contas_pagas_ultimos_7",r.contas.nPagasSemana,"",null,num(r.contas.totalPagasSemana));
+add("contas_atrasadas",r.contas.atrasadas.length,"",null,num(r.contas.totalAtrasado));
+add("contas_vencendo_7_dias",r.contas.vencendo.length,"",null,num(r.contas.totalVencendo));
+add("contas_em_aberto",r.contas.nAbertas,"",null,num(r.contas.totalAberto))}
+if(r.fiado){add("fiado_quitado_ultimos_7",r.fiado.nQuitadosSemana,"",null,num(r.fiado.totalQuitadoSemana));
+add("fiado_atrasado",r.fiado.atrasados.length,"",null,num(r.fiado.totalAtrasado));
+add("fiado_vencendo_7_dias",r.fiado.vencendo.length,"",null,num(r.fiado.totalVencendo));
+add("fiado_em_aberto",r.fiado.nAbertos,"",null,num(r.fiado.totalAberto))}
+add("estoque_critico",r.criticos.length,"",null,r.criticos.map(x=>x.p.n+" ("+x.p.est+")").join(", "));
+add("estoque_repor",r.reposicao.length,"",null,"");
+add("cancelados_fora",r.cancAtual,r.cancAnt,delta(r.cancAtual,r.cancAnt),"");
+add("pix_nao_pago_fora",r.pixAtual,r.pixAnt,delta(r.pixAtual,r.pixAnt),"");
+r.leitura.forEach((t,i)=>add("leitura_"+(i+1),"","",null,t));
+const blob=new Blob(["\ufeff"+lin.join("\n")],{type:"text/csv;charset=utf-8"}),
+a=document.createElement("a");
+a.href=URL.createObjectURL(blob);a.download="resumo-da-semana-obra-go.csv";
+a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+function resumoSemanaCard(){const r=resumoSemana();
+const tagDelta=(d,fmt)=>{const cls=d.diff>0?"ok":d.diff<0?"bad":"";
+return `<span class="tag ${cls}">${esc(semDeltaTxt(d,fmt))}</span>`};
+const linha=(rot,atual,ant,d,fmt,det,view,anchor)=>
+`<div class="row" style="align-items:flex-start"><span>${rot}${det?`<br><small style="color:var(--mut)">${det}</small>`:""}</span><span style="text-align:right"><b>${atual}</b> <small style="color:var(--mut)">x ${ant}</small><br>${tagDelta(d,fmt)}${view?` <button class="chip" onclick="painelIr('${view}','${anchor||""}')">Ver</button>`:""}</span></div>`;
+const linhaSimples=(rot,val,det,view,anchor)=>
+`<div class="row" style="align-items:flex-start"><span>${rot}${det?`<br><small style="color:var(--mut)">${det}</small>`:""}</span><span style="display:flex;gap:6px;align-items:center;text-align:right"><b>${val}</b>${view?`<button class="chip" onclick="painelIr('${view}','${anchor||""}')">Ver</button>`:""}</span></div>`;
+const delta=(a,b)=>({diff:cmpRd(a-b),
+pct:b>0?Math.round((a-b)/b*1000)/10:null});
+const mx=Math.max(1,...r.dias.map(d=>d.valor));
+const atencao=(r.contas&&r.contas.atrasadas.length)||
+(r.fiado&&r.fiado.atrasados.length)||r.criticos.length;
+return `<div class="card" id="card-resumo-semana" style="border-color:${atencao?"var(--bad)":"var(--pri)"}"><b>🗓️ Resumo da semana</b> <span class="tag">só você vê</span> <span class="tag">${esc(r.periodoTxt)}</span> ${tagDelta(r.dValor,v=>R(v))}
+<p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:4px 0 2px">Últimos <b>7 dias corridos</b> (hoje até ${r.agoraTxt} Manaus) contra os <b>7 anteriores</b> (${esc(r.periodoAntTxt)}, último dia até o mesmo horário) — vendido, melhor dia/janela/modo, contas, fiado e estoque numa tela só. Conta pelo dia do <b>pedido</b> (cancelado e Pix não pago fora).</p>
+<div class="promo" style="margin-top:8px">Vendido nos últimos 7 dias<br><span style="font-size:calc(28px*var(--fs,1));font-weight:900">${R(r.atual.valor)}</span><small>7 anteriores: ${R(r.ant.valor)} · ${esc(semDeltaTxt(r.dValor,v=>R(v)))}</small></div>
+${linha("🧾 Pedidos",r.atual.n,r.ant.n,r.dN,v=>v+" pedido(s)")}
+${linha("🎟️ Ticket médio",R(r.atual.ticket),R(r.ant.ticket),r.dTicket,v=>R(v))}
+${linha("👥 Clientes (WhatsApp)",r.atual.clientes,r.ant.clientes,r.dCli,v=>v+" cliente(s)",(r.novosCli?r.novosCli+" que não compraram nos 7 anteriores":"")+(r.novosCli&&r.voltaramCli?" · ":"")+(r.voltaramCli?r.voltaramCli+" voltaram":""))}
+${linha("🧱 Itens vendidos",r.atual.itens+" un.",r.ant.itens+" un.",r.dItens,v=>v+" un.")}
+<div style="display:flex;gap:6px;align-items:flex-end;height:96px;margin-top:10px">${r.dias.map((d,i)=>`<div style="flex:1;text-align:center;font-size:calc(10px*var(--fs,1));color:var(--mut)" title="${esc(d.nome+" "+d.data+": "+R(d.valor)+" em "+d.n+" pedido(s)")}"><div style="background:${d.iso===r.melhorDia.iso&&d.valor>0?"var(--ok)":"var(--pri)"};border-radius:6px 6px 0 0;height:${Math.round(d.valor/mx*58)}px;min-height:2px"></div>${esc(d.nome.slice(0,3))}<br>${esc(d.data.slice(0,5))}</div>`).join("")}</div>
+${r.melhorDia.valor>0?linhaSimples("🏆 Melhor dia: "+esc(r.melhorDia.nome)+" ("+esc(r.melhorDia.data)+")",R(r.melhorDia.valor),r.melhorDia.n+" pedido(s)"+(r.piorDia&&r.piorDia.iso!==r.melhorDia.iso?" · mais fraco com venda: "+esc(r.piorDia.nome)+" "+esc(r.piorDia.data)+" "+R(r.piorDia.valor):"")):""}
+${linha("🌅 Janela da manhã (8h–12h)",r.atual.jan.manha.n+" pedido(s) · "+R(r.atual.jan.manha.valor),r.ant.jan.manha.n+" · "+R(r.ant.jan.manha.valor),delta(r.atual.jan.manha.valor,r.ant.jan.manha.valor),v=>R(v),r.melhorJan&&r.melhorJan.chave==="manha"?"🏆 melhor janela da semana":"")}
+${linha("☀️ Janela da tarde (13h–18h)",r.atual.jan.tarde.n+" pedido(s) · "+R(r.atual.jan.tarde.valor),r.ant.jan.tarde.n+" · "+R(r.ant.jan.tarde.valor),delta(r.atual.jan.tarde.valor,r.ant.jan.tarde.valor),v=>R(v),r.melhorJan&&r.melhorJan.chave==="tarde"?"🏆 melhor janela da semana":"")}
+${(r.atual.jan.sem.n||r.ant.jan.sem.n)?linha("🗓️ Sem janela legível",r.atual.jan.sem.n+" pedido(s) · "+R(r.atual.jan.sem.valor),r.ant.jan.sem.n+" · "+R(r.ant.jan.sem.valor),delta(r.atual.jan.sem.valor,r.ant.jan.sem.valor),v=>R(v)):""}
+${linha("🚚 Entrega",r.atual.modo.entrega.n+" pedido(s) · "+R(r.atual.modo.entrega.valor),r.ant.modo.entrega.n+" · "+R(r.ant.modo.entrega.valor),delta(r.atual.modo.entrega.valor,r.ant.modo.entrega.valor),v=>R(v),r.melhorModo&&r.melhorModo.chave==="entrega"?"🏆 melhor modo da semana":"")}
+${linha("🏪 Retirada",r.atual.modo.retirada.n+" pedido(s) · "+R(r.atual.modo.retirada.valor),r.ant.modo.retirada.n+" · "+R(r.ant.modo.retirada.valor),delta(r.atual.modo.retirada.valor,r.ant.modo.retirada.valor),v=>R(v),r.melhorModo&&r.melhorModo.chave==="retirada"?"🏆 melhor modo da semana":"")}
+${r.top.length?`<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:10px 0 2px">🏅 Mais vendidos da semana</p>${r.top.map((x,i)=>`<div class="row"><span>${i+1}. ${esc(x.n)}<br><small style="color:var(--mut)">${x.q} un.</small></span><b>${R(x.rv)}</b></div>`).join("")}`:""}
+${r.contas?linhaSimples("🧾 Contas da semana",R(r.contas.totalPagasSemana)+" pagas","pagas nos últimos 7 dias: "+r.contas.nPagasSemana+" conta(s)"+(r.contas.atrasadas.length?" · 🚨 "+r.contas.atrasadas.length+" atrasada(s) ("+R(r.contas.totalAtrasado)+")":"")+" · vencendo hoje/próximos 6 dias: "+r.contas.vencendo.length+" ("+R(r.contas.totalVencendo)+") · em aberto "+R(r.contas.totalAberto),"a_vend","card-contas"):""}
+${r.fiado?linhaSimples("📒 Fiado da semana",R(r.fiado.totalQuitadoSemana)+" quitado","quitado nos últimos 7 dias: "+r.fiado.nQuitadosSemana+" cliente(s)"+(r.fiado.atrasados.length?" · 🚨 "+r.fiado.atrasados.length+" atrasado(s) ("+R(r.fiado.totalAtrasado)+" a receber)":"")+" · vencendo hoje/próximos 6 dias: "+r.fiado.vencendo.length+" ("+R(r.fiado.totalVencendo)+") · em aberto "+R(r.fiado.totalAberto),"a_vend","card-fiado"):""}
+${linhaSimples("📦 Estoque crítico",r.criticos.length+" produto(s)",r.criticos.length?esc(r.criticos.slice(0,3).map(x=>x.p.n+" ("+x.p.est+" un.)").join(", "))+(r.criticos.length>3?" e mais "+(r.criticos.length-3):""):"nenhum crítico/esgotado"+(r.reposicao.length?" · "+r.reposicao.length+" pra repor no total":""),"a_prod","")}
+${(r.cancAtual||r.cancAnt||r.pixAtual||r.pixAnt)?`<p style="font-size:calc(11.5px*var(--fs,1));color:var(--mut);margin-top:6px">Fora da conta: cancelado últimos 7 dias ${r.cancAtual} x anteriores ${r.cancAnt} · Pix não pago últimos 7 dias ${r.pixAtual} x anteriores ${r.pixAnt}.</p>`:""}
+<div class="safe" style="margin-top:8px">💡 ${esc(r.leitura.join(" "))}</div>
+<div style="display:flex;gap:8px;margin-top:10px"><a class="cta w" style="flex:1;margin:0" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(resumoSemanaTxt(r))}">📤 WhatsApp</a><button class="cta s" style="flex:1;margin:0" onclick="copiarResumoSemana(this)">📋 Copiar</button><button class="cta s" style="flex:1;margin:0" onclick="exportCSVresumoSemana()">⬇️ CSV</button></div>
+<p style="font-size:calc(11.5px*var(--fs,1));color:var(--mut);margin-top:6px">Janela é a agendada no pedido. Conta com os pedidos carregados no app (500 mais recentes) e contas/fiado/estoque já baixados — sem mexer no banco.</p></div>`}
+
 let vp="7";
 function a_vend2(){const lim=vp==="1"?new Date().setHours(0,0,0,0):Date.now()-(+vp||0)*864e5,
 ok=vendaOk,
@@ -14140,7 +14390,7 @@ v.forEach(o=>{pm[o.pay]+=vendaLiquida(o);md[o.modo]++;o.it.forEach(x=>{const liq
 const top=Object.entries(rv).sort((a,b)=>b[1]-a[1]).slice(0,5),
 dias=[...Array(7)].map((_,i)=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-6+i);const a=d.getTime(),b=a+864e5;return{l:["D","S","T","Q","Q","S","S"][d.getDay()],s:D.orders.filter(o=>o.t>=a&&o.t<b&&ok(o)).reduce((x,o)=>x+vendaLiquida(o),0)}}),mx=Math.max(1,...dias.map(d=>d.s)),
 txt="Resumo de vendas: "+R(t)+" em "+v.length+" pedidos";
-return `<section><h2>Vendas</h2>${painelDiaCard()}${cmpSemanaCard()}${caixaCard()}${fechMesCard()}${equilCard()}${metaCard()}${lemCard()}${contasCard()}${fiadoCard()}${fluxoCard()}${comissaoCard()}${relEntCard()}${custoKmCard()}${taxaCartaoCard()}${custoFixoCard()}${margemCard()}${margemPedCard()}${margemCliCard()}${precoRealCard()}${descAlertaCard()}${cupomPerfCard()}${simCard()}${concCard()}${abcCard()}${juntosCard()}${relSemanalCard()}${horarioPicoCard()}${vendasBairroCard()}${tempoEntregaCard()}${pontualidadeCard()}${janHistCard()}${produtoParadoCard()}${fornecedorCard()}${giroCard()}${ticketCard()}${sazonCard()}${devAlertaCard()}${devResumoCard()}${cancelamentosCard()}${rankingClientesCard()}${recompraCard()}${clientesCard()}
+return `<section><h2>Vendas</h2>${painelDiaCard()}${cmpSemanaCard()}${resumoSemanaCard()}${caixaCard()}${fechMesCard()}${equilCard()}${metaCard()}${lemCard()}${contasCard()}${fiadoCard()}${fluxoCard()}${comissaoCard()}${relEntCard()}${custoKmCard()}${taxaCartaoCard()}${custoFixoCard()}${margemCard()}${margemPedCard()}${margemCliCard()}${precoRealCard()}${descAlertaCard()}${cupomPerfCard()}${simCard()}${concCard()}${abcCard()}${juntosCard()}${relSemanalCard()}${horarioPicoCard()}${vendasBairroCard()}${tempoEntregaCard()}${pontualidadeCard()}${janHistCard()}${produtoParadoCard()}${fornecedorCard()}${giroCard()}${ticketCard()}${sazonCard()}${devAlertaCard()}${devResumoCard()}${cancelamentosCard()}${rankingClientesCard()}${recompraCard()}${clientesCard()}
 <div class="chips">${[["1","Hoje"],["7","7 dias"],["30","30 dias"],["all","Tudo"]].map(x=>`<button class="chip ${vp===x[0]?"on":""}" onclick="vp='${x[0]}';render()">${x[1]}</button>`).join("")}</div>
 <div class="promo">Total vendido<br><span style="font-size:calc(28px*var(--fs,1));font-weight:900">${R(t)}</span><small>${v.length} pedidos · ticket médio ${R(v.length?t/v.length:0)}</small></div>
 <div class="card"><b>Últimos 7 dias</b><div style="display:flex;gap:6px;align-items:flex-end;height:90px;margin-top:10px">${dias.map(d=>`<div style="flex:1;text-align:center;font-size:calc(10px*var(--fs,1));color:var(--mut)"><div style="background:var(--pri);border-radius:6px 6px 0 0;height:${Math.round(d.s/mx*64)}px;min-height:2px"></div>${d.l}</div>`).join("")}</div></div>

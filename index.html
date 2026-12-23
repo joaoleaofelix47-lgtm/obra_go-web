@@ -12634,8 +12634,8 @@ ${D.orders.length>=500?'<p style="font-size:calc(11.5px*var(--fs,1));color:var(-
 // numa saida so pode custar menos que o ida e volta por entrega:
 // e estimativa conservadora, avisada no cartao.
 let CUSTOKM_MSG="",CUSTOKM_BUSY=false;
-const ckRd=v=>Math.round((+v||0)*100)/100;
-const ckRd4=v=>Math.round((+v||0)*10000)/10000;
+function ckRd(v){return Math.round((+v||0)*100)/100}
+function ckRd4(v){return Math.round((+v||0)*10000)/10000}
 function custoKmNorm(c){c=c&&typeof c==="object"&&!Array.isArray(c)?c:{};
 return{comb:ckRd4(Math.min(100,Math.max(0,+c.comb||0))),
 manut:ckRd4(Math.min(100,Math.max(0,+c.manut||0))),
@@ -12911,7 +12911,7 @@ ${r.ativo?`<a class="cta w" target="_blank" rel="noopener" href="https://wa.me/?
 // quanto da margem a taxa comeu, e compara com Pix (que no app tem
 // 5% de desconto pro cliente) e dinheiro (sem taxa).
 let TAXAC_PER="mes",TAXAC_MSG="",TAXAC_BUSY=false;
-const tcRd=v=>Math.round((+v||0)*100)/100;
+function tcRd(v){return Math.round((+v||0)*100)/100}
 function taxaCartaoNorm(c){c=c&&typeof c==="object"&&!Array.isArray(c)?c:{};
 return{pct:Math.round(Math.min(30,Math.max(0,+c.pct||0))*100)/100,
 fixa:tcRd(Math.min(100,Math.max(0,+c.fixa||0))),

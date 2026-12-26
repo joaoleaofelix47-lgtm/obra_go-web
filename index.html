@@ -2331,7 +2331,7 @@ const uso=credDesc(),max=credMax();
 return `<div class="card" style="margin-top:8px;border-color:var(--ok)"><b>💳 Crédito da loja: ${R(sal)}</b><p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut);margin:4px 0">Saldo no seu WhatsApp, de devolução/troca/troco. Use tudo ou só uma parte — o servidor confere e baixa na hora do pedido.</p><label style="display:flex;gap:8px;align-items:center;font-size:calc(14px*var(--fs,1));font-weight:750"><input type="checkbox" ${CRED.usar?"checked":""} onchange="CRED.usar=this.checked;render()" style="width:auto;margin:0">Usar meu crédito neste pedido</label>${CRED.usar?`<label style="display:block;font-size:calc(11px*var(--fs,1));color:var(--mut);margin-top:8px">Quanto usar (máximo ${R(max)})<input type="number" step="0.01" min="0" max="${max}" value="${CRED.valor===""?max.toFixed(2):CRED.valor}" onchange="CRED.valor=this.value;render()" style="margin:4px 0 0"></label><p style="font-size:calc(12.5px*var(--fs,1));color:var(--ok);font-weight:750;margin-top:6px">Usando ${R(uso)} de crédito${total()<=0?" · pedido zerado 🎉":" · falta pagar "+R(total())} · sobra ${R(sal-uso)} de saldo</p>`:""}</div>`}
 function credConta(){if(!SB.on)return "";credBuscar();const sal=credSaldo();
 return `<div class="card" style="margin-top:14px"><b>💳 Meu crédito na loja</b><p style="font-size:calc(13px*var(--fs,1));color:var(--mut);margin:4px 0">Saldo de devolução, troca ou troco, guardado no seu WhatsApp. No fechamento do pedido você escolhe quanto usar.</p>${sal==null?`<p style="font-size:calc(13px*var(--fs,1))">Preencha seu WhatsApp acima pra ver o saldo.</p>`:`<p style="font-size:calc(22px*var(--fs,1));font-weight:900">${R(sal)}</p>${sal>0?`<button class="cta s" onclick="go('home')">🛒 Usar no próximo pedido</button>`:`<p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut)">Sem saldo agora. Devolveu ou trocou um material? Pede pra loja deixar o valor como crédito aqui.</p>`}${CRED.extrato.length?`<p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin-top:10px"><b>Últimos movimentos</b></p>${CRED.extrato.map(m=>`<div class="row"><span style="font-size:calc(12.5px*var(--fs,1))">${m.tipo==="uso"?"🛒 Usado no pedido"+(m.numero?" #"+m.numero:""):m.tipo==="devolucao"?"↩️ "+(m.motivo&&m.motivo.indexOf("Devolução do pedido")===0?"Devolução de item":"Devolução do cancelamento")+(m.numero?" do pedido #"+m.numero:""):m.tipo==="ajuste"?"✏️ Ajuste da loja":"💳 Crédito lançado"}${m.motivo&&m.tipo!=="uso"?" · "+esc(m.motivo):""}<br><small style="color:var(--mut)">${new Date(m.criado).toLocaleDateString("pt-BR")}</small></span><b style="color:${+m.valor>=0?"var(--ok)":"var(--bad)"}">${+m.valor>=0?"+":"−"} ${R(Math.abs(+m.valor))}</b></div>`).join("")}`:""}`}</div>`}
-const go=v=>{if(v==="sair"){try{CAP_SUG_RASC=null;CAP_SUG_MSG=""}catch(e){}}if(v!=="a_ped"&&typeof CANC!=="undefined"&&!CANC.n)CANC.msg="";if(v!=="orders"&&typeof SOLDEV_MSG!=="undefined")SOLDEV_MSG="";if(v==="sair"){admin=false;try{simLimpar()}catch(e){}try{fornLimpar()}catch(e){}EST_SEEN=null;PARADO_SEEN=null;SOLDEV_SEEN=null;try{DESC_SEEN=null}catch(e){};try{CONTAS_SEEN=null;CONTAS_EDIT=null;CONTAS_MSG=""}catch(e){}try{FIADO_SEEN=null;FIADO_EDIT=null;FIADO_BAIXA=null;FIADO_MSG=""}catch(e){}try{LEM_SEEN=null;LEM_EDIT=null;LEM_MSG=""}catch(e){}try{BUSCA={q:"",tipo:"tudo",focar:false};BUSCA_RES=[]}catch(e){}try{D.confEstoque=null;D.confHist=[];CONF.msg="";CONF.ultima=null;CONF_HIST_CARREGADO=false}catch(e){}if(typeof SB!=="undefined"&&SB.on){D.custos={};D.concorrentes={};D.validades={};D.precoHist={};D.contas=[];D.fiados=[];D.lembretes=[];D.confHist=[];D.fluxoSaldo=null;D.fluxoSaldoEm=null;D.comissao={valor:0,nome:"",desde:"",acertos:[]};D.custoKm={comb:0,manut:0,veiculo:"",precoLitro:0,kmLitro:0,em:0};D.taxaCartao={pct:0,fixa:0,mensal:0,nome:"",em:0};D.custoFixo={entrega:0,retirada:0,detalhe:"",em:0};try{FLUXO_MSG="";COMISSAO_MSG="";CUSTOKM_MSG="";TAXAC_MSG="";CUSTOF_MSG=""}catch(e){}try{CUSTO_CARREGADO=false;CONC_CARREGADO=false;VAL_CARREGADO=false;VAL_SEEN=null;try{PRECO_HIST_CARREGADO=false;PRECO_SEEN=null}catch(e){}CONTAS_CARREGADO=false;FIADO_CARREGADO=false;LEM_CARREGADO=false;CONF_HIST_CARREGADO=false}catch(e){}try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}}v="home"}if(v!=="a_vend"&&typeof META_MSG!=="undefined")META_MSG="";if(v==="a_busca"&&view!=="a_busca")try{BUSCA.focar=true}catch(e){}view=v;try{sincronizarURLProduto()}catch(e){}render();scrollTo(0,0)};
+const go=v=>{if(v==="sair"){try{CAP_SUG_RASC=null;CAP_SUG_MSG=""}catch(e){}}if(v!=="a_ped"&&typeof CANC!=="undefined"&&!CANC.n)CANC.msg="";if(v!=="orders"&&typeof SOLDEV_MSG!=="undefined")SOLDEV_MSG="";if(v==="sair"){admin=false;try{simLimpar()}catch(e){}try{fornLimpar()}catch(e){}EST_SEEN=null;PARADO_SEEN=null;SOLDEV_SEEN=null;try{DESC_SEEN=null}catch(e){};try{CONTAS_SEEN=null;CONTAS_EDIT=null;CONTAS_MSG=""}catch(e){}try{FIADO_SEEN=null;FIADO_EDIT=null;FIADO_BAIXA=null;FIADO_MSG=""}catch(e){}try{LEM_SEEN=null;LEM_EDIT=null;LEM_MSG=""}catch(e){}try{IND_RES={codigos:[],usos:[],carregado:false,buscando:false,erro:false}}catch(e){}try{BUSCA={q:"",tipo:"tudo",focar:false};BUSCA_RES=[]}catch(e){}try{D.confEstoque=null;D.confHist=[];CONF.msg="";CONF.ultima=null;CONF_HIST_CARREGADO=false}catch(e){}if(typeof SB!=="undefined"&&SB.on){D.custos={};D.concorrentes={};D.validades={};D.precoHist={};D.contas=[];D.fiados=[];D.lembretes=[];D.confHist=[];D.fluxoSaldo=null;D.fluxoSaldoEm=null;D.comissao={valor:0,nome:"",desde:"",acertos:[]};D.custoKm={comb:0,manut:0,veiculo:"",precoLitro:0,kmLitro:0,em:0};D.taxaCartao={pct:0,fixa:0,mensal:0,nome:"",em:0};D.custoFixo={entrega:0,retirada:0,detalhe:"",em:0};try{FLUXO_MSG="";COMISSAO_MSG="";CUSTOKM_MSG="";TAXAC_MSG="";CUSTOF_MSG=""}catch(e){}try{CUSTO_CARREGADO=false;CONC_CARREGADO=false;VAL_CARREGADO=false;VAL_SEEN=null;try{PRECO_HIST_CARREGADO=false;PRECO_SEEN=null}catch(e){}CONTAS_CARREGADO=false;FIADO_CARREGADO=false;LEM_CARREGADO=false;CONF_HIST_CARREGADO=false}catch(e){}try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}}v="home"}if(v!=="a_vend"&&typeof META_MSG!=="undefined")META_MSG="";if(v==="a_busca"&&view!=="a_busca")try{BUSCA.focar=true}catch(e){}view=v;try{sincronizarURLProduto()}catch(e){}render();scrollTo(0,0)};
 function chg(id,d){const p=D.prods.find(x=>x.id===id);if(!p||(d>0&&!p.on))return;const q=(cart[id]||0)+d;if(q<=0)delete cart[id];else if(q<=p.est)cart[id]=q;render()}
 const step=p=>{const q=cart[p.id]||0;return q?`<div class="st"><button onclick="chg(${p.id},-1)">−</button><b>${q}</b><button onclick="chg(${p.id},1)">+</button></div>`:`<button class="add" onclick="chg(${p.id},1)">+</button>`};
 const isFav=id=>(D.fav||[]).includes(id);
@@ -8023,6 +8023,312 @@ ${D.orders.length>=500?'<p style="font-size:calc(11.5px*var(--fs,1));color:var(-
 <button class="cta s" onclick="copiarCupomPerf(this)">📋 Copiar desempenho de cupons</button>
 <button class="cta s" onclick="exportCSVcupomPerf()">📥 Planilha de desempenho de cupons (CSV)</button></div>`}
 // CUPOM_PERF_FIM
+// RESUMO_INDICACOES_INICIO
+// Resumo de indicacoes pro dono (so o dono): quantos amigos
+// compraram com link de indicacao no periodo (30/90 dias ou tudo,
+// pela data do uso/pedido), desconto dado, premios em credito ja
+// pagos (pedido do amigo entregue/retirado) e aguardando entrega,
+// faturamento/ticket dos pedidos indicados, custo do programa por
+// cliente novo e quem mais indica (com botao pro WhatsApp). Os
+// dados vem das tabelas privadas indicacao_codigos/indicacao_usos,
+// que so o dono logado le -- cliente recebe 401 e nada disso fica
+// salvo no aparelho (so na memoria, some ao sair da area da loja).
+// Pedido cancelado libera o uso no servidor, entao nao entra aqui.
+// Sem servidor (modo PIN/teste), a conta sai dos pedidos do
+// aparelho com desconto de indicacao, sem saber quem indicou.
+let INDR_PER="90",INDR_TODOS=false,
+IND_RES={codigos:[],usos:[],carregado:false,buscando:false,erro:false};
+async function loadIndicacoesResumo(){
+if(typeof SB==="undefined"||!SB.on||!SB.tok||IND_RES.buscando)
+return false;
+IND_RES.buscando=true;
+try{const[cod,usos]=await Promise.all([
+api("indicacao_codigos?select=tel,codigo,nome,criado"+
+"&order=criado.asc&limit=1000"),
+api("indicacao_usos?select=indicado_tel,indicante_tel,codigo,"+
+"pedido,desconto,premio,premio_pago,premio_em,criado"+
+"&order=criado.asc&limit=1000")]);
+if(Array.isArray(cod)&&Array.isArray(usos)){
+IND_RES={codigos:cod,usos,carregado:true,buscando:false,erro:false};
+return true}}catch(e){}
+IND_RES.buscando=false;IND_RES.erro=true;return false}
+const indrMs=v=>{const t=Date.parse(String(v||""));
+return isFinite(t)&&t>0?t:0};
+function indrCalc(per,agora){per=per||INDR_PER;
+agora=agora||Date.now();
+const pp=picoPeriodo(per,agora),cfg=indCfg(),
+servidor=typeof SB!=="undefined"&&!!SB.on&&!!SB.tok,
+pedPorRid=new Map((D.orders||[]).filter(o=>o&&o.rid)
+.map(o=>[String(o.rid),o])),
+nomePorTel=new Map();
+(D.orders||[]).forEach(o=>{const t=fidTel(o&&o.tel);
+if(t.length>=10&&o.cli&&!nomePorTel.has(t))nomePorTel.set(t,o.cli)});
+(IND_RES.codigos||[]).forEach(c=>{const t=fidTel(c.tel);
+if(t.length>=10&&String(c.nome||"").trim())
+nomePorTel.set(t,String(c.nome).trim())});
+let itens=[];
+if(IND_RES.carregado){
+itens=(IND_RES.usos||[]).map(u=>{
+const o=pedPorRid.get(String(u.pedido||""))||null,
+t=indrMs(u.criado)||(o?+o.t||0:0);
+return{indicante:fidTel(u.indicante_tel),
+indicado:fidTel(u.indicado_tel),
+codigo:String(u.codigo||"").trim().toUpperCase(),
+desconto:custoRd(Math.max(0,+u.desconto||0)),
+premio:custoRd(Math.max(0,+u.premio||0)),
+pago:!!u.premio_pago,pagoEm:indrMs(u.premio_em),t,o,
+total:o?custoRd(+o.total||0):null,
+merc:o?custoRd(Math.max(0,(+o.total||0)+(+o.credUsado||0)-
+(o.modo==="entrega"?(+o.frete||0):0))):null,
+pixPendente:!!(o&&o.pay==="pix"&&!o.pago)}})
+.filter(x=>x.indicado.length>=10&&x.t>=pp.ini&&x.t<=agora&&
+!(x.o&&cancelado(x.o)));
+}else{
+itens=(D.orders||[]).filter(o=>o&&!cancelado(o)&&
+(+o.indDesc||0)>0&&+o.t>=pp.ini&&+o.t<=agora)
+.map(o=>({indicante:"",indicado:fidTel(o.tel),
+codigo:String(o.indCodigo||"").trim().toUpperCase(),
+desconto:custoRd(Math.max(0,+o.indDesc||0)),
+premio:custoRd(Math.max(0,+o.indPremio||0)),
+pago:(o.st||0)>=3,pagoEm:+o.concT||0,t:+o.t||0,o,
+total:custoRd(+o.total||0),
+merc:custoRd(Math.max(0,(+o.total||0)+(+o.credUsado||0)-
+(o.modo==="entrega"?(+o.frete||0):0))),
+pixPendente:!!(typeof SB!=="undefined"&&SB.on&&
+o.pay==="pix"&&!o.pago)}))
+.filter(x=>x.indicado.length>=10)}
+itens.sort((a,b)=>a.t-b.t);
+const pagos=itens.filter(x=>x.pago),
+aguardando=itens.filter(x=>!x.pago),
+comPedido=itens.filter(x=>x.o),
+semPedido=itens.length-comPedido.length,
+desconto=custoRd(itens.reduce((a,x)=>a+x.desconto,0)),
+premioPago=custoRd(pagos.reduce((a,x)=>a+x.premio,0)),
+premioAguardando=custoRd(aguardando.reduce((a,x)=>a+x.premio,0)),
+faturamento=custoRd(comPedido.reduce((a,x)=>a+(x.total||0),0)),
+mercadoria=custoRd(comPedido.reduce((a,x)=>a+(x.merc||0),0)),
+custoPago=custoRd(desconto+premioPago),
+custoTotal=custoRd(custoPago+premioAguardando),
+codigos=(IND_RES.codigos||[]).map(c=>({
+tel:fidTel(c.tel),codigo:String(c.codigo||"").trim().toUpperCase(),
+nome:String(c.nome||"").trim(),t:indrMs(c.criado)}))
+.filter(c=>c.tel.length>=10&&c.codigo),
+codigosPeriodo=codigos.filter(c=>c.t>=pp.ini&&c.t<=agora),
+porIndicante=new Map();
+itens.filter(x=>x.indicante.length>=10).forEach(x=>{
+if(!porIndicante.has(x.indicante))porIndicante.set(x.indicante,{
+tel:x.indicante,nome:nomePorTel.get(x.indicante)||"",
+codigo:x.codigo,amigos:0,entregues:0,aguardando:0,
+desconto:0,premioPago:0,premioAguardando:0,faturamento:0,
+ultima:0});
+const g=porIndicante.get(x.indicante);
+g.amigos++;if(x.pago)g.entregues++;else g.aguardando++;
+g.desconto=custoRd(g.desconto+x.desconto);
+if(x.pago)g.premioPago=custoRd(g.premioPago+x.premio);
+else g.premioAguardando=custoRd(g.premioAguardando+x.premio);
+g.faturamento=custoRd(g.faturamento+(x.total||0));
+g.ultima=Math.max(g.ultima,x.t);if(x.codigo)g.codigo=x.codigo});
+const ranking=[...porIndicante.values()]
+.sort((a,b)=>b.amigos-a.amigos||b.faturamento-a.faturamento||
+b.premioPago-a.premioPago||b.ultima-a.ultima),
+indicantesComAmigo=new Set((IND_RES.usos||[])
+.map(u=>fidTel(u.indicante_tel)).filter(t=>t.length>=10)),
+codigosSemUso=codigos.filter(c=>!indicantesComAmigo.has(c.tel)),
+mesIni=new Date(agora);mesIni.setDate(1);mesIni.setHours(0,0,0,0);
+const esteMes=itens.filter(x=>x.t>=mesIni.getTime()).length,
+leitura=[];
+if(itens.length){
+if(ranking.length)leitura.push("Quem mais traz amigo é "+
+(ranking[0].nome||ranking[0].tel)+" ("+ranking[0].amigos+
+" amigo(s) no período) — vale agradecer no WhatsApp e "+
+"incentivar a indicar mais.");
+if(aguardando.length)leitura.push(aguardando.length+
+" prêmio(s) ("+R(premioAguardando)+") ainda aguardam a "+
+"entrega/retirada do pedido do amigo pra cair como crédito.");
+if(custoTotal>0)leitura.push("Cada cliente novo por indicação "+
+"custou "+R(custoRd(custoTotal/itens.length))+" em média "+
+"(desconto do amigo + prêmio de quem indicou)"+
+(faturamento>0?", "+fmtPctMargem(custoTotal/faturamento*100)+
+" do faturamento desses pedidos.":"."));
+if(codigos.length)leitura.push(codigos.length+
+" cliente(s) já pegaram o link de indicação e "+
+indicantesComAmigo.size+" já trouxeram amigo ("+
+fmtPctMargem(codigos.length?
+indicantesComAmigo.size/codigos.length*100:0)+
+" de conversão)"+(codigosSemUso.length?"; "+
+codigosSemUso.length+" ainda não trouxeram ninguém — "+
+"um lembrete no WhatsApp pode destravar.":"."));
+if(!cfg.ativo)leitura.push("A indicação está desligada agora: "+
+"esses números são de antes. Pra voltar a trazer cliente "+
+"novo, liga de novo em Ajustes.");
+}else if(cfg.ativo){
+leitura.push(codigos.length?codigos.length+
+" cliente(s) já pegaram o link, mas nenhum amigo comprou "+
+"ainda no período. Divulga o programa pra quem já compra "+
+"contigo: o link fica na aba Conta do cliente.":
+"Nenhum cliente pegou o link ainda. Divulga o programa "+
+"pra quem já compra contigo: o link fica na aba Conta do "+
+"cliente, e o amigo ganha o desconto na primeira compra.");
+}else{
+leitura.push("Liga a indicação em Ajustes pra cliente teu "+
+"trazer amigo novo: ele compartilha o link, o amigo ganha "+
+"desconto na primeira compra e quem indicou ganha crédito "+
+"na entrega.");
+}
+return{per,rotulo:pp.rotulo,cfg,servidor,
+carregado:IND_RES.carregado,erro:IND_RES.erro,
+itens,pagos,aguardando,comPedido,semPedido,
+amigos:itens.length,desconto,premioPago,premioAguardando,
+faturamento,mercadoria,custoPago,custoTotal,
+ticket:comPedido.length?custoRd(faturamento/comPedido.length):0,
+custoPorAmigo:itens.length?custoRd(custoTotal/itens.length):0,
+codigos:codigos.length,codigosPeriodo:codigosPeriodo.length,
+indicantes:ranking.length,
+indicantesTotal:indicantesComAmigo.size,
+codigosSemUso:codigosSemUso.length,
+conversao:codigos.length?
+indicantesComAmigo.size/codigos.length*100:null,
+ranking,ultimos:[...itens].reverse().slice(0,8),
+esteMes,leitura,
+pixPendente:itens.filter(x=>x.pixPendente).length,
+nomeDe:t=>nomePorTel.get(t)||""}}
+const indrMsgAgradecer=g=>"Olá"+(g.nome?" "+g.nome.split(" ")[0]:"")+
+"! 🤝 Obrigado por indicar a Obra Go — "+
+g.amigos+" amigo(s) teu já compraram com teu link"+
+(g.premioPago>0?" e "+R(g.premioPago)+
+" de crédito já entraram no teu WhatsApp pra usar na loja":"")+
+(g.premioAguardando>0?". Tem mais "+R(g.premioAguardando)+
+" de prêmio a caminho, cai quando o pedido do amigo for "+
+"entregue":"")+
+". Continua indicando que eu cuido bem de quem tu mandar 🧱";
+function indrTxt(r){r=r||indrCalc();
+const L=["🤝 Resumo de indicações — Obra Go ("+r.rotulo+")",
+"Programa: "+(r.cfg.ativo?"ligado 🟢":"desligado ⚪")+
+" · amigo ganha "+r.cfg.amigoPct+"% (até "+R(r.cfg.amigoTeto)+
+") na 1ª compra a partir de "+R(r.cfg.minimo)+
+" · prêmio de quem indicou: "+R(r.cfg.premio)+" de crédito"];
+if(!r.amigos){L.push("Nenhum amigo comprou por indicação "+
+"no período.");
+if(r.codigos)L.push("Links já pegos por clientes: "+r.codigos+
+" ("+r.codigosSemUso+" ainda sem trazer amigo).")}
+else{
+L.push("Amigos que compraram: "+r.amigos+
+" ("+r.esteMes+" este mês) · já entregues/retirados: "+
+r.pagos.length+" · aguardando entrega: "+r.aguardando.length);
+L.push("Desconto dado pros amigos: "+R(r.desconto)+
+" ("+R(custoRd(r.desconto/r.amigos))+" por amigo)");
+L.push("Prêmios já pagos em crédito: "+R(r.premioPago)+
+" ("+r.pagos.length+") · aguardando entrega: "+
+R(r.premioAguardando)+" ("+r.aguardando.length+")");
+if(r.comPedido.length)L.push("Faturamento dos pedidos "+
+"indicados: "+R(r.faturamento)+" · ticket médio "+
+R(r.ticket)+" · mercadoria sem frete "+R(r.mercadoria));
+L.push("Custo do programa: "+R(r.custoTotal)+" no total ("+
+R(r.custoPorAmigo)+" por cliente novo)"+
+(r.faturamento>0?" = "+
+fmtPctMargem(r.custoTotal/r.faturamento*100)+
+" do faturamento indicado":""));
+if(r.codigos)L.push("Links pegos: "+r.codigos+" ("+
+r.codigosPeriodo+" no período) · clientes que já trouxeram "+
+"amigo: "+r.indicantesTotal+" ("+fmtPctMargem(r.conversao)+
+" de conversão) · sem trazer ninguém: "+r.codigosSemUso);
+if(r.ranking.length){L.push("","🏆 Quem mais indica:");
+r.ranking.forEach((g,i)=>L.push((i+1)+". "+
+(g.nome||g.tel)+" ("+g.tel+") — "+g.amigos+" amigo(s) · "+
+g.entregues+" entregue(s) · prêmios pagos "+
+R(g.premioPago)+(g.premioAguardando>0?" · aguardando "+
+R(g.premioAguardando):"")+" · trouxe "+R(g.faturamento)+
+" em pedidos"))}
+if(r.ultimos.length){L.push("","🕐 Últimos amigos indicados:");
+r.ultimos.forEach(x=>L.push("- "+
+((x.o&&x.o.cli)||r.nomeDe(x.indicado)||x.indicado)+
+" ("+x.indicado+") em "+rankData(x.t)+
+(x.indicante?" · indicado por "+
+(r.nomeDe(x.indicante)||x.indicante):"")+
+" · desconto "+R(x.desconto)+" · prêmio "+R(x.premio)+
+(x.pago?" pago ✅":" aguardando entrega ⏳")+
+(x.o?" · pedido #"+x.o.n+" de "+R(x.total):"")))}}
+if(r.pixPendente)L.push("⏳ "+r.pixPendente+
+" pedido(s) indicado(s) com Pix ainda não pago — o prêmio "+
+"só cai na entrega/retirada.");
+if(r.semPedido)L.push("ℹ️ "+r.semPedido+
+" pedido(s) indicado(s) fora dos 500 mais recentes "+
+"carregados: o faturamento deles não entrou na conta.");
+if(r.leitura.length)L.push("","💡 "+r.leitura.join(" "));
+L.push("ℹ️ Pedido cancelado libera o uso e não entra na conta. "+
+"Prêmio pago = crédito já lançado no WhatsApp de quem indicou.");
+return L.join("\n")}
+async function copiarIndResumo(b){try{
+await navigator.clipboard.writeText(indrTxt());
+b.textContent="Resumo de indicações copiado ✓"}catch(e){
+b.textContent="Não consegui copiar — usa o botão do WhatsApp"}}
+function exportCSVindResumo(){const r=indrCalc(),
+esc2=v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"',
+num=v=>v==null||!isFinite(v)?"":
+String(custoRd(v)).replace(".",","),
+lin=[["tipo","nome","telefone","codigo","amigos",
+"entregues","aguardando_entrega","desconto_dado",
+"premio_pago","premio_aguardando","faturamento_trazido",
+"ultima_indicacao","pedido","data","total_pedido",
+"indicado_por","telefone_indicante"].join(";")];
+r.ranking.forEach(g=>lin.push([esc2("quem_indica"),
+esc2(g.nome),esc2(g.tel),esc2(g.codigo),g.amigos,
+g.entregues,g.aguardando,num(g.desconto),num(g.premioPago),
+num(g.premioAguardando),num(g.faturamento),
+esc2(rankData(g.ultima)),"","","","",""].join(";")));
+r.itens.forEach(x=>lin.push([esc2("amigo_indicado"),
+esc2((x.o&&x.o.cli)||r.nomeDe(x.indicado)),
+esc2(x.indicado),esc2(x.codigo),1,x.pago?1:0,x.pago?0:1,
+num(x.desconto),num(x.pago?x.premio:0),
+num(x.pago?0:x.premio),num(x.total||0),
+esc2(rankData(x.t)),x.o?x.o.n:"",esc2(rankData(x.t)),
+num(x.total),esc2(r.nomeDe(x.indicante)),
+esc2(x.indicante)].join(";")));
+lin.push([esc2("resumo_periodo"),esc2(r.rotulo),"","",
+r.amigos,r.pagos.length,r.aguardando.length,
+num(r.desconto),num(r.premioPago),num(r.premioAguardando),
+num(r.faturamento),"","","",num(r.custoTotal),"",""]
+.join(";"));
+const blob=new Blob(["\ufeff"+lin.join("\n")],
+{type:"text/csv;charset=utf-8"}),
+a=document.createElement("a");a.href=URL.createObjectURL(blob);
+a.download="resumo-indicacoes-"+INDR_PER+".csv";a.click();
+setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+function indResumoCard(){
+if(typeof SB!=="undefined"&&SB.on&&SB.tok&&
+!IND_RES.carregado&&!IND_RES.buscando)
+loadIndicacoesResumo().then(ok=>{if(ok&&view==="a_vend")render()});
+const r=indrCalc(),txt=indrTxt(r),
+mostra=INDR_TODOS?r.ranking:r.ranking.slice(0,10),
+medalha=i=>["🥇","🥈","🥉"][i]||(i+1)+"º";
+return `<div class="card" style="border-color:${r.aguardando.length?"var(--pri)":"var(--bd)"}"><b>🤝 Resumo de indicações</b> <span class="tag">${esc(r.rotulo)}</span> <span class="tag ${r.cfg.ativo?"ok":""}">${r.cfg.ativo?"🟢 programa ligado":"⚪ programa desligado"}</span> <span class="tag">só você vê</span>${r.aguardando.length?` <span class="tag">⏳ ${r.aguardando.length} prêmio(s) aguardando entrega</span>`:""}
+<div class="chips" style="margin-top:8px">${[["30","30 dias"],["90","90 dias"],["tudo","Tudo"]].map(x=>`<button class="chip ${INDR_PER===x[0]?"on":""}" onclick="INDR_PER='${x[0]}';INDR_TODOS=false;render()">${x[1]}</button>`).join("")}</div>
+<p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:2px 0 6px">Se a <b>indicação de amigo</b> tá trazendo cliente: quantos <b>amigos compraram</b> com link, <b>desconto dado</b>, <b>prêmios já pagos</b> em crédito e os <b>aguardando entrega</b>, o <b>faturamento</b> desses pedidos e <b>quem mais indica</b> (com botão pra agradecer no WhatsApp). Hoje o amigo ganha <b>${r.cfg.amigoPct}% (até ${R(r.cfg.amigoTeto)})</b> na 1ª compra a partir de ${R(r.cfg.minimo)} e quem indicou ganha <b>${R(r.cfg.premio)} de crédito</b> na entrega. Pedido cancelado libera o uso e não entra. <b>Não manda esse cartão pro cliente</b> 😉</p>
+${r.servidor&&!r.carregado?`<p style="font-size:calc(13px*var(--fs,1));color:var(--mut)">${r.erro?"Não consegui buscar as indicações no servidor agora — confere a internet que tento de novo sozinho. Enquanto isso, a conta abaixo sai dos pedidos carregados, sem saber quem indicou.":"Buscando as indicações no servidor…"}</p>`:""}
+${!r.carregado&&!(typeof SB!=="undefined"&&SB.on)?`<p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut)">ℹ️ Sem servidor neste aparelho, a conta sai dos pedidos com desconto de indicação guardados aqui — <b>quem indicou</b> só aparece entrando com e-mail e senha da loja.</p>`:""}
+${!r.amigos?`<p style="font-size:calc(13px*var(--fs,1));color:var(--mut)">${r.cfg.ativo?"Nenhum amigo comprou por indicação em "+esc(r.rotulo)+" ainda."+(r.codigos?" <b>"+r.codigos+" cliente(s)</b> já pegaram o link ("+r.codigosSemUso+" ainda sem trazer amigo) — divulga o programa pra quem já compra contigo.":" Nenhum cliente pegou o link ainda — divulga o programa pra quem já compra contigo: o link fica na <b>aba Conta</b> do cliente."):"A indicação está <b>desligada</b> e nenhum amigo comprou em "+esc(r.rotulo)+". Liga em <b>Ajustes</b> pra cliente teu trazer amigo novo com desconto na primeira compra."}</p>`:
+`<div class="row"><span>🤝 <b>Amigos que compraram</b> <small style="color:var(--mut)">(${r.esteMes} este mês · ${r.pagos.length} já entregue(s)/retirado(s))</small></span><b>${r.amigos}</b></div>
+<div class="row"><span>🎁 Desconto dado pros amigos <small style="color:var(--mut)">(${R(custoRd(r.desconto/r.amigos))} por amigo)</small></span><b style="color:var(--bad)">−${R(r.desconto)}</b></div>
+<div class="row"><span>🏆 <b>Prêmios já pagos</b> em crédito <small style="color:var(--mut)">(${r.pagos.length} entrega(s))</small></span><b style="color:var(--bad)">−${R(r.premioPago)}</b></div>
+<div class="row"><span>⏳ Prêmios aguardando entrega <small style="color:var(--mut)">(caem como crédito quando o amigo receber)</small></span><b>${r.aguardando.length} · ${R(r.premioAguardando)}</b></div>
+${r.comPedido.length?`<div class="row"><span>🏷️ Faturamento dos pedidos indicados <small style="color:var(--mut)">(ticket médio ${R(r.ticket)} · mercadoria sem frete ${R(r.mercadoria)})</small></span><b style="color:var(--ok)">${R(r.faturamento)}</b></div>`:""}
+<div class="row"><span>💸 <b>Custo do programa</b> <small style="color:var(--mut)">(desconto + prêmios pagos e a pagar${r.faturamento>0?" · "+fmtPctMargem(r.custoTotal/r.faturamento*100)+" do faturamento indicado":""})</small></span><b>${R(r.custoTotal)} · ${R(r.custoPorAmigo)}/cliente novo</b></div>
+${r.codigos?`<div class="row"><span>🔗 Links pegos por clientes <small style="color:var(--mut)">(${r.codigosPeriodo} no período · ${r.indicantesTotal} já trouxeram amigo · ${r.codigosSemUso} sem trazer ninguém)</small></span><b>${r.codigos} · ${fmtPctMargem(r.conversao)} conversão</b></div>`:""}
+${r.pixPendente?`<p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut);margin-top:6px">⏳ ${r.pixPendente} pedido(s) indicado(s) com Pix ainda não pago — o prêmio só cai na entrega/retirada.</p>`:""}
+${r.semPedido?`<p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut);margin-top:6px">ℹ️ ${r.semPedido} pedido(s) indicado(s) fora dos 500 mais recentes carregados: o faturamento deles não entrou na conta.</p>`:""}
+${r.ranking.length?`<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:10px 0 2px">🏆 Quem mais indica</p>
+${mostra.map((g,i)=>`<div class="row" style="align-items:flex-start"><span style="flex:1"><b>${medalha(i)} ${esc(g.nome||"Cliente")}</b>${g.aguardando?` <span class="tag">⏳ ${g.aguardando} aguardando</span>`:""}<br><small style="color:var(--mut)">${esc(g.tel)} · código ${esc(g.codigo)} · ${g.amigos} amigo(s) · ${g.entregues} entregue(s) · última indicação ${rankData(g.ultima)}<br>desconto gerado ${R(g.desconto)} · prêmios pagos ${R(g.premioPago)}${g.premioAguardando>0?" · aguardando "+R(g.premioAguardando):""} · trouxe ${R(g.faturamento)} em pedidos</small>${r.ranking[0]&&r.ranking[0].amigos>0?`<span style="display:block;background:var(--bd);border-radius:4px;height:6px;margin-top:4px"><span style="display:block;background:var(--pri);border-radius:4px;height:6px;width:${Math.max(3,Math.round(g.amigos/r.ranking[0].amigos*100))}%"></span></span>`:""}</span><span style="display:flex;flex-direction:column;gap:6px;align-items:flex-end;flex-shrink:0;margin-left:8px"><b>${g.amigos} amigo(s)</b><a class="add" style="width:auto;padding:0 12px;font-size:calc(12.5px*var(--fs,1));text-decoration:none;display:inline-flex;align-items:center;background:var(--ok)" target="_blank" rel="noopener" href="https://wa.me/55${g.tel}?text=${encodeURIComponent(indrMsgAgradecer(g))}">💬 Agradecer</a></span></div>`).join("")}
+${r.ranking.length>10&&!INDR_TODOS?`<button class="cta s" onclick="INDR_TODOS=true;render()">Ver todos os ${r.ranking.length} que indicam</button>`:""}
+${INDR_TODOS&&r.ranking.length>10?`<button class="cta s" onclick="INDR_TODOS=false;render()">Ver só os 10 primeiros</button>`:""}`:
+r.carregado?"":`<p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut);margin-top:6px">🏆 Quem mais indica aparece aqui entrando com e-mail e senha da loja (o servidor guarda quem indicou quem).</p>`}
+${r.ultimos.length?`<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:10px 0 2px">🕐 Últimos amigos indicados</p>
+${r.ultimos.map(x=>`<div class="row" style="align-items:flex-start"><span style="flex:1"><b>${esc((x.o&&x.o.cli)||r.nomeDe(x.indicado)||"Cliente novo")}</b> <span class="tag ${x.pago?"ok":""}">${x.pago?"✅ prêmio pago":"⏳ aguardando entrega"}</span><br><small style="color:var(--mut)">${esc(x.indicado)} · ${rankData(x.t)}${x.indicante?" · indicado por "+esc(r.nomeDe(x.indicante)||x.indicante):""} · desconto ${R(x.desconto)} · prêmio ${R(x.premio)}${x.o?" · pedido #"+x.o.n+" de "+R(x.total):""}</small></span>${x.o?`<button class="chip" style="flex-shrink:0;margin-left:8px" onclick="irPedidoTempo(${x.o.n})">Ver pedido</button>`:""}</div>`).join("")}`:""}`}
+${r.leitura.length?`<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:10px 0 2px">💡 Leitura rápida</p>${r.leitura.map(x=>`<div class="row"><span>${esc(x)}</span></div>`).join("")}`:""}
+<button class="cta s" onclick="go('a_cfg')">⚙️ Ajustar indicação em Ajustes</button>
+<a class="cta w" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(txt)}">📤 Mandar resumo de indicações no meu WhatsApp</a>
+<button class="cta s" onclick="copiarIndResumo(this)">📋 Copiar resumo de indicações</button>
+<button class="cta s" onclick="exportCSVindResumo()">📥 Planilha de indicações (CSV)</button></div>`}
+// RESUMO_INDICACOES_FIM
 // MARGEM_CLIENTE_INICIO
 // Margem por cliente pro dono (so o dono): junta a margem de cada
 // pedido concluido (margemPedidosCalc, mesma conta da Margem por
@@ -15775,7 +16081,7 @@ v.forEach(o=>{pm[o.pay]+=vendaLiquida(o);md[o.modo]++;o.it.forEach(x=>{const liq
 const top=Object.entries(rv).sort((a,b)=>b[1]-a[1]).slice(0,5),
 dias=[...Array(7)].map((_,i)=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-6+i);const a=d.getTime(),b=a+864e5;return{l:["D","S","T","Q","Q","S","S"][d.getDay()],s:D.orders.filter(o=>o.t>=a&&o.t<b&&ok(o)).reduce((x,o)=>x+vendaLiquida(o),0)}}),mx=Math.max(1,...dias.map(d=>d.s)),
 txt="Resumo de vendas: "+R(t)+" em "+v.length+" pedidos";
-return `<section><h2>Vendas</h2>${painelDiaCard()}${cmpSemanaCard()}${resumoSemanaCard()}${quedaCard()}${prodQuedaCard()}${mesProdCard()}${mesCliCard()}${caixaCard()}${fechMesCard()}${equilCard()}${metaCard()}${lemCard()}${contasCard()}${fiadoCard()}${fluxoCard()}${comissaoCard()}${relEntCard()}${custoKmCard()}${taxaCartaoCard()}${custoFixoCard()}${margemCard()}${margemPedCard()}${margemCliCard()}${precoRealCard()}${descAlertaCard()}${cupomPerfCard()}${simCard()}${concCard()}${abcCard()}${juntosCard()}${relSemanalCard()}${horarioPicoCard()}${vendasBairroCard()}${tempoEntregaCard()}${pontualidadeCard()}${janHistCard()}${produtoParadoCard()}${fornecedorCard()}${giroCard()}${ticketCard()}${sazonCard()}${devAlertaCard()}${devResumoCard()}${cancelamentosCard()}${rankingClientesCard()}${recompraCard()}${clientesCard()}
+return `<section><h2>Vendas</h2>${painelDiaCard()}${cmpSemanaCard()}${resumoSemanaCard()}${quedaCard()}${prodQuedaCard()}${mesProdCard()}${mesCliCard()}${caixaCard()}${fechMesCard()}${equilCard()}${metaCard()}${lemCard()}${contasCard()}${fiadoCard()}${fluxoCard()}${comissaoCard()}${relEntCard()}${custoKmCard()}${taxaCartaoCard()}${custoFixoCard()}${margemCard()}${margemPedCard()}${margemCliCard()}${precoRealCard()}${descAlertaCard()}${cupomPerfCard()}${indResumoCard()}${simCard()}${concCard()}${abcCard()}${juntosCard()}${relSemanalCard()}${horarioPicoCard()}${vendasBairroCard()}${tempoEntregaCard()}${pontualidadeCard()}${janHistCard()}${produtoParadoCard()}${fornecedorCard()}${giroCard()}${ticketCard()}${sazonCard()}${devAlertaCard()}${devResumoCard()}${cancelamentosCard()}${rankingClientesCard()}${recompraCard()}${clientesCard()}
 <div class="chips">${[["1","Hoje"],["7","7 dias"],["30","30 dias"],["all","Tudo"]].map(x=>`<button class="chip ${vp===x[0]?"on":""}" onclick="vp='${x[0]}';render()">${x[1]}</button>`).join("")}</div>
 <div class="promo">Total vendido<br><span style="font-size:calc(28px*var(--fs,1));font-weight:900">${R(t)}</span><small>${v.length} pedidos · ticket médio ${R(v.length?t/v.length:0)}</small></div>
 <div class="card"><b>Últimos 7 dias</b><div style="display:flex;gap:6px;align-items:flex-end;height:90px;margin-top:10px">${dias.map(d=>`<div style="flex:1;text-align:center;font-size:calc(10px*var(--fs,1));color:var(--mut)"><div style="background:var(--pri);border-radius:6px 6px 0 0;height:${Math.round(d.s/mx*64)}px;min-height:2px"></div>${d.l}</div>`).join("")}</div></div>
@@ -15792,7 +16098,7 @@ a.href=URL.createObjectURL(blob);a.download=nome||"vendas-obra-go.csv";a.click()
 
 async function api(path,opt={}){const h={apikey:SB.key,"Content-Type":"application/json"};if(SB.tok)h.Authorization="Bearer "+SB.tok;if(opt.prefer)h.Prefer=opt.prefer;
 const r=await fetch(SB.url+"/rest/v1/"+path,{method:opt.m||"GET",headers:h,body:opt.b?JSON.stringify(opt.b):undefined});
-if(r.status===401&&SB.tok){SB.tok=null;admin=false;D.custos={};D.concorrentes={};D.validades={};D.precoHist={};D.contas=[];D.fiados=[];D.lembretes=[];D.confHist=[];D.fluxoSaldo=null;D.fluxoSaldoEm=null;D.comissao={valor:0,nome:"",desde:"",acertos:[]};D.custoKm={comb:0,manut:0,veiculo:"",precoLitro:0,kmLitro:0,em:0};D.taxaCartao={pct:0,fixa:0,mensal:0,nome:"",em:0};D.custoFixo={entrega:0,retirada:0,detalhe:"",em:0};try{COMISSAO_MSG="";CUSTOKM_MSG="";TAXAC_MSG="";CUSTOF_MSG=""}catch(e){}CUSTO_CARREGADO=false;CONC_CARREGADO=false;VAL_CARREGADO=false;VAL_SEEN=null;try{PRECO_HIST_CARREGADO=false;PRECO_SEEN=null}catch(e){}try{CONTAS_CARREGADO=false;CONTAS_SEEN=null;FIADO_CARREGADO=false;FIADO_SEEN=null;LEM_CARREGADO=false;LEM_SEEN=null;CONF_HIST_CARREGADO=false}catch(e){}view="conta";render();throw new Error("401")}
+if(r.status===401&&SB.tok){SB.tok=null;admin=false;D.custos={};D.concorrentes={};D.validades={};D.precoHist={};D.contas=[];D.fiados=[];D.lembretes=[];D.confHist=[];D.fluxoSaldo=null;D.fluxoSaldoEm=null;D.comissao={valor:0,nome:"",desde:"",acertos:[]};D.custoKm={comb:0,manut:0,veiculo:"",precoLitro:0,kmLitro:0,em:0};D.taxaCartao={pct:0,fixa:0,mensal:0,nome:"",em:0};D.custoFixo={entrega:0,retirada:0,detalhe:"",em:0};try{COMISSAO_MSG="";CUSTOKM_MSG="";TAXAC_MSG="";CUSTOF_MSG=""}catch(e){}CUSTO_CARREGADO=false;CONC_CARREGADO=false;VAL_CARREGADO=false;VAL_SEEN=null;try{PRECO_HIST_CARREGADO=false;PRECO_SEEN=null}catch(e){}try{CONTAS_CARREGADO=false;CONTAS_SEEN=null;FIADO_CARREGADO=false;FIADO_SEEN=null;LEM_CARREGADO=false;LEM_SEEN=null;CONF_HIST_CARREGADO=false}catch(e){}try{IND_RES={codigos:[],usos:[],carregado:false,buscando:false,erro:false}}catch(e){}view="conta";render();throw new Error("401")}
 const t=await r.text();if(!r.ok)throw new Error(r.status+":"+t.slice(0,500));return t?JSON.parse(t):null}
 async function loadPub(silencioso){try{const [p,c,av,top,juntos,janelas,avalp]=await Promise.all([api("produtos?select=*&order=id"),api("config?select=dados&id=eq.1"),api("avaliacoes?select=estrelas").catch(()=>[]),api("rpc/mais_vendidos",{m:"POST",b:{}}).catch(()=>null),api("rpc/produtos_juntos",{m:"POST",b:{}}).catch(()=>null),api("rpc/ocupacao_janelas",{m:"POST",b:{}}).catch(()=>null),api("rpc/avaliacoes_produto_resumo",{m:"POST",b:{}}).catch(()=>null)]);
 if(Array.isArray(top)){const mapa={};top.forEach(x=>{if(x&&x.produto_id!=null)mapa[x.produto_id]={pos:+x.posicao||0,q:+x.vendido||0}});D.topVend={em:Date.now(),mapa}}if(Array.isArray(juntos)){D.juntosCache={em:Date.now(),pares:juntos.filter(x=>x&&x.a_id!=null&&x.b_id!=null).map(x=>({a:+x.a_id,b:+x.b_id,n:+x.pedidos||0,pa:+x.pedidos_a||0,pb:+x.pedidos_b||0}))}}if(Array.isArray(janelas)){const mapa={};janelas.forEach(x=>{if(x&&x.janela)mapa[x.janela]=Math.max(0,Math.round(+x.pedidos||0))});JAN_OCUP={em:Date.now(),mapa,buscando:false}}if(av&&av.length)D.aval={m:av.reduce((a,x)=>a+x.estrelas,0)/av.length,q:av.length};if(Array.isArray(avalp)){const mapa={};avalp.forEach(x=>{if(x&&x.produto_id!=null)mapa[x.produto_id]={m:+x.media||0,q:+x.total||0,c:[+x.c1||0,+x.c2||0,+x.c3||0,+x.c4||0,+x.c5||0]}});D.avalProd={mapa}}
@@ -15839,7 +16145,7 @@ render();try{await loadAdmin()}catch(x){}render();return false}}
 return true}
 function adminCard(){if(!SB.on)return `<div class="card"><b>🔐 Área da loja</b><p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:4px 0 8px">Para o dono e a equipe. Senha inicial: 1234 (troque em Ajustes).</p><input id="pin" type="password" inputmode="numeric" placeholder="Senha"><button class="cta s" onclick="if(document.getElementById('pin').value===(D.cfg.pin||PIN)){admin=true;EST_SEEN=null;PARADO_SEEN=null;DESC_SEEN=null;checkEstoque(true);checkSolDev(true);checkDevAlerta();const _queda=checkQueda(true);if(_queda)setTimeout(()=>notif("📉 Queda nas vendas na Obra Go","Últimos 3 dias completos: "+R(_queda.mediaRec)+"/dia contra "+R(_queda.mediaBase)+"/dia da média dos 7 anteriores ("+rankNum1(Math.abs(_queda.pct))+"% abaixo) — Área da loja > Vendas"),3900);const _desc=checkDescAlerta(true);if(_desc.length)setTimeout(()=>notif("🚨 Desconto/margem em alerta na Obra Go",_desc.map(x=>"#"+x.o.n+" · "+x.o.cli+" · "+descMotivoTxt(x)).join("\n")+" — confere em Área da loja > Pedidos antes de entregar"),900);try{checkContas(true)}catch(e){}try{checkFiado(true)}catch(e){}try{checkLembretes(true)}catch(e){}const _par=checkParados(true);const _jan=checkJanelas(true);if(_jan.length)setTimeout(()=>notif(_jan.some(a=>a.nivel>=100)?"🚫 Janela cheia na Obra Go":"⚠️ Janela quase cheia na Obra Go",_jan.map(janAlertaTxt).join("\n")+" — Área da loja > Pedidos"),900);const _corte=checkCorte(true);if(_corte.length)setTimeout(()=>notif("⏰ Corte fechando na Obra Go",_corte.map(corteAlertaTxt).join("\n")+" — Área da loja > Pedidos"),1500);const _sep=checkSeparacao(true);if(_sep.length)setTimeout(()=>notif("🧺 Separação não cabe na janela — Obra Go",_sep.map(sepAlertaTxt).join("\n")+" — Área da loja > Pedidos"),2100);const _prev=checkPrevAmanha(true);if(_prev.length)setTimeout(()=>notif("🔮 Previsão de amanhã na Obra Go",_prev.map(prevAlertaTxt).join("\n")+" — Área da loja > Pedidos"),2700);const _ritmo=checkRitmo(true);if(_ritmo.length)setTimeout(()=>notif("📈 Dia fora da curva na Obra Go",_ritmo.map(ritmoAlertaTxt).join("\n")+" — Área da loja > Pedidos"),3300);if(_par.length)setTimeout(()=>notif("⏰ Pedido parado na Obra Go",_par.map(x=>"#"+x.o.n+" · "+x.o.cli+" · "+SEQ[x.o.modo][x.o.st]+" há "+fmtParado(x.p.min)).join("\n")),600);go('a_ped')}else{this.textContent='Senha incorreta'}">Entrar</button></div>`;
 return `<div class="card"><b>🔐 Área da loja</b><p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:4px 0 8px">Entre com o e-mail e a senha do dono.</p><input id="em" type="email" placeholder="E-mail"><input id="pw" type="password" placeholder="Senha"><button class="cta s" onclick="adminLogin(this)">Entrar</button></div>`}
-async function adminLogin(b){b.textContent="Entrando…";try{const r=await fetch(SB.url+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:SB.key,"Content-Type":"application/json"},body:JSON.stringify({email:document.getElementById("em").value.trim(),password:document.getElementById("pw").value})});const j=await r.json();if(!r.ok)throw new Error("login");SB.tok=j.access_token;admin=true;await loadAdmin();await loadPub(true);await loadMeta();await loadCustos();await loadConcorrentes();await loadValidades();await loadPrecoHist();await loadContas();await loadFiados();await loadLembretes();await loadConfHist();await loadAvisos();await loadCreditos();await loadAniversarios();checkMeta();checkDevAlerta();const _queda=checkQueda(true);if(_queda)setTimeout(()=>notif("📉 Queda nas vendas na Obra Go","Últimos 3 dias completos: "+R(_queda.mediaRec)+"/dia contra "+R(_queda.mediaBase)+"/dia da média dos 7 anteriores ("+rankNum1(Math.abs(_queda.pct))+"% abaixo) — Área da loja > Vendas"),4800);checkContas(true);checkFiado(true);checkLembretes(true);checkValidade(true);checkPrecoParado(true);checkFluxo();EST_SEEN=null;PARADO_SEEN=null;DESC_SEEN=null;checkSolDev(true);const _desc=checkDescAlerta(true);if(_desc.length)setTimeout(()=>notif("🚨 Desconto/margem em alerta na Obra Go",_desc.map(x=>"#"+x.o.n+" · "+x.o.cli+" · "+descMotivoTxt(x)).join("\n")+" — confere em Área da loja > Pedidos antes de entregar"),1500);const _par=checkParados(true);const _jan=checkJanelas(true);const _baixo=checkEstoque(true),_crit=listaPrevisao().filter(x=>x.nivel==="critico"&&!estBaixo(x.p));checkNew();askNotif();const _anivH=anivHoje();if(_anivH.length)setTimeout(()=>notif("🎂 Aniversário hoje na Obra Go",_anivH.map(x=>x.nome).join(", ")+" — chama no WhatsApp com uma oferta! (Área da loja > Vendas)"),900);if(_par.length)setTimeout(()=>notif("⏰ Pedido parado na Obra Go",_par.map(x=>"#"+x.o.n+" · "+x.o.cli+" · "+SEQ[x.o.modo][x.o.st]+" há "+fmtParado(x.p.min)+" — Área da loja > Pedidos").join("\n")),1200);if(_jan.length)setTimeout(()=>notif(_jan.some(a=>a.nivel>=100)?"🚫 Janela cheia na Obra Go":"⚠️ Janela quase cheia na Obra Go",_jan.map(janAlertaTxt).join("\n")+" — Área da loja > Pedidos"),1800);const _corte=checkCorte(true);if(_corte.length)setTimeout(()=>notif("⏰ Corte fechando na Obra Go",_corte.map(corteAlertaTxt).join("\n")+" — Área da loja > Pedidos"),2400);const _sep=checkSeparacao(true);if(_sep.length)setTimeout(()=>notif("🧺 Separação não cabe na janela — Obra Go",_sep.map(sepAlertaTxt).join("\n")+" — Área da loja > Pedidos"),3000);const _prev=checkPrevAmanha(true);if(_prev.length)setTimeout(()=>notif("🔮 Previsão de amanhã na Obra Go",_prev.map(prevAlertaTxt).join("\n")+" — Área da loja > Pedidos"),3600);const _ritmo=checkRitmo(true);if(_ritmo.length)setTimeout(()=>notif("📈 Dia fora da curva na Obra Go",_ritmo.map(ritmoAlertaTxt).join("\n")+" — Área da loja > Pedidos"),4200);if(_baixo.length||_crit.length)setTimeout(()=>notif("⚠️ Estoque na Obra Go",[..._baixo.map(p=>p.n+": "+p.est+" un. (mínimo "+estMin(p)+")"),..._crit.map(x=>x.p.n+": "+prevTxt(x))].join("\n")),600);go("a_ped")}catch(e){b.textContent="E-mail ou senha incorretos. Tentar de novo"}}
+async function adminLogin(b){b.textContent="Entrando…";try{const r=await fetch(SB.url+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:SB.key,"Content-Type":"application/json"},body:JSON.stringify({email:document.getElementById("em").value.trim(),password:document.getElementById("pw").value})});const j=await r.json();if(!r.ok)throw new Error("login");SB.tok=j.access_token;admin=true;await loadAdmin();await loadPub(true);await loadMeta();await loadCustos();await loadConcorrentes();await loadValidades();await loadPrecoHist();await loadContas();await loadFiados();await loadLembretes();await loadConfHist();await loadIndicacoesResumo();await loadAvisos();await loadCreditos();await loadAniversarios();checkMeta();checkDevAlerta();const _queda=checkQueda(true);if(_queda)setTimeout(()=>notif("📉 Queda nas vendas na Obra Go","Últimos 3 dias completos: "+R(_queda.mediaRec)+"/dia contra "+R(_queda.mediaBase)+"/dia da média dos 7 anteriores ("+rankNum1(Math.abs(_queda.pct))+"% abaixo) — Área da loja > Vendas"),4800);checkContas(true);checkFiado(true);checkLembretes(true);checkValidade(true);checkPrecoParado(true);checkFluxo();EST_SEEN=null;PARADO_SEEN=null;DESC_SEEN=null;checkSolDev(true);const _desc=checkDescAlerta(true);if(_desc.length)setTimeout(()=>notif("🚨 Desconto/margem em alerta na Obra Go",_desc.map(x=>"#"+x.o.n+" · "+x.o.cli+" · "+descMotivoTxt(x)).join("\n")+" — confere em Área da loja > Pedidos antes de entregar"),1500);const _par=checkParados(true);const _jan=checkJanelas(true);const _baixo=checkEstoque(true),_crit=listaPrevisao().filter(x=>x.nivel==="critico"&&!estBaixo(x.p));checkNew();askNotif();const _anivH=anivHoje();if(_anivH.length)setTimeout(()=>notif("🎂 Aniversário hoje na Obra Go",_anivH.map(x=>x.nome).join(", ")+" — chama no WhatsApp com uma oferta! (Área da loja > Vendas)"),900);if(_par.length)setTimeout(()=>notif("⏰ Pedido parado na Obra Go",_par.map(x=>"#"+x.o.n+" · "+x.o.cli+" · "+SEQ[x.o.modo][x.o.st]+" há "+fmtParado(x.p.min)+" — Área da loja > Pedidos").join("\n")),1200);if(_jan.length)setTimeout(()=>notif(_jan.some(a=>a.nivel>=100)?"🚫 Janela cheia na Obra Go":"⚠️ Janela quase cheia na Obra Go",_jan.map(janAlertaTxt).join("\n")+" — Área da loja > Pedidos"),1800);const _corte=checkCorte(true);if(_corte.length)setTimeout(()=>notif("⏰ Corte fechando na Obra Go",_corte.map(corteAlertaTxt).join("\n")+" — Área da loja > Pedidos"),2400);const _sep=checkSeparacao(true);if(_sep.length)setTimeout(()=>notif("🧺 Separação não cabe na janela — Obra Go",_sep.map(sepAlertaTxt).join("\n")+" — Área da loja > Pedidos"),3000);const _prev=checkPrevAmanha(true);if(_prev.length)setTimeout(()=>notif("🔮 Previsão de amanhã na Obra Go",_prev.map(prevAlertaTxt).join("\n")+" — Área da loja > Pedidos"),3600);const _ritmo=checkRitmo(true);if(_ritmo.length)setTimeout(()=>notif("📈 Dia fora da curva na Obra Go",_ritmo.map(ritmoAlertaTxt).join("\n")+" — Área da loja > Pedidos"),4200);if(_baixo.length||_crit.length)setTimeout(()=>notif("⚠️ Estoque na Obra Go",[..._baixo.map(p=>p.n+": "+p.est+" un. (mínimo "+estMin(p)+")"),..._crit.map(x=>x.p.n+": "+prevTxt(x))].join("\n")),600);go("a_ped")}catch(e){b.textContent="E-mail ou senha incorretos. Tentar de novo"}}
 async function pollMine(){let ch=false;for(const o of D.orders.filter(o=>o.mine&&o.rid&&!cancelado(o)&&(o.st<3||Date.now()-(o.t||0)<90*864e5||solDevPendente(o)))){try{const r=await fetch(SB.url+"/rest/v1/rpc/pedido_status",{method:"POST",headers:{apikey:SB.key,"Content-Type":"application/json"},body:JSON.stringify({p_id:o.rid})});const j=await r.json();if(j[0]){const cancNovo=!!j[0].cancelado_em;
 if(j[0].entregador_lat!=null&&!cancNovo){o.dlat=j[0].entregador_lat;o.dlng=j[0].entregador_lng;o.dem=Date.parse(j[0].entregador_em)||Date.now()}
 const devs=devNorm(j[0].devolucoes),devNova=devs.length>devLista(o).length?devs[devs.length-1]:null;
@@ -15881,7 +16187,7 @@ if(SEEN===null){SEEN=new Set(ready.map(o=>o.n));return}
 const nu=ready.filter(o=>!SEEN.has(o.n));nu.forEach(o=>SEEN.add(o.n));
 if(nu.length)notif("🛒 Novo pedido"+(nu.length>1?"s":""),nu.map(o=>"#"+o.n+" · "+o.cli+" · "+R(o.total)+(instrDe(o)?" · 📌 "+instrDe(o):"")).join("\n"))}
 if(SB.on){loadPub();setInterval(pollMine,15000);
-setInterval(()=>{if(admin&&SB.tok)Promise.all([loadAdmin(),loadPub(true),loadAvisos(),loadAniversarios(),loadCustos(),loadConcorrentes(),loadValidades(),loadPrecoHist(),loadContas(),loadFiados(),loadLembretes(),loadConfHist()]).then(()=>{checkNew();checkSolDev();checkMeta();checkDevAlerta();checkQueda(false);checkContas(false);checkFiado(false);checkLembretes(false);checkValidade(false);checkPrecoParado(false);checkFluxo();checkParados(false);checkDescAlerta(false);checkJanelas(false);checkCorte(false);checkSeparacao(false);checkPrevAmanha(false);checkRitmo(false);const editando=/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||"");if(!editando&&(view==="a_ped"||view==="a_rota"||view==="a_vend"||view==="a_prod"||view==="a_conf"))render()}).catch(()=>{})},20000);setInterval(()=>{if(view==="home"&&!admin)loadPub()},60000);
+setInterval(()=>{if(admin&&SB.tok)Promise.all([loadAdmin(),loadPub(true),loadAvisos(),loadAniversarios(),loadCustos(),loadConcorrentes(),loadValidades(),loadPrecoHist(),loadContas(),loadFiados(),loadLembretes(),loadConfHist(),loadIndicacoesResumo()]).then(()=>{checkNew();checkSolDev();checkMeta();checkDevAlerta();checkQueda(false);checkContas(false);checkFiado(false);checkLembretes(false);checkValidade(false);checkPrecoParado(false);checkFluxo();checkParados(false);checkDescAlerta(false);checkJanelas(false);checkCorte(false);checkSeparacao(false);checkPrevAmanha(false);checkRitmo(false);const editando=/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||"");if(!editando&&(view==="a_ped"||view==="a_rota"||view==="a_vend"||view==="a_prod"||view==="a_conf"))render()}).catch(()=>{})},20000);setInterval(()=>{if(view==="home"&&!admin)loadPub()},60000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){loadPub();pollMine()}})}
 setInterval(()=>{if(!admin)return;const antes=pedidosParados().length,antesCorte=corteAlertas().length,antesSep=sepAlertas().length,antesPrev=prevAlertas().length,antesRitmo=ritmoAlertas().length;const agora=checkParados(false).length;checkQueda(false);checkCorte(false);checkSeparacao(false);checkPrevAmanha(false);checkRitmo(false);const editando=/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||"");if(!editando&&view==="a_ped"&&(agora!==antes||corteAlertas().length!==antesCorte||sepAlertas().length!==antesSep||prevAlertas().length!==antesPrev||ritmoAlertas().length!==antesRitmo))render()},60000);
 let TRK=null,MAP=null,TRKI=null;
@@ -16016,6 +16322,7 @@ if(/entrega|frete/.test(tl))return "Entregamos em Manaus 🚚 "+(minimoEntrega()
 if(/endere[çc]o salvo|meus endere/.test(tl))return "Você pode salvar até 6 endereços de obra 📍 No fechamento do pedido, digite o endereço e toque em 💾 Salvar (dá pra dar um nome, tipo \"Obra do Jorge\"), ou cadastre na aba Conta > Meus endereços. Depois é só tocar no endereço salvo que ele preenche tudo, inclusive o bairro do frete. O ⭐ principal já vem selecionado. Fica só no seu aparelho.";
 if(/modo escuro|tema escuro|modo claro|tema claro|tema do app|apar[êe]ncia/.test(tl))return "Pra mudar a aparência 🌙 vai na aba Conta > Aparência do app e escolhe Claro, Escuro ou Automático (segue o tema do celular). Vale na hora e fica salvo no seu aparelho. Agora está no "+temaAtual().n.toLowerCase()+" ("+temaEfetivo()+").";
 if(/fonte|letra maior|letra grande|acessibilidade|enxergar|vista/.test(tl))return "Pra aumentar a letra 🔠 vai na aba Conta > Tamanho da letra e escolhe Grande ou Muito grande. Vale pro app inteiro (preços, botões e menus também crescem) e fica salvo no seu aparelho. Agora está no tamanho "+fonteAtual().n.toLowerCase()+".";
+if(/resumo de indica|quem mais indica|quantos amigos (compraram|indicaram)|pr[êe]mio(s)? de indica|desconto dado.*indica|indica[çc][ãa]o (vale a pena|traz|trouxe)/.test(tl))return "🤝 O resumo de indicações fica na área da loja: Vendas > Resumo de indicações (logo depois do Desempenho de cupons) — lá o dono vê, por período (30/90 dias ou tudo), quantos amigos compraram com link, o desconto dado, os prêmios em crédito já pagos e os aguardando entrega, o faturamento dos pedidos indicados, o custo por cliente novo e quem mais indica, com botão pra agradecer no WhatsApp, leitura rápida e WhatsApp/copiar/CSV. Só o dono vê, nunca mostrar prêmio, desconto dado nem telefone de quem indicou pro cliente.";
 if(/indica|amigo/.test(tl))return indCfg().ativo?"🤝 Indicação de amigo: na aba Conta você pega seu link — seu amigo ganha "+indCfg().amigoPct+"% de desconto (até "+R(indCfg().amigoTeto)+") na primeira compra a partir de "+R(indCfg().minimo)+" de mercadoria, e quando o pedido dele for entregue/retirado, "+R(indCfg().premio)+" de crédito da loja entram no seu WhatsApp. Não vale indicar a si mesmo e é uma vez por amigo. Se você recebeu um link, o desconto entra sozinho no fechamento do pedido.":"A indicação de amigo está desligada no momento.";
 if(/fidelidade|pontos/.test(tl))return fidCfg().ativo?"🏆 Na fidelidade, cada "+R(fidCfg().ganho)+" em compra vale 1 ponto (entra quando o pedido é entregue). Juntando "+fidCfg().resgate+" pontos, você ganha "+R(fidCfg().valor)+" de desconto no fechamento. Seu saldo fica na aba Conta, pelo seu WhatsApp.":"O programa de fidelidade está desligado no momento.";
 if(/kit|combo/.test(tl)){const ks=kitsCfg().filter(kitValido);return ks.length?"🧰 Temos kit da obra sim! "+ks.map(k=>k.nome+": "+k.itens.map(x=>x.q+"× "+kitProd(x.id).n).join(" + ")+" — de "+R(kitPreco(k))+" por "+R(kitPreco(k)-kitDescUm(k))+(k.pct?" (−"+k.pct+"%)":"")).join("; ")+". Na tela inicial, em Kits da obra, é só tocar em Pôr o kit no carrinho. O desconto vale enquanto o kit estiver completo no carrinho.":"🧰 No momento a loja não tem kit montado. Mas no Pix você ganha 5% de desconto, e dá pra salvar suas listas da obra na aba Conta pra comprar tudo junto em 1 toque."}

@@ -754,6 +754,7 @@ D.contas=Array.isArray(D.contas)?D.contas.filter(c=>c&&typeof c==="object"&&Stri
 D.fiados=Array.isArray(D.fiados)?D.fiados.filter(c=>c&&typeof c==="object"&&String(c.cliente||"").trim()&&+c.valor>0&&/^\d{4}-\d{2}-\d{2}$/.test(String(c.vencimento||""))).slice(-1000).map(c=>{const valor=Math.round(Math.min(1000000,+c.valor)*100)/100,recebido=Math.round(Math.min(valor,Math.max(0,+c.recebido||0))*100)/100;return{uid:String(c.uid||"").slice(0,80)||("fi"+Math.random().toString(36).slice(2,12)),id:c.id!=null&&+c.id>0?+c.id:null,cliente:String(c.cliente).trim().slice(0,80),tel:String(c.tel||"").replace(/\D/g,"").slice(0,11),descricao:String(c.descricao||"").trim().slice(0,120),valor,recebido,vencimento:c.vencimento,quitado_em:recebido>=valor&&/^\d{4}-\d{2}-\d{2}$/.test(String(c.quitado_em||""))?c.quitado_em:null,obs:String(c.obs||"").trim().slice(0,200),pendente:c.pendente?1:0}}):[];
 D.lembretes=Array.isArray(D.lembretes)?D.lembretes.filter(c=>c&&typeof c==="object"&&String(c.titulo||"").trim()&&isFinite(Date.parse(String(c.quando||"")))).slice(-1000).map(c=>({uid:String(c.uid||"").slice(0,80)||("lem"+Math.random().toString(36).slice(2,12)),id:c.id!=null&&+c.id>0?+c.id:null,titulo:String(c.titulo).trim().slice(0,120),obs:String(c.obs||"").trim().slice(0,300),quando:new Date(Date.parse(c.quando)).toISOString(),urgente:c.urgente?1:0,feito:c.feito?1:0,feito_em:c.feito&&isFinite(Date.parse(String(c.feito_em||"")))?new Date(Date.parse(c.feito_em)).toISOString():null,pendente:c.pendente?1:0})):[];
 D.meta=Math.min(1e7,Math.max(0,+D.meta||0));D.metaAvisada=typeof D.metaAvisada==="string"?D.metaAvisada:"";
+D.metaInd=Math.min(100000,Math.max(0,Math.round(+D.metaInd||0)));D.metaIndAvisada=typeof D.metaIndAvisada==="string"?D.metaIndAvisada:"";
 D.comissao=comissaoNorm(D.comissao);D.custoKm=custoKmNorm(D.custoKm);D.taxaCartao=taxaCartaoNorm(D.taxaCartao);D.custoFixo=custoFixoNorm(D.custoFixo);
 D.fluxoSaldo=D.fluxoSaldo!=null&&+D.fluxoSaldo>=0&&+D.fluxoSaldo<=1000000?Math.round(+D.fluxoSaldo*100)/100:null;D.fluxoSaldoEm=/^\d{4}-\d{2}-\d{2}$/.test(String(D.fluxoSaldoEm||""))?D.fluxoSaldoEm:null;D.fluxoAvisado=typeof D.fluxoAvisado==="string"?D.fluxoAvisado:"";
 const minT=t=>{const m=String(t||"").match(/^(\d{1,2}):(\d{2})$/);return m?+m[1]*60+ +m[2]:null};
@@ -3769,7 +3770,7 @@ return backupLimpar({
 app:"Obra Go",tipo:"backup-do-dono",versao:1,gerado_em:new Date().toISOString(),
 aviso:"Arquivo do dono: tem custo, conta, fiado e telefone de cliente. Guarde em lugar seguro e nao mande pra cliente. Nao tem senha, PIN, chave da IA nem token.",
 configuracoes_loja:D.cfg||{},
-dono:{meta_mensal:backupRd(D.meta),fluxo_saldo:D.fluxoSaldo!=null?backupRd(D.fluxoSaldo):null,
+dono:{meta_mensal:backupRd(D.meta),meta_indicacao_mensal:Math.round(+D.metaInd||0),fluxo_saldo:D.fluxoSaldo!=null?backupRd(D.fluxoSaldo):null,
 fluxo_saldo_em:D.fluxoSaldoEm||null,comissao_entrega:comissaoNorm(D.comissao),custo_km_entrega:custoKmNorm(D.custoKm),taxa_cartao:taxaCartaoNorm(D.taxaCartao),custo_fixo_pedido:custoFixoNorm(D.custoFixo)},
 produtos,
 contas_a_pagar:D.contas||[],fiados:D.fiados||[],lembretes:D.lembretes||[],
@@ -3831,7 +3832,8 @@ const txt=["💾 Backup Obra Go — resumo","Produtos: "+c.produtos+" ("+c.custo
 "Fiados: "+c.fiados+" · a receber "+R(c.fiadoReceber),
 "Lembretes: "+c.lembretes+" · Aniversários: "+c.aniversarios,
 "Crédito da loja: "+c.creditoClientes+" cliente(s) com saldo, total "+R(c.creditoTotal),
-"Meta do mês: "+(D.meta>0?R(D.meta):"não definida")].join("\n");
+"Meta do mês: "+(D.meta>0?R(D.meta):"não definida"),
+"Meta de indicação do mês: "+(D.metaInd>0?D.metaInd+" amigo(s) novo(s)":"não definida")].join("\n");
 try{await navigator.clipboard.writeText(txt);BACKUP_MSG="✅ Resumo copiado (só os totais — o arquivo completo é o botão de baixar)."}
 catch(e){BACKUP_MSG="⚠️ Não consegui copiar neste aparelho."}render()}
 
@@ -4121,6 +4123,8 @@ catch(e){falhas.push("configurações da loja (ficaram neste aparelho)")}}
 if(r.dono){
 if(r.dono.meta_mensal!=null)
 D.meta=Math.min(1e7,Math.max(0,backupRd(r.dono.meta_mensal)));
+if(r.dono.meta_indicacao_mensal!=null)
+D.metaInd=Math.min(100000,Math.max(0,Math.round(+r.dono.meta_indicacao_mensal||0)));
 if(r.dono.fluxo_saldo!==undefined)
 D.fluxoSaldo=r.dono.fluxo_saldo==null?null:
 Math.max(0,backupRd(r.dono.fluxo_saldo));
@@ -4212,7 +4216,7 @@ RESTORE_BUSY=false;sync();render()}
 function backupCard(){const c=backupContagens(backupDados());
 const ult=+D.ultimoBackup>0?+D.ultimoBackup:0,dias=ult?Math.floor((Date.now()-ult)/864e5):null;
 return `<div class="card"><b>💾 Backup dos dados do dono</b><p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:4px 0 6px">Baixe <b>um arquivo (.json)</b> pra guardar com o que só você vê: <b>catálogo com custo, preço do concorrente e validade</b>, <b>contas a pagar</b>, <b>fiados</b>, <b>lembretes</b>, <b>aniversários</b>, <b>crédito da loja</b>, <b>conferências de estoque</b>, <b>histórico de preço</b>, <b>meta, saldo do fluxo e comissão</b> e as <b>configurações da loja</b> (fretes, cupons, kits, horário…). Antes de baixar, o app busca os dados mais novos no servidor. <b>Não entra senha, PIN, chave da IA nem token.</b> ⚠️ O arquivo tem custo, conta, fiado e telefone de cliente: guarde em lugar seguro (Drive, e-mail pra você mesmo) e <b>não mande pra cliente</b>. Pra voltar um backup, usa o <b>Restaurar um backup</b> aqui embaixo: ele mostra a prévia, você marca o que volta e só grava depois que confirmar — e <b>nunca apaga</b> o que não estiver no arquivo.</p>
-<p style="font-size:calc(12.5px*var(--fs,1));margin:4px 0">Agora entraria: <b>${c.produtos} produto(s)</b> (${c.custos} com custo) · <b>${c.contas} conta(s)</b> (${c.contasAbertas} em aberto, ${R(c.contasAbertasValor)}) · <b>${c.fiados} fiado(s)</b> (a receber ${R(c.fiadoReceber)}) · <b>${c.lembretes} lembrete(s)</b> · <b>${c.aniversarios} aniversário(s)</b> · crédito de <b>${c.creditoClientes} cliente(s)</b> (${R(c.creditoTotal)}) · meta <b>${D.meta>0?R(D.meta):"não definida"}</b></p>
+<p style="font-size:calc(12.5px*var(--fs,1));margin:4px 0">Agora entraria: <b>${c.produtos} produto(s)</b> (${c.custos} com custo) · <b>${c.contas} conta(s)</b> (${c.contasAbertas} em aberto, ${R(c.contasAbertasValor)}) · <b>${c.fiados} fiado(s)</b> (a receber ${R(c.fiadoReceber)}) · <b>${c.lembretes} lembrete(s)</b> · <b>${c.aniversarios} aniversário(s)</b> · crédito de <b>${c.creditoClientes} cliente(s)</b> (${R(c.creditoTotal)}) · meta <b>${D.meta>0?R(D.meta):"não definida"}</b> · meta de indicação <b>${D.metaInd>0?D.metaInd+" amigo(s)/mês":"não definida"}</b></p>
 <p style="font-size:calc(12px*var(--fs,1));color:${!ult||dias>=30?"var(--bad)":"var(--mut)"};margin:4px 0">${ult?"Último backup neste aparelho: "+new Date(ult).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"})+(dias>=30?" — já faz "+dias+" dias, baixa um novo 😉":""):"⚠️ Nenhum backup baixado ainda neste aparelho. Baixa um agora e guarda 😉"}</p>
 ${BACKUP_MSG?`<div class="safe" style="margin-bottom:8px">${esc(BACKUP_MSG)}</div>`:""}
 <button class="cta s" ${BACKUP_BUSY?"disabled":""} onclick="baixarBackup()">📥 Baixar backup (.json)</button>
@@ -4444,10 +4448,10 @@ mesNome:["janeiro","fevereiro","março","abril","maio","junho","julho","agosto",
 pct:valor>0?total/valor*100:0,falta,batida:valor>0&&total>=valor,
 esperado:valor*dia/diasMes,projecao:dia>0?total/dia*diasMes:0,
 porDia:diasRestantes>0?falta/diasRestantes:falta,chave:ano+"-"+(mes+1)+":"+valor}}
-async function pushMeta(){try{await api("config_dono",{m:"POST",b:{id:1,dados:{metaMensal:D.meta,fluxoSaldo:D.fluxoSaldo!=null?D.fluxoSaldo:null,fluxoSaldoEm:D.fluxoSaldoEm||null,comissaoEntrega:comissaoNorm(D.comissao),custoKmEntrega:custoKmNorm(D.custoKm),taxaCartao:taxaCartaoNorm(D.taxaCartao),custoFixoPedido:custoFixoNorm(D.custoFixo)}},prefer:"resolution=merge-duplicates,return=minimal"});return true}catch(e){return false}}
+async function pushMeta(){try{await api("config_dono",{m:"POST",b:{id:1,dados:{metaMensal:D.meta,metaIndicacaoMensal:D.metaInd||0,fluxoSaldo:D.fluxoSaldo!=null?D.fluxoSaldo:null,fluxoSaldoEm:D.fluxoSaldoEm||null,comissaoEntrega:comissaoNorm(D.comissao),custoKmEntrega:custoKmNorm(D.custoKm),taxaCartao:taxaCartaoNorm(D.taxaCartao),custoFixoPedido:custoFixoNorm(D.custoFixo)}},prefer:"resolution=merge-duplicates,return=minimal"});return true}catch(e){return false}}
 async function loadMeta(){try{const r=await api("config_dono?select=dados&id=eq.1");
-if(r&&r[0]&&r[0].dados&&(r[0].dados.metaMensal!=null||r[0].dados.fluxoSaldo!==undefined||r[0].dados.comissaoEntrega!==undefined||r[0].dados.custoKmEntrega!==undefined||r[0].dados.taxaCartao!==undefined||r[0].dados.custoFixoPedido!==undefined)){if(r[0].dados.metaMensal!=null)D.meta=Math.min(1e7,Math.max(0,+r[0].dados.metaMensal||0));if(r[0].dados.fluxoSaldo!==undefined){D.fluxoSaldo=r[0].dados.fluxoSaldo!=null&&+r[0].dados.fluxoSaldo>=0?Math.round(+r[0].dados.fluxoSaldo*100)/100:null;D.fluxoSaldoEm=/^\d{4}-\d{2}-\d{2}$/.test(String(r[0].dados.fluxoSaldoEm||""))?r[0].dados.fluxoSaldoEm:null}if(r[0].dados.comissaoEntrega!==undefined)D.comissao=comissaoNorm(r[0].dados.comissaoEntrega);if(r[0].dados.custoKmEntrega!==undefined)D.custoKm=custoKmNorm(r[0].dados.custoKmEntrega);if(r[0].dados.taxaCartao!==undefined)D.taxaCartao=taxaCartaoNorm(r[0].dados.taxaCartao);if(r[0].dados.custoFixoPedido!==undefined)D.custoFixo=custoFixoNorm(r[0].dados.custoFixoPedido);try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}if((r[0].dados.comissaoEntrega===undefined&&D.comissao.valor>0)||(r[0].dados.custoKmEntrega===undefined&&custoKmTotal()>0)||(r[0].dados.taxaCartao===undefined&&taxaCartaoAtiva())||(r[0].dados.custoFixoPedido===undefined&&custoFixoAtivo()))await pushMeta()}
-else if(D.meta>0||D.fluxoSaldo!=null||D.comissao.valor>0||custoKmTotal()>0||taxaCartaoAtiva()||custoFixoAtivo())await pushMeta()}catch(e){}}
+if(r&&r[0]&&r[0].dados&&(r[0].dados.metaMensal!=null||r[0].dados.metaIndicacaoMensal!==undefined||r[0].dados.fluxoSaldo!==undefined||r[0].dados.comissaoEntrega!==undefined||r[0].dados.custoKmEntrega!==undefined||r[0].dados.taxaCartao!==undefined||r[0].dados.custoFixoPedido!==undefined)){if(r[0].dados.metaMensal!=null)D.meta=Math.min(1e7,Math.max(0,+r[0].dados.metaMensal||0));if(r[0].dados.metaIndicacaoMensal!==undefined)D.metaInd=Math.min(100000,Math.max(0,Math.round(+r[0].dados.metaIndicacaoMensal||0)));if(r[0].dados.fluxoSaldo!==undefined){D.fluxoSaldo=r[0].dados.fluxoSaldo!=null&&+r[0].dados.fluxoSaldo>=0?Math.round(+r[0].dados.fluxoSaldo*100)/100:null;D.fluxoSaldoEm=/^\d{4}-\d{2}-\d{2}$/.test(String(r[0].dados.fluxoSaldoEm||""))?r[0].dados.fluxoSaldoEm:null}if(r[0].dados.comissaoEntrega!==undefined)D.comissao=comissaoNorm(r[0].dados.comissaoEntrega);if(r[0].dados.custoKmEntrega!==undefined)D.custoKm=custoKmNorm(r[0].dados.custoKmEntrega);if(r[0].dados.taxaCartao!==undefined)D.taxaCartao=taxaCartaoNorm(r[0].dados.taxaCartao);if(r[0].dados.custoFixoPedido!==undefined)D.custoFixo=custoFixoNorm(r[0].dados.custoFixoPedido);try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}if((r[0].dados.metaIndicacaoMensal===undefined&&D.metaInd>0)||(r[0].dados.comissaoEntrega===undefined&&D.comissao.valor>0)||(r[0].dados.custoKmEntrega===undefined&&custoKmTotal()>0)||(r[0].dados.taxaCartao===undefined&&taxaCartaoAtiva())||(r[0].dados.custoFixoPedido===undefined&&custoFixoAtivo()))await pushMeta()}
+else if(D.meta>0||D.metaInd>0||D.fluxoSaldo!=null||D.comissao.valor>0||custoKmTotal()>0||taxaCartaoAtiva()||custoFixoAtivo())await pushMeta()}catch(e){}}
 async function salvarMeta(v){const bruto=v!=null?v:(document.getElementById("metaIn")||{}).value,
 txt=String(bruto==null?"":bruto).trim(),n=parseFloat(txt.includes(",")?txt.replace(/\./g,"").replace(",","."):txt);
 if(isNaN(n)||n<0||n>1e7){META_MSG='<div class="err">Digite um valor válido pra meta (ex.: 20000). Zero apaga a meta.</div>';render();return}
@@ -8095,6 +8099,106 @@ return true}}catch(e){}
 IND_RES.buscando=false;IND_RES.erro=true;return false}
 const indrMs=v=>{const t=Date.parse(String(v||""));
 return isFinite(t)&&t>0?t:0};
+
+// Meta de indicacao do mes pro dono: quantos clientes novos por
+// indicacao ele quer no mes (amigos que compraram com link, pela
+// data do uso/pedido). Fica na tabela privada config_dono
+// (dados.metaIndicacaoMensal, cliente nao le), vale todo mes e a
+// conta zera sozinha no dia 1o. Com servidor a conta sai de
+// indicacao_usos (cancelado fora); sem servidor, dos pedidos do
+// aparelho com desconto de indicacao. Comeca sem meta (0).
+let META_IND_MSG="";
+function metaIndMes(agora){agora=agora||Date.now();
+const d=new Date(agora),ano=d.getFullYear(),mes=d.getMonth(),
+ini=new Date(ano,mes,1).getTime(),
+fim=new Date(ano,mes+1,1).getTime(),
+iniAnt=new Date(ano,mes-1,1).getTime(),
+diasMes=new Date(ano,mes+1,0).getDate(),dia=d.getDate(),
+valor=Math.min(100000,Math.max(0,Math.round(+D.metaInd||0)));
+let tempos=[];
+if(IND_RES.carregado){
+const pedPorRid=new Map((D.orders||[]).filter(o=>o&&o.rid)
+.map(o=>[String(o.rid),o]));
+tempos=(IND_RES.usos||[]).filter(u=>{
+const o=pedPorRid.get(String(u.pedido||""))||null;
+return fidTel(u.indicado_tel).length>=10&&!(o&&cancelado(o))})
+.map(u=>{const o=pedPorRid.get(String(u.pedido||""))||null;
+return indrMs(u.criado)||(o?+o.t||0:0)});
+}else{
+tempos=(D.orders||[]).filter(o=>o&&!cancelado(o)&&
+(+o.indDesc||0)>0&&fidTel(o.tel).length>=10)
+.map(o=>+o.t||0)}
+const atual=tempos.filter(t=>t>=ini&&t<Math.min(fim,agora+1)).length,
+ant=tempos.filter(t=>t>=iniAnt&&t<ini).length,
+diasRestantes=diasMes-dia+1,falta=Math.max(0,valor-atual);
+return{valor,atual,ant,ano,mes,dia,diasMes,diasRestantes,
+mesNome:["janeiro","fevereiro","março","abril","maio","junho",
+"julho","agosto","setembro","outubro","novembro","dezembro"][mes],
+pct:valor>0?atual/valor*100:0,falta,
+batida:valor>0&&atual>=valor,
+esperado:valor*dia/diasMes,
+projecao:dia>0?atual/dia*diasMes:0,
+porSemana:diasRestantes>0?falta/(diasRestantes/7):falta,
+chave:ano+"-"+(mes+1)+":"+valor}}
+async function salvarMetaInd(v){
+const bruto=v!=null?v:(document.getElementById("metaIndIn")||{}).value,
+txt=String(bruto==null?"":bruto).trim();
+if(!/^\d+$/.test(txt)||+txt>100000){
+META_IND_MSG='<div class="err">Digite quantos amigos novos por '+
+'indicação você quer no mês (ex.: 10). Zero apaga a meta.</div>';
+render();return}
+D.metaInd=+txt;const m=metaIndMes();
+if(m.batida)D.metaIndAvisada=m.chave;
+try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}
+let ok=true;if(SB.on&&SB.tok)ok=await pushMeta();
+META_IND_MSG=ok?'<div class="safe">'+(D.metaInd>0?
+"🤝 Meta de "+D.metaInd+" cliente(s) novo(s) por indicação por "+
+"mês salva. Ela vale todo mês e a conta zera sozinha no dia 1º.":
+"Meta de indicação apagada. Defina outra quando quiser.")+'</div>'
+:'<div class="err">Salvei a meta neste aparelho, mas não consegui '+
+'mandar pro servidor. Confira a internet e toque em salvar de novo '+
+'pra valer nos outros aparelhos.</div>';
+render()}
+function checkMetaInd(){if(!admin)return;const m=metaIndMes();
+if(m.valor>0&&m.batida&&D.metaIndAvisada!==m.chave){
+D.metaIndAvisada=m.chave;
+try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}
+notif("🤝 Meta de indicação batida!",
+m.atual+" cliente(s) novo(s) por indicação em "+m.mesNome+
+" — meta de "+m.valor+" batida! 🎉")}}
+function metaIndHtml(r){const m=r.metaInd,
+inp=`<label style="font-size:calc(11px*var(--fs,1));color:var(--mut)">Meta de clientes novos por indicação no mês<input id="metaIndIn" type="text" inputmode="numeric" placeholder="Ex.: 10" value="${m.valor>0?m.valor:""}" style="margin:4px 0 0"></label>
+<button class="cta" onclick="salvarMetaInd()">${m.valor>0?"💾 Salvar nova meta de indicação":"🎯 Definir meta de indicação"}</button>`;
+if(!(m.valor>0)){
+const sugs=m.ant>0?[...new Set([m.ant,
+Math.max(m.ant+1,Math.ceil(m.ant*1.5)),m.ant*2])]:[];
+return `<div style="border:1.5px dashed var(--bd);border-radius:12px;padding:10px;margin:8px 0">
+<b>🎯 Meta de indicação de ${m.mesNome}</b>
+<p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut);margin:4px 0 6px">Quantos <b>clientes novos por indicação</b> você quer no mês? Defina e acompanhe a barrinha aqui: quanto já veio, o ritmo do mês e quanto falta. A meta fica só na área do dono, vale todo mês e zera sozinha no dia 1º.</p>
+<div class="row"><span>🤝 Amigos que compraram em ${m.mesNome} até agora</span><b>${m.atual}</b></div>
+${m.ant>0?`<div class="row"><span>📅 Mês passado inteiro</span><b>${m.ant} amigo(s)</b></div>
+<p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:8px 0 4px">Sugestões a partir do mês passado:</p>
+<div style="display:flex;gap:6px;flex-wrap:wrap">${sugs.map(x=>`<button class="chip" onclick="salvarMetaInd(${x})">${x===m.ant?"Repetir":x===m.ant*2?"Dobrar":"Desafio"}: ${x} amigo(s)</button>`).join("")}</div>`:""}
+${META_IND_MSG}${inp}</div>`}
+const larg=Math.min(100,m.pct),
+esp=Math.min(100,m.esperado/m.valor*100),
+ritmo=m.batida?'<span class="tag ok">🎉 Meta batida!</span>':
+m.atual>=m.esperado?'<span class="tag ok">✅ No ritmo</span>':
+'<span class="tag bad">⏰ Atrás do ritmo</span>';
+return `<div style="border:1.5px solid var(--pri);border-radius:12px;padding:10px;margin:8px 0">
+<b>🎯 Meta de indicação de ${m.mesNome}</b> ${ritmo}
+<p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:4px 0 2px">Dia ${m.dia} de ${m.diasMes} · conta amigo que comprou com link de indicação (pedido cancelado não conta).</p>
+<div style="position:relative"><div class="fbar" style="height:15px;margin:10px 0 4px"><i style="width:${larg.toFixed(1)}%${m.batida?";background:linear-gradient(90deg,#27c261,#1f9d55)":""}"></i></div>
+${!m.batida?`<span title="ritmo esperado" style="position:absolute;top:6px;left:calc(${esp.toFixed(1)}% - 1px);width:3px;height:23px;border-radius:2px;background:var(--tx);opacity:.55"></span>`:""}</div>
+<div class="row"><span>🤝 <b>${m.atual}</b> de ${m.valor} cliente(s) novo(s)</span><b style="color:${m.batida?"var(--ok)":"var(--pri)"}">${Math.floor(m.pct)}%</b></div>
+${m.batida?`<div class="row"><span>🎉 Passou da meta em</span><b>${m.atual-m.valor} amigo(s)</b></div>`
+:`<div class="row"><span>🎯 Falta trazer</span><b>${m.falta} amigo(s)</b></div>
+<div class="row"><span>📆 Pra bater, precisa de</span><b>≈ ${m.porSemana.toFixed(1).replace(".",",")} por semana</b></div>
+<p style="font-size:calc(11.5px*var(--fs,1));color:var(--mut)">Faltam ${m.diasRestantes} dia(s) contando hoje. A marquinha na barrinha é onde era pra estar hoje pelo ritmo do mês (${m.esperado.toFixed(1).replace(".",",")} amigo(s)).</p>`}
+<div class="row"><span>🔮 Se continuar nesse ritmo, fecha o mês com</span><b>≈ ${m.projecao.toFixed(1).replace(".",",")} amigo(s)</b></div>
+${m.ant>0?`<div class="row"><span>📅 Mês passado inteiro</span><b>${m.ant} amigo(s)</b></div>`:""}
+${META_IND_MSG}${inp}
+<button class="cta" style="background:var(--card);color:var(--bad);border:1.5px solid var(--bd);box-shadow:none" onclick="salvarMetaInd(0)">Apagar meta de indicação</button></div>`}
 function indrCalc(per,agora){per=per||INDR_PER;
 agora=agora||Date.now();
 const pp=picoPeriodo(per,agora),cfg=indCfg(),
@@ -8175,9 +8279,17 @@ b.premioPago-a.premioPago||b.ultima-a.ultima),
 indicantesComAmigo=new Set((IND_RES.usos||[])
 .map(u=>fidTel(u.indicante_tel)).filter(t=>t.length>=10)),
 codigosSemUso=codigos.filter(c=>!indicantesComAmigo.has(c.tel)),
-mesIni=new Date(agora);mesIni.setDate(1);mesIni.setHours(0,0,0,0);
-const esteMes=itens.filter(x=>x.t>=mesIni.getTime()).length,
+metaInd=metaIndMes(agora),esteMes=metaInd.atual,
 leitura=[];
+if(metaInd.valor>0)leitura.push(metaInd.batida?
+"🎯 Meta de indicação de "+metaInd.mesNome+" batida: "+
+metaInd.atual+" de "+metaInd.valor+" cliente(s) novo(s) 🎉":
+"🎯 Meta de indicação de "+metaInd.mesNome+": "+metaInd.atual+
+" de "+metaInd.valor+" cliente(s) novo(s) ("+
+Math.floor(metaInd.pct)+"%) — faltam "+metaInd.falta+
+" em "+metaInd.diasRestantes+" dia(s), "+
+(metaInd.atual>=metaInd.esperado?"no ritmo do mês ✅":
+"atrás do ritmo do mês ⏰")+".");
 if(itens.length){
 if(ranking.length)leitura.push("Quem mais traz amigo é "+
 (ranking[0].nome||ranking[0].tel)+" ("+ranking[0].amigos+
@@ -8230,7 +8342,7 @@ codigosSemUso:codigosSemUso.length,
 conversao:codigos.length?
 indicantesComAmigo.size/codigos.length*100:null,
 ranking,ultimos:[...itens].reverse().slice(0,8),
-esteMes,leitura,
+esteMes,metaInd,leitura,
 pixPendente:itens.filter(x=>x.pixPendente).length,
 nomeDe:t=>nomePorTel.get(t)||""}}
 const indrMsgAgradecer=g=>"Olá"+(g.nome?" "+g.nome.split(" ")[0]:"")+
@@ -8247,7 +8359,16 @@ const L=["🤝 Resumo de indicações — Obra Go ("+r.rotulo+")",
 "Programa: "+(r.cfg.ativo?"ligado 🟢":"desligado ⚪")+
 " · amigo ganha "+r.cfg.amigoPct+"% (até "+R(r.cfg.amigoTeto)+
 ") na 1ª compra a partir de "+R(r.cfg.minimo)+
-" · prêmio de quem indicou: "+R(r.cfg.premio)+" de crédito"];
+" · prêmio de quem indicou: "+R(r.cfg.premio)+" de crédito",
+r.metaInd.valor>0?"🎯 Meta de indicação de "+r.metaInd.mesNome+
+": "+r.metaInd.atual+" de "+r.metaInd.valor+
+" cliente(s) novo(s) ("+Math.floor(r.metaInd.pct)+"%)"+
+(r.metaInd.batida?" — batida! 🎉":" · faltam "+r.metaInd.falta+
+" em "+r.metaInd.diasRestantes+" dia(s) (≈ "+
+r.metaInd.porSemana.toFixed(1).replace(".",",")+" por semana)")+
+" · mês passado: "+r.metaInd.ant+" amigo(s)":
+"🎯 Meta de indicação: não definida ("+r.metaInd.atual+
+" amigo(s) este mês · mês passado: "+r.metaInd.ant+")"];
 if(!r.amigos){L.push("Nenhum amigo comprou por indicação "+
 "no período.");
 if(r.codigos)L.push("Links já pegos por clientes: "+r.codigos+
@@ -8311,7 +8432,8 @@ lin=[["tipo","nome","telefone","codigo","amigos",
 "entregues","aguardando_entrega","desconto_dado",
 "premio_pago","premio_aguardando","faturamento_trazido",
 "ultima_indicacao","pedido","data","total_pedido",
-"indicado_por","telefone_indicante"].join(";")];
+"indicado_por","telefone_indicante","meta_indicacao_mes",
+"amigos_este_mes","falta_pra_meta"].join(";")];
 r.ranking.forEach(g=>lin.push([esc2("quem_indica"),
 esc2(g.nome),esc2(g.tel),esc2(g.codigo),g.amigos,
 g.entregues,g.aguardando,num(g.desconto),num(g.premioPago),
@@ -8328,7 +8450,8 @@ esc2(x.indicante)].join(";")));
 lin.push([esc2("resumo_periodo"),esc2(r.rotulo),"","",
 r.amigos,r.pagos.length,r.aguardando.length,
 num(r.desconto),num(r.premioPago),num(r.premioAguardando),
-num(r.faturamento),"","","",num(r.custoTotal),"",""]
+num(r.faturamento),"","",num(r.custoTotal),"","",
+r.metaInd.valor,r.metaInd.atual,r.metaInd.falta]
 .join(";"));
 const blob=new Blob(["\ufeff"+lin.join("\n")],
 {type:"text/csv;charset=utf-8"}),
@@ -8345,6 +8468,7 @@ medalha=i=>["🥇","🥈","🥉"][i]||(i+1)+"º";
 return `<div class="card" style="border-color:${r.aguardando.length?"var(--pri)":"var(--bd)"}"><b>🤝 Resumo de indicações</b> <span class="tag">${esc(r.rotulo)}</span> <span class="tag ${r.cfg.ativo?"ok":""}">${r.cfg.ativo?"🟢 programa ligado":"⚪ programa desligado"}</span> <span class="tag">só você vê</span>${r.aguardando.length?` <span class="tag">⏳ ${r.aguardando.length} prêmio(s) aguardando entrega</span>`:""}
 <div class="chips" style="margin-top:8px">${[["30","30 dias"],["90","90 dias"],["tudo","Tudo"]].map(x=>`<button class="chip ${INDR_PER===x[0]?"on":""}" onclick="INDR_PER='${x[0]}';INDR_TODOS=false;render()">${x[1]}</button>`).join("")}</div>
 <p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:2px 0 6px">Se a <b>indicação de amigo</b> tá trazendo cliente: quantos <b>amigos compraram</b> com link, <b>desconto dado</b>, <b>prêmios já pagos</b> em crédito e os <b>aguardando entrega</b>, o <b>faturamento</b> desses pedidos e <b>quem mais indica</b> (com botão pra agradecer no WhatsApp). Hoje o amigo ganha <b>${r.cfg.amigoPct}% (até ${R(r.cfg.amigoTeto)})</b> na 1ª compra a partir de ${R(r.cfg.minimo)} e quem indicou ganha <b>${R(r.cfg.premio)} de crédito</b> na entrega. Pedido cancelado libera o uso e não entra. <b>Não manda esse cartão pro cliente</b> 😉</p>
+${metaIndHtml(r)}
 ${r.servidor&&!r.carregado?`<p style="font-size:calc(13px*var(--fs,1));color:var(--mut)">${r.erro?"Não consegui buscar as indicações no servidor agora — confere a internet que tento de novo sozinho. Enquanto isso, a conta abaixo sai dos pedidos carregados, sem saber quem indicou.":"Buscando as indicações no servidor…"}</p>`:""}
 ${!r.carregado&&!(typeof SB!=="undefined"&&SB.on)?`<p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut)">ℹ️ Sem servidor neste aparelho, a conta sai dos pedidos com desconto de indicação guardados aqui — <b>quem indicou</b> só aparece entrando com e-mail e senha da loja.</p>`:""}
 ${!r.amigos?`<p style="font-size:calc(13px*var(--fs,1));color:var(--mut)">${r.cfg.ativo?"Nenhum amigo comprou por indicação em "+esc(r.rotulo)+" ainda."+(r.codigos?" <b>"+r.codigos+" cliente(s)</b> já pegaram o link ("+r.codigosSemUso+" ainda sem trazer amigo) — divulga o programa pra quem já compra contigo.":" Nenhum cliente pegou o link ainda — divulga o programa pra quem já compra contigo: o link fica na <b>aba Conta</b> do cliente."):"A indicação está <b>desligada</b> e nenhum amigo comprou em "+esc(r.rotulo)+". Liga em <b>Ajustes</b> pra cliente teu trazer amigo novo com desconto na primeira compra."}</p>`:
@@ -16186,7 +16310,7 @@ render();try{await loadAdmin()}catch(x){}render();return false}}
 return true}
 function adminCard(){if(!SB.on)return `<div class="card"><b>🔐 Área da loja</b><p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:4px 0 8px">Para o dono e a equipe. Senha inicial: 1234 (troque em Ajustes).</p><input id="pin" type="password" inputmode="numeric" placeholder="Senha"><button class="cta s" onclick="if(document.getElementById('pin').value===(D.cfg.pin||PIN)){admin=true;EST_SEEN=null;PARADO_SEEN=null;DESC_SEEN=null;checkEstoque(true);checkSolDev(true);checkDevAlerta();const _queda=checkQueda(true);if(_queda)setTimeout(()=>notif("📉 Queda nas vendas na Obra Go","Últimos 3 dias completos: "+R(_queda.mediaRec)+"/dia contra "+R(_queda.mediaBase)+"/dia da média dos 7 anteriores ("+rankNum1(Math.abs(_queda.pct))+"% abaixo) — Área da loja > Vendas"),3900);const _desc=checkDescAlerta(true);if(_desc.length)setTimeout(()=>notif("🚨 Desconto/margem em alerta na Obra Go",_desc.map(x=>"#"+x.o.n+" · "+x.o.cli+" · "+descMotivoTxt(x)).join("\n")+" — confere em Área da loja > Pedidos antes de entregar"),900);try{checkContas(true)}catch(e){}try{checkFiado(true)}catch(e){}try{checkLembretes(true)}catch(e){}const _par=checkParados(true);const _jan=checkJanelas(true);if(_jan.length)setTimeout(()=>notif(_jan.some(a=>a.nivel>=100)?"🚫 Janela cheia na Obra Go":"⚠️ Janela quase cheia na Obra Go",_jan.map(janAlertaTxt).join("\n")+" — Área da loja > Pedidos"),900);const _corte=checkCorte(true);if(_corte.length)setTimeout(()=>notif("⏰ Corte fechando na Obra Go",_corte.map(corteAlertaTxt).join("\n")+" — Área da loja > Pedidos"),1500);const _sep=checkSeparacao(true);if(_sep.length)setTimeout(()=>notif("🧺 Separação não cabe na janela — Obra Go",_sep.map(sepAlertaTxt).join("\n")+" — Área da loja > Pedidos"),2100);const _prev=checkPrevAmanha(true);if(_prev.length)setTimeout(()=>notif("🔮 Previsão de amanhã na Obra Go",_prev.map(prevAlertaTxt).join("\n")+" — Área da loja > Pedidos"),2700);const _ritmo=checkRitmo(true);if(_ritmo.length)setTimeout(()=>notif("📈 Dia fora da curva na Obra Go",_ritmo.map(ritmoAlertaTxt).join("\n")+" — Área da loja > Pedidos"),3300);if(_par.length)setTimeout(()=>notif("⏰ Pedido parado na Obra Go",_par.map(x=>"#"+x.o.n+" · "+x.o.cli+" · "+SEQ[x.o.modo][x.o.st]+" há "+fmtParado(x.p.min)).join("\n")),600);go('a_ped')}else{this.textContent='Senha incorreta'}">Entrar</button></div>`;
 return `<div class="card"><b>🔐 Área da loja</b><p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:4px 0 8px">Entre com o e-mail e a senha do dono.</p><input id="em" type="email" placeholder="E-mail"><input id="pw" type="password" placeholder="Senha"><button class="cta s" onclick="adminLogin(this)">Entrar</button></div>`}
-async function adminLogin(b){b.textContent="Entrando…";try{const r=await fetch(SB.url+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:SB.key,"Content-Type":"application/json"},body:JSON.stringify({email:document.getElementById("em").value.trim(),password:document.getElementById("pw").value})});const j=await r.json();if(!r.ok)throw new Error("login");SB.tok=j.access_token;admin=true;await loadAdmin();await loadPub(true);await loadMeta();await loadCustos();await loadConcorrentes();await loadValidades();await loadPrecoHist();await loadContas();await loadFiados();await loadLembretes();await loadConfHist();await loadIndicacoesResumo();await loadAvisos();await loadCreditos();await loadAniversarios();checkMeta();checkDevAlerta();const _queda=checkQueda(true);if(_queda)setTimeout(()=>notif("📉 Queda nas vendas na Obra Go","Últimos 3 dias completos: "+R(_queda.mediaRec)+"/dia contra "+R(_queda.mediaBase)+"/dia da média dos 7 anteriores ("+rankNum1(Math.abs(_queda.pct))+"% abaixo) — Área da loja > Vendas"),4800);checkContas(true);checkFiado(true);checkLembretes(true);checkValidade(true);checkPrecoParado(true);checkFluxo();EST_SEEN=null;PARADO_SEEN=null;DESC_SEEN=null;checkSolDev(true);const _desc=checkDescAlerta(true);if(_desc.length)setTimeout(()=>notif("🚨 Desconto/margem em alerta na Obra Go",_desc.map(x=>"#"+x.o.n+" · "+x.o.cli+" · "+descMotivoTxt(x)).join("\n")+" — confere em Área da loja > Pedidos antes de entregar"),1500);const _par=checkParados(true);const _jan=checkJanelas(true);const _baixo=checkEstoque(true),_crit=listaPrevisao().filter(x=>x.nivel==="critico"&&!estBaixo(x.p));checkNew();askNotif();const _anivH=anivHoje();if(_anivH.length)setTimeout(()=>notif("🎂 Aniversário hoje na Obra Go",_anivH.map(x=>x.nome).join(", ")+" — chama no WhatsApp com uma oferta! (Área da loja > Vendas)"),900);if(_par.length)setTimeout(()=>notif("⏰ Pedido parado na Obra Go",_par.map(x=>"#"+x.o.n+" · "+x.o.cli+" · "+SEQ[x.o.modo][x.o.st]+" há "+fmtParado(x.p.min)+" — Área da loja > Pedidos").join("\n")),1200);if(_jan.length)setTimeout(()=>notif(_jan.some(a=>a.nivel>=100)?"🚫 Janela cheia na Obra Go":"⚠️ Janela quase cheia na Obra Go",_jan.map(janAlertaTxt).join("\n")+" — Área da loja > Pedidos"),1800);const _corte=checkCorte(true);if(_corte.length)setTimeout(()=>notif("⏰ Corte fechando na Obra Go",_corte.map(corteAlertaTxt).join("\n")+" — Área da loja > Pedidos"),2400);const _sep=checkSeparacao(true);if(_sep.length)setTimeout(()=>notif("🧺 Separação não cabe na janela — Obra Go",_sep.map(sepAlertaTxt).join("\n")+" — Área da loja > Pedidos"),3000);const _prev=checkPrevAmanha(true);if(_prev.length)setTimeout(()=>notif("🔮 Previsão de amanhã na Obra Go",_prev.map(prevAlertaTxt).join("\n")+" — Área da loja > Pedidos"),3600);const _ritmo=checkRitmo(true);if(_ritmo.length)setTimeout(()=>notif("📈 Dia fora da curva na Obra Go",_ritmo.map(ritmoAlertaTxt).join("\n")+" — Área da loja > Pedidos"),4200);if(_baixo.length||_crit.length)setTimeout(()=>notif("⚠️ Estoque na Obra Go",[..._baixo.map(p=>p.n+": "+p.est+" un. (mínimo "+estMin(p)+")"),..._crit.map(x=>x.p.n+": "+prevTxt(x))].join("\n")),600);go("a_ped")}catch(e){b.textContent="E-mail ou senha incorretos. Tentar de novo"}}
+async function adminLogin(b){b.textContent="Entrando…";try{const r=await fetch(SB.url+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:SB.key,"Content-Type":"application/json"},body:JSON.stringify({email:document.getElementById("em").value.trim(),password:document.getElementById("pw").value})});const j=await r.json();if(!r.ok)throw new Error("login");SB.tok=j.access_token;admin=true;await loadAdmin();await loadPub(true);await loadMeta();await loadCustos();await loadConcorrentes();await loadValidades();await loadPrecoHist();await loadContas();await loadFiados();await loadLembretes();await loadConfHist();await loadIndicacoesResumo();await loadAvisos();await loadCreditos();await loadAniversarios();checkMeta();checkMetaInd();checkDevAlerta();const _queda=checkQueda(true);if(_queda)setTimeout(()=>notif("📉 Queda nas vendas na Obra Go","Últimos 3 dias completos: "+R(_queda.mediaRec)+"/dia contra "+R(_queda.mediaBase)+"/dia da média dos 7 anteriores ("+rankNum1(Math.abs(_queda.pct))+"% abaixo) — Área da loja > Vendas"),4800);checkContas(true);checkFiado(true);checkLembretes(true);checkValidade(true);checkPrecoParado(true);checkFluxo();EST_SEEN=null;PARADO_SEEN=null;DESC_SEEN=null;checkSolDev(true);const _desc=checkDescAlerta(true);if(_desc.length)setTimeout(()=>notif("🚨 Desconto/margem em alerta na Obra Go",_desc.map(x=>"#"+x.o.n+" · "+x.o.cli+" · "+descMotivoTxt(x)).join("\n")+" — confere em Área da loja > Pedidos antes de entregar"),1500);const _par=checkParados(true);const _jan=checkJanelas(true);const _baixo=checkEstoque(true),_crit=listaPrevisao().filter(x=>x.nivel==="critico"&&!estBaixo(x.p));checkNew();askNotif();const _anivH=anivHoje();if(_anivH.length)setTimeout(()=>notif("🎂 Aniversário hoje na Obra Go",_anivH.map(x=>x.nome).join(", ")+" — chama no WhatsApp com uma oferta! (Área da loja > Vendas)"),900);if(_par.length)setTimeout(()=>notif("⏰ Pedido parado na Obra Go",_par.map(x=>"#"+x.o.n+" · "+x.o.cli+" · "+SEQ[x.o.modo][x.o.st]+" há "+fmtParado(x.p.min)+" — Área da loja > Pedidos").join("\n")),1200);if(_jan.length)setTimeout(()=>notif(_jan.some(a=>a.nivel>=100)?"🚫 Janela cheia na Obra Go":"⚠️ Janela quase cheia na Obra Go",_jan.map(janAlertaTxt).join("\n")+" — Área da loja > Pedidos"),1800);const _corte=checkCorte(true);if(_corte.length)setTimeout(()=>notif("⏰ Corte fechando na Obra Go",_corte.map(corteAlertaTxt).join("\n")+" — Área da loja > Pedidos"),2400);const _sep=checkSeparacao(true);if(_sep.length)setTimeout(()=>notif("🧺 Separação não cabe na janela — Obra Go",_sep.map(sepAlertaTxt).join("\n")+" — Área da loja > Pedidos"),3000);const _prev=checkPrevAmanha(true);if(_prev.length)setTimeout(()=>notif("🔮 Previsão de amanhã na Obra Go",_prev.map(prevAlertaTxt).join("\n")+" — Área da loja > Pedidos"),3600);const _ritmo=checkRitmo(true);if(_ritmo.length)setTimeout(()=>notif("📈 Dia fora da curva na Obra Go",_ritmo.map(ritmoAlertaTxt).join("\n")+" — Área da loja > Pedidos"),4200);if(_baixo.length||_crit.length)setTimeout(()=>notif("⚠️ Estoque na Obra Go",[..._baixo.map(p=>p.n+": "+p.est+" un. (mínimo "+estMin(p)+")"),..._crit.map(x=>x.p.n+": "+prevTxt(x))].join("\n")),600);go("a_ped")}catch(e){b.textContent="E-mail ou senha incorretos. Tentar de novo"}}
 async function pollMine(){let ch=false;for(const o of D.orders.filter(o=>o.mine&&o.rid&&!cancelado(o)&&(o.st<3||Date.now()-(o.t||0)<90*864e5||solDevPendente(o)))){try{const r=await fetch(SB.url+"/rest/v1/rpc/pedido_status",{method:"POST",headers:{apikey:SB.key,"Content-Type":"application/json"},body:JSON.stringify({p_id:o.rid})});const j=await r.json();if(j[0]){const cancNovo=!!j[0].cancelado_em;
 if(j[0].entregador_lat!=null&&!cancNovo){o.dlat=j[0].entregador_lat;o.dlng=j[0].entregador_lng;o.dem=Date.parse(j[0].entregador_em)||Date.now()}
 const devs=devNorm(j[0].devolucoes),devNova=devs.length>devLista(o).length?devs[devs.length-1]:null;
@@ -16228,7 +16352,7 @@ if(SEEN===null){SEEN=new Set(ready.map(o=>o.n));return}
 const nu=ready.filter(o=>!SEEN.has(o.n));nu.forEach(o=>SEEN.add(o.n));
 if(nu.length)notif("🛒 Novo pedido"+(nu.length>1?"s":""),nu.map(o=>"#"+o.n+" · "+o.cli+" · "+R(o.total)+(instrDe(o)?" · 📌 "+instrDe(o):"")).join("\n"))}
 if(SB.on){loadPub();setInterval(pollMine,15000);
-setInterval(()=>{if(admin&&SB.tok)Promise.all([loadAdmin(),loadPub(true),loadAvisos(),loadAniversarios(),loadCustos(),loadConcorrentes(),loadValidades(),loadPrecoHist(),loadContas(),loadFiados(),loadLembretes(),loadConfHist(),loadIndicacoesResumo()]).then(()=>{checkNew();checkSolDev();checkMeta();checkDevAlerta();checkQueda(false);checkContas(false);checkFiado(false);checkLembretes(false);checkValidade(false);checkPrecoParado(false);checkFluxo();checkParados(false);checkDescAlerta(false);checkJanelas(false);checkCorte(false);checkSeparacao(false);checkPrevAmanha(false);checkRitmo(false);const editando=/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||"");if(!editando&&(view==="a_ped"||view==="a_rota"||view==="a_vend"||view==="a_prod"||view==="a_conf"))render()}).catch(()=>{})},20000);setInterval(()=>{if(view==="home"&&!admin){loadPub();indPremioBuscar(true)}},60000);
+setInterval(()=>{if(admin&&SB.tok)Promise.all([loadAdmin(),loadPub(true),loadAvisos(),loadAniversarios(),loadCustos(),loadConcorrentes(),loadValidades(),loadPrecoHist(),loadContas(),loadFiados(),loadLembretes(),loadConfHist(),loadIndicacoesResumo()]).then(()=>{checkNew();checkSolDev();checkMeta();checkMetaInd();checkDevAlerta();checkQueda(false);checkContas(false);checkFiado(false);checkLembretes(false);checkValidade(false);checkPrecoParado(false);checkFluxo();checkParados(false);checkDescAlerta(false);checkJanelas(false);checkCorte(false);checkSeparacao(false);checkPrevAmanha(false);checkRitmo(false);const editando=/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||"");if(!editando&&(view==="a_ped"||view==="a_rota"||view==="a_vend"||view==="a_prod"||view==="a_conf"))render()}).catch(()=>{})},20000);setInterval(()=>{if(view==="home"&&!admin){loadPub();indPremioBuscar(true)}},60000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){loadPub();pollMine()}})}
 setInterval(()=>{if(!admin)return;const antes=pedidosParados().length,antesCorte=corteAlertas().length,antesSep=sepAlertas().length,antesPrev=prevAlertas().length,antesRitmo=ritmoAlertas().length;const agora=checkParados(false).length;checkQueda(false);checkCorte(false);checkSeparacao(false);checkPrevAmanha(false);checkRitmo(false);const editando=/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||"");if(!editando&&view==="a_ped"&&(agora!==antes||corteAlertas().length!==antesCorte||sepAlertas().length!==antesSep||prevAlertas().length!==antesPrev||ritmoAlertas().length!==antesRitmo))render()},60000);
 let TRK=null,MAP=null,TRKI=null;
@@ -16363,7 +16487,7 @@ if(/entrega|frete/.test(tl))return "Entregamos em Manaus 🚚 "+(minimoEntrega()
 if(/endere[çc]o salvo|meus endere/.test(tl))return "Você pode salvar até 6 endereços de obra 📍 No fechamento do pedido, digite o endereço e toque em 💾 Salvar (dá pra dar um nome, tipo \"Obra do Jorge\"), ou cadastre na aba Conta > Meus endereços. Depois é só tocar no endereço salvo que ele preenche tudo, inclusive o bairro do frete. O ⭐ principal já vem selecionado. Fica só no seu aparelho.";
 if(/modo escuro|tema escuro|modo claro|tema claro|tema do app|apar[êe]ncia/.test(tl))return "Pra mudar a aparência 🌙 vai na aba Conta > Aparência do app e escolhe Claro, Escuro ou Automático (segue o tema do celular). Vale na hora e fica salvo no seu aparelho. Agora está no "+temaAtual().n.toLowerCase()+" ("+temaEfetivo()+").";
 if(/fonte|letra maior|letra grande|acessibilidade|enxergar|vista/.test(tl))return "Pra aumentar a letra 🔠 vai na aba Conta > Tamanho da letra e escolhe Grande ou Muito grande. Vale pro app inteiro (preços, botões e menus também crescem) e fica salvo no seu aparelho. Agora está no tamanho "+fonteAtual().n.toLowerCase()+".";
-if(/resumo de indica|quem mais indica|quantos amigos (compraram|indicaram)|pr[êe]mio(s)? de indica|desconto dado.*indica|indica[çc][ãa]o (vale a pena|traz|trouxe)/.test(tl))return "🤝 O resumo de indicações fica na área da loja: Vendas > Resumo de indicações (logo depois do Desempenho de cupons) — lá o dono vê, por período (30/90 dias ou tudo), quantos amigos compraram com link, o desconto dado, os prêmios em crédito já pagos e os aguardando entrega, o faturamento dos pedidos indicados, o custo por cliente novo e quem mais indica, com botão pra agradecer no WhatsApp, leitura rápida e WhatsApp/copiar/CSV. Só o dono vê, nunca mostrar prêmio, desconto dado nem telefone de quem indicou pro cliente.";
+if(/resumo de indica|quem mais indica|quantos amigos (compraram|indicaram)|meta de indica|pr[êe]mio(s)? de indica|desconto dado.*indica|indica[çc][ãa]o (vale a pena|traz|trouxe)/.test(tl))return "🤝 O resumo de indicações fica na área da loja: Vendas > Resumo de indicações (logo depois do Desempenho de cupons) — lá o dono vê, por período (30/90 dias ou tudo), quantos amigos compraram com link, o desconto dado, os prêmios em crédito já pagos e os aguardando entrega, o faturamento dos pedidos indicados, o custo por cliente novo e quem mais indica, com botão pra agradecer no WhatsApp, leitura rápida e WhatsApp/copiar/CSV. No mesmo cartão o dono define a meta de indicação do mês (quantos clientes novos por indicação quer no mês) e acompanha a barrinha com ritmo e quanto falta — a meta é só do dono, vale todo mês e zera no dia 1º. Só o dono vê, nunca mostrar prêmio, desconto dado nem telefone de quem indicou pro cliente.";
 if(/indica|amigo/.test(tl))return indCfg().ativo?"🤝 Indicação de amigo: na aba Conta você pega seu link — seu amigo ganha "+indCfg().amigoPct+"% de desconto (até "+R(indCfg().amigoTeto)+") na primeira compra a partir de "+R(indCfg().minimo)+" de mercadoria, e quando o pedido dele for entregue/retirado, "+R(indCfg().premio)+" de crédito da loja entram no seu WhatsApp. Não vale indicar a si mesmo e é uma vez por amigo. Se você recebeu um link, o desconto entra sozinho no fechamento do pedido. Quando seu prêmio cair, o app te avisa na tela inicial e na aba Conta, e o crédito já fica no seu saldo pra usar no próximo pedido.":"A indicação de amigo está desligada no momento.";
 if(/fidelidade|pontos/.test(tl))return fidCfg().ativo?"🏆 Na fidelidade, cada "+R(fidCfg().ganho)+" em compra vale 1 ponto (entra quando o pedido é entregue). Juntando "+fidCfg().resgate+" pontos, você ganha "+R(fidCfg().valor)+" de desconto no fechamento. Seu saldo fica na aba Conta, pelo seu WhatsApp.":"O programa de fidelidade está desligado no momento.";
 if(/kit|combo/.test(tl)){const ks=kitsCfg().filter(kitValido);return ks.length?"🧰 Temos kit da obra sim! "+ks.map(k=>k.nome+": "+k.itens.map(x=>x.q+"× "+kitProd(x.id).n).join(" + ")+" — de "+R(kitPreco(k))+" por "+R(kitPreco(k)-kitDescUm(k))+(k.pct?" (−"+k.pct+"%)":"")).join("; ")+". Na tela inicial, em Kits da obra, é só tocar em Pôr o kit no carrinho. O desconto vale enquanto o kit estiver completo no carrinho.":"🧰 No momento a loja não tem kit montado. Mas no Pix você ganha 5% de desconto, e dá pra salvar suas listas da obra na aba Conta pra comprar tudo junto em 1 toque."}

@@ -4600,7 +4600,10 @@ diasQualquer:Math.round((base-diaInicio(c.ultimaQualquer))/864e5)}))
 .filter(c=>c.diasSem>=dias&&c.diasQualquer>=dias)
 .sort((a,b)=>b.total-a.total||b.diasSem-a.diasSem)}
 function contatoChave(tipo,tel){const d=new Date();
-return tipo==="a"?"a:"+tel+":"+d.getFullYear()+"-"+(d.getMonth()+1):"s:"+tel}
+return tipo==="a"?"a:"+tel+":"+d.getFullYear()+"-"+(d.getMonth()+1):
+tipo==="i"?"i:"+tel:"s:"+tel}
+function contatoEm(tipo,tel){
+return (D.cliContato||{})[contatoChave(tipo,tel)]||0}
 function contatoFeito(tipo,tel){const ts=(D.cliContato||{})[contatoChave(tipo,tel)];
 if(!ts)return false;return tipo==="a"?true:Date.now()-ts<30*864e5}
 function marcarContato(tipo,tel,desfazer){D.cliContato=D.cliContato||{};
@@ -8081,7 +8084,15 @@ ${D.orders.length>=500?'<p style="font-size:calc(11.5px*var(--fs,1));color:var(-
 // Pedido cancelado libera o uso no servidor, entao nao entra aqui.
 // Sem servidor (modo PIN/teste), a conta sai dos pedidos do
 // aparelho com desconto de indicacao, sem saber quem indicou.
-let INDR_PER="90",INDR_TODOS=false,
+// Lembrete pros links sem uso: quem pegou o link e ainda nao
+// trouxe amigo aparece numa lista (mais antigo primeiro) com ha
+// quanto tempo pegou e botao de WhatsApp com mensagem pronta
+// lembrando do premio -- nada manda sozinho, o dono toca e
+// confere. Tocar marca "ja lembrei" so neste aparelho (30 dias,
+// em D.cliContato tipo "i") pra nao cobrar a mesma pessoa toda
+// hora; programa desligado esconde o botao pra nao prometer
+// premio que nao vale. So o dono ve (mesmas tabelas privadas).
+let INDR_PER="90",INDR_TODOS=false,INDR_SEM_TODOS=false,
 IND_RES={codigos:[],usos:[],carregado:false,buscando:false,erro:false};
 async function loadIndicacoesResumo(){
 if(typeof SB==="undefined"||!SB.on||!SB.tok||IND_RES.buscando)
@@ -8279,6 +8290,25 @@ b.premioPago-a.premioPago||b.ultima-a.ultima),
 indicantesComAmigo=new Set((IND_RES.usos||[])
 .map(u=>fidTel(u.indicante_tel)).filter(t=>t.length>=10)),
 codigosSemUso=codigos.filter(c=>!indicantesComAmigo.has(c.tel)),
+semUsoLista=codigosSemUso.map(c=>{
+const dias=c.t>0?Math.max(0,Math.round(
+(diaInicio(agora)-diaInicio(c.t))/864e5)):null,
+lembrouEm=contatoEm("i",c.tel),
+jaLembrou=!!(lembrouEm&&agora-lembrouEm<30*864e5);
+return{tel:c.tel,codigo:c.codigo,
+nome:nomePorTel.get(c.tel)||c.nome||"",t:c.t,dias,
+faixa:dias==null?"sem_data":dias<=1?"novo":dias<7?"recente":
+dias<30?"lembrar":"antigo",
+lembrouEm,jaLembrou,
+lembrouDias:lembrouEm?Math.max(0,Math.round(
+(diaInicio(agora)-diaInicio(lembrouEm))/864e5)):null,
+pronto:!jaLembrou&&dias!=null&&dias>=7}})
+.sort((a,b)=>(a.jaLembrou?1:0)-(b.jaLembrou?1:0)||
+(b.dias==null?-1:b.dias)-(a.dias==null?-1:a.dias)||
+String(a.nome||a.tel).localeCompare(String(b.nome||b.tel))),
+semUsoProntos=semUsoLista.filter(x=>x.pronto).length,
+semUsoNovos=semUsoLista.filter(x=>x.dias!=null&&x.dias<7).length,
+semUsoJaLembrei=semUsoLista.filter(x=>x.jaLembrou).length,
 metaInd=metaIndMes(agora),esteMes=metaInd.atual,
 leitura=[];
 if(metaInd.valor>0)leitura.push(metaInd.batida?
@@ -8309,16 +8339,21 @@ indicantesComAmigo.size+" já trouxeram amigo ("+
 fmtPctMargem(codigos.length?
 indicantesComAmigo.size/codigos.length*100:0)+
 " de conversão)"+(codigosSemUso.length?"; "+
-codigosSemUso.length+" ainda não trouxeram ninguém — "+
-"um lembrete no WhatsApp pode destravar.":"."));
+codigosSemUso.length+" ainda não trouxeram ninguém"+
+(semUsoProntos?" — "+semUsoProntos+" pegaram o link há 7+ dias "+
+"e estão na lista 🔔 Pra lembrar aqui embaixo, com a mensagem "+
+"pronta no WhatsApp.":"."):"."));
 if(!cfg.ativo)leitura.push("A indicação está desligada agora: "+
 "esses números são de antes. Pra voltar a trazer cliente "+
 "novo, liga de novo em Ajustes.");
 }else if(cfg.ativo){
 leitura.push(codigos.length?codigos.length+
 " cliente(s) já pegaram o link, mas nenhum amigo comprou "+
-"ainda no período. Divulga o programa pra quem já compra "+
-"contigo: o link fica na aba Conta do cliente.":
+"ainda no período."+(semUsoProntos?" "+semUsoProntos+
+" deles pegaram há 7+ dias: usa a lista 🔔 Pra lembrar aqui "+
+"embaixo pra chamar no WhatsApp com a mensagem pronta.":
+" Divulga o programa pra quem já compra contigo: o link fica "+
+"na aba Conta do cliente."):
 "Nenhum cliente pegou o link ainda. Divulga o programa "+
 "pra quem já compra contigo: o link fica na aba Conta do "+
 "cliente, e o amigo ganha o desconto na primeira compra.");
@@ -8339,6 +8374,7 @@ codigos:codigos.length,codigosPeriodo:codigosPeriodo.length,
 indicantes:ranking.length,
 indicantesTotal:indicantesComAmigo.size,
 codigosSemUso:codigosSemUso.length,
+semUsoLista,semUsoProntos,semUsoNovos,semUsoJaLembrei,
 conversao:codigos.length?
 indicantesComAmigo.size/codigos.length*100:null,
 ranking,ultimos:[...itens].reverse().slice(0,8),
@@ -8354,6 +8390,24 @@ g.amigos+" amigo(s) teu já compraram com teu link"+
 " de prêmio a caminho, cai quando o pedido do amigo for "+
 "entregue":"")+
 ". Continua indicando que eu cuido bem de quem tu mandar 🧱";
+const indrDiasTxt=d=>d==null?"sem data registrada":
+d===0?"hoje":d===1?"ontem":"há "+d+" dias";
+function indrMsgLembrar(c,cfg){cfg=cfg||indCfg();
+const nome=String(c.nome||"").trim().split(/\s+/)[0]||"",
+partes=[];
+if(cfg.amigoPct>0)partes.push("ele ganha "+cfg.amigoPct+
+"% de desconto (até "+R(cfg.amigoTeto)+") na primeira compra"+
+(cfg.minimo>0?" a partir de "+R(cfg.minimo):""));
+if(cfg.premio>0)partes.push("tu ganhas "+R(cfg.premio)+
+" de crédito na loja quando o pedido dele for entregue");
+return "Olá"+(nome?" "+nome:"")+"! 🤝 Aqui é da Obra Go. "+
+"Passando pra te lembrar do teu link de indicação: se um amigo "+
+"teu comprar pelo teu link, "+
+(partes.length?partes.join(" e "):"vocês dois saem ganhando")+
+" 🎁\nTeu link: "+linkIndicacao(c.codigo)+
+"\nCódigo: "+c.codigo+
+"\nManda pra quem tá construindo ou reformando que eu cuido "+
+"bem de quem tu indicar 🧱"}
 function indrTxt(r){r=r||indrCalc();
 const L=["🤝 Resumo de indicações — Obra Go ("+r.rotulo+")",
 "Programa: "+(r.cfg.ativo?"ligado 🟢":"desligado ⚪")+
@@ -8410,6 +8464,21 @@ r.ultimos.forEach(x=>L.push("- "+
 " · desconto "+R(x.desconto)+" · prêmio "+R(x.premio)+
 (x.pago?" pago ✅":" aguardando entrega ⏳")+
 (x.o?" · pedido #"+x.o.n+" de "+R(x.total):"")))}}
+if(r.semUsoLista&&r.semUsoLista.length){
+L.push("","🔔 Pra lembrar — pegaram o link e ainda não "+
+"trouxeram amigo ("+r.semUsoLista.length+"; "+
+r.semUsoProntos+" há 7+ dias sem lembrete recente):");
+r.semUsoLista.slice(0,30).forEach(x=>L.push("- "+
+(x.nome||"Cliente")+" ("+x.tel+") · código "+x.codigo+
+" · pegou "+(x.t?rankData(x.t)+" ("+indrDiasTxt(x.dias)+")":
+"sem data")+(x.jaLembrou?" · já lembrei "+
+indrDiasTxt(x.lembrouDias):"")));
+if(r.semUsoLista.length>30)L.push("… e mais "+
+(r.semUsoLista.length-30)+" na lista do app (Vendas > "+
+"Resumo de indicações).");
+if(!r.cfg.ativo)L.push("⚠️ Programa desligado agora: liga em "+
+"Ajustes antes de lembrar alguém, pra não prometer prêmio "+
+"que não vale.")}
 if(r.pixPendente)L.push("⏳ "+r.pixPendente+
 " pedido(s) indicado(s) com Pix ainda não pago — o prêmio "+
 "só cai na entrega/retirada.");
@@ -8433,12 +8502,13 @@ lin=[["tipo","nome","telefone","codigo","amigos",
 "premio_pago","premio_aguardando","faturamento_trazido",
 "ultima_indicacao","pedido","data","total_pedido",
 "indicado_por","telefone_indicante","meta_indicacao_mes",
-"amigos_este_mes","falta_pra_meta"].join(";")];
+"amigos_este_mes","falta_pra_meta","dias_com_link",
+"lembrete_enviado_em"].join(";")];
 r.ranking.forEach(g=>lin.push([esc2("quem_indica"),
 esc2(g.nome),esc2(g.tel),esc2(g.codigo),g.amigos,
 g.entregues,g.aguardando,num(g.desconto),num(g.premioPago),
 num(g.premioAguardando),num(g.faturamento),
-esc2(rankData(g.ultima)),"","","","",""].join(";")));
+esc2(rankData(g.ultima)),"","","","","","","","","",""].join(";")));
 r.itens.forEach(x=>lin.push([esc2("amigo_indicado"),
 esc2((x.o&&x.o.cli)||r.nomeDe(x.indicado)),
 esc2(x.indicado),esc2(x.codigo),1,x.pago?1:0,x.pago?0:1,
@@ -8446,12 +8516,18 @@ num(x.desconto),num(x.pago?x.premio:0),
 num(x.pago?0:x.premio),num(x.total||0),
 esc2(rankData(x.t)),x.o?x.o.n:"",esc2(rankData(x.t)),
 num(x.total),esc2(r.nomeDe(x.indicante)),
-esc2(x.indicante)].join(";")));
+esc2(x.indicante),"","","","",""].join(";")));
+(r.semUsoLista||[]).forEach(x=>lin.push([esc2("link_sem_uso"),
+esc2(x.nome),esc2(x.tel),esc2(x.codigo),0,0,0,
+num(0),num(0),num(0),num(0),"","",
+esc2(x.t?rankData(x.t):""),"","","","","","",
+x.dias==null?"":x.dias,
+esc2(x.lembrouEm?rankData(x.lembrouEm):"")].join(";")));
 lin.push([esc2("resumo_periodo"),esc2(r.rotulo),"","",
 r.amigos,r.pagos.length,r.aguardando.length,
 num(r.desconto),num(r.premioPago),num(r.premioAguardando),
 num(r.faturamento),"","",num(r.custoTotal),"","",
-r.metaInd.valor,r.metaInd.atual,r.metaInd.falta]
+r.metaInd.valor,r.metaInd.atual,r.metaInd.falta,"","",""]
 .join(";"));
 const blob=new Blob(["\ufeff"+lin.join("\n")],
 {type:"text/csv;charset=utf-8"}),
@@ -8464,6 +8540,14 @@ if(typeof SB!=="undefined"&&SB.on&&SB.tok&&
 loadIndicacoesResumo().then(ok=>{if(ok&&view==="a_vend")render()});
 const r=indrCalc(),txt=indrTxt(r),
 mostra=INDR_TODOS?r.ranking:r.ranking.slice(0,10),
+mostraSem=INDR_SEM_TODOS?(r.semUsoLista||[]):
+(r.semUsoLista||[]).slice(0,10),
+semTag=x=>x.faixa==="antigo"?
+'<span class="tag bad">🔴 pegou '+indrDiasTxt(x.dias)+'</span>':
+x.faixa==="lembrar"?
+'<span class="tag">⏰ pegou '+indrDiasTxt(x.dias)+'</span>':
+x.faixa==="sem_data"?'<span class="tag">sem data</span>':
+'<span class="tag ok">🆕 pegou '+indrDiasTxt(x.dias)+'</span>',
 medalha=i=>["🥇","🥈","🥉"][i]||(i+1)+"º";
 return `<div class="card" style="border-color:${r.aguardando.length?"var(--pri)":"var(--bd)"}"><b>🤝 Resumo de indicações</b> <span class="tag">${esc(r.rotulo)}</span> <span class="tag ${r.cfg.ativo?"ok":""}">${r.cfg.ativo?"🟢 programa ligado":"⚪ programa desligado"}</span> <span class="tag">só você vê</span>${r.aguardando.length?` <span class="tag">⏳ ${r.aguardando.length} prêmio(s) aguardando entrega</span>`:""}
 <div class="chips" style="margin-top:8px">${[["30","30 dias"],["90","90 dias"],["tudo","Tudo"]].map(x=>`<button class="chip ${INDR_PER===x[0]?"on":""}" onclick="INDR_PER='${x[0]}';INDR_TODOS=false;render()">${x[1]}</button>`).join("")}</div>
@@ -8488,6 +8572,14 @@ ${INDR_TODOS&&r.ranking.length>10?`<button class="cta s" onclick="INDR_TODOS=fal
 r.carregado?"":`<p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut);margin-top:6px">🏆 Quem mais indica aparece aqui entrando com e-mail e senha da loja (o servidor guarda quem indicou quem).</p>`}
 ${r.ultimos.length?`<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:10px 0 2px">🕐 Últimos amigos indicados</p>
 ${r.ultimos.map(x=>`<div class="row" style="align-items:flex-start"><span style="flex:1"><b>${esc((x.o&&x.o.cli)||r.nomeDe(x.indicado)||"Cliente novo")}</b> <span class="tag ${x.pago?"ok":""}">${x.pago?"✅ prêmio pago":"⏳ aguardando entrega"}</span><br><small style="color:var(--mut)">${esc(x.indicado)} · ${rankData(x.t)}${x.indicante?" · indicado por "+esc(r.nomeDe(x.indicante)||x.indicante):""} · desconto ${R(x.desconto)} · prêmio ${R(x.premio)}${x.o?" · pedido #"+x.o.n+" de "+R(x.total):""}</small></span>${x.o?`<button class="chip" style="flex-shrink:0;margin-left:8px" onclick="irPedidoTempo(${x.o.n})">Ver pedido</button>`:""}</div>`).join("")}`:""}`}
+${r.carregado&&r.semUsoLista.length?`<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:12px 0 2px">🔔 Pra lembrar: pegaram o link e ainda não trouxeram amigo (${r.semUsoLista.length})</p>
+<p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:2px 0 6px">Quem pegou há <b>mais tempo</b> vem primeiro. O botão abre o WhatsApp da pessoa com a mensagem pronta lembrando do prêmio de <b>${R(r.cfg.premio)} de crédito</b> e do desconto do amigo — <b>nada manda sozinho</b>, você confere e envia. Tocar marca <b>já lembrei</b> neste aparelho por 30 dias e a pessoa vai pro fim da lista, pra não cobrar toda hora.${r.semUsoProntos?` <b>${r.semUsoProntos}</b> pegaram há 7+ dias e ainda não receberam lembrete recente.`:""}${r.semUsoNovos?` ${r.semUsoNovos} pegaram há pouco (menos de 7 dias) — dá um tempinho pra eles.`:""}${r.semUsoJaLembrei?` ${r.semUsoJaLembrei} já lembrados nos últimos 30 dias.`:""}</p>
+${!r.cfg.ativo?`<p style="font-size:calc(12.5px*var(--fs,1));color:var(--bad);margin:4px 0">⚠️ O programa está <b>desligado</b>: liga em Ajustes antes de lembrar alguém, pra não prometer prêmio que não vale. Por isso o botão de WhatsApp fica escondido.</p>`:""}
+${mostraSem.map(x=>`<div class="row" style="align-items:flex-start;${x.jaLembrou?"opacity:.55":""}"><span style="flex:1"><b>${esc(x.nome||"Cliente")}</b> ${semTag(x)}${x.jaLembrou?` <span class="tag ok">✅ já lembrei ${indrDiasTxt(x.lembrouDias)}</span>`:""}<br><small style="color:var(--mut)">${esc(x.tel)} · código ${esc(x.codigo)} · pegou o link ${x.t?rankData(x.t)+" ("+indrDiasTxt(x.dias)+")":"sem data registrada"}</small></span><span style="display:flex;flex-direction:column;gap:6px;align-items:flex-end;flex-shrink:0;margin-left:8px">${r.cfg.ativo?`<a class="add" style="width:auto;padding:0 12px;font-size:calc(12.5px*var(--fs,1));text-decoration:none;display:inline-flex;align-items:center;background:var(--ok)" target="_blank" rel="noopener" onclick="marcarContato('i','${x.tel}')" href="https://wa.me/55${x.tel}?text=${encodeURIComponent(indrMsgLembrar(x,r.cfg))}">💬 Lembrar</a>`:""}<button class="tag" style="border:0;cursor:pointer" onclick="marcarContato('i','${x.tel}',${x.jaLembrou?"true":"false"})">${x.jaLembrou?"desfazer":"já lembrei"}</button></span></div>`).join("")}
+${r.semUsoLista.length>10&&!INDR_SEM_TODOS?`<button class="cta s" onclick="INDR_SEM_TODOS=true;render()">Ver todos os ${r.semUsoLista.length} pra lembrar</button>`:""}
+${INDR_SEM_TODOS&&r.semUsoLista.length>10?`<button class="cta s" onclick="INDR_SEM_TODOS=false;render()">Ver só os 10 primeiros pra lembrar</button>`:""}`:
+r.carregado&&r.codigos?`<p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut);margin-top:8px">🔔 <b>Pra lembrar:</b> ninguém esperando — todo mundo que pegou o link já trouxe amigo 🎉</p>`:
+!r.carregado&&!(typeof SB!=="undefined"&&SB.on)?`<p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut);margin-top:8px">🔔 A lista de quem pegou o link e ainda não trouxe amigo, com botão pra lembrar no WhatsApp, aparece entrando com e-mail e senha da loja.</p>`:""}
 ${r.leitura.length?`<p style="font-size:calc(13px*var(--fs,1));font-weight:800;margin:10px 0 2px">💡 Leitura rápida</p>${r.leitura.map(x=>`<div class="row"><span>${esc(x)}</span></div>`).join("")}`:""}
 <button class="cta s" onclick="go('a_cfg')">⚙️ Ajustar indicação em Ajustes</button>
 <a class="cta w" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(txt)}">📤 Mandar resumo de indicações no meu WhatsApp</a>
@@ -16487,7 +16579,7 @@ if(/entrega|frete/.test(tl))return "Entregamos em Manaus 🚚 "+(minimoEntrega()
 if(/endere[çc]o salvo|meus endere/.test(tl))return "Você pode salvar até 6 endereços de obra 📍 No fechamento do pedido, digite o endereço e toque em 💾 Salvar (dá pra dar um nome, tipo \"Obra do Jorge\"), ou cadastre na aba Conta > Meus endereços. Depois é só tocar no endereço salvo que ele preenche tudo, inclusive o bairro do frete. O ⭐ principal já vem selecionado. Fica só no seu aparelho.";
 if(/modo escuro|tema escuro|modo claro|tema claro|tema do app|apar[êe]ncia/.test(tl))return "Pra mudar a aparência 🌙 vai na aba Conta > Aparência do app e escolhe Claro, Escuro ou Automático (segue o tema do celular). Vale na hora e fica salvo no seu aparelho. Agora está no "+temaAtual().n.toLowerCase()+" ("+temaEfetivo()+").";
 if(/fonte|letra maior|letra grande|acessibilidade|enxergar|vista/.test(tl))return "Pra aumentar a letra 🔠 vai na aba Conta > Tamanho da letra e escolhe Grande ou Muito grande. Vale pro app inteiro (preços, botões e menus também crescem) e fica salvo no seu aparelho. Agora está no tamanho "+fonteAtual().n.toLowerCase()+".";
-if(/resumo de indica|quem mais indica|quantos amigos (compraram|indicaram)|meta de indica|pr[êe]mio(s)? de indica|desconto dado.*indica|indica[çc][ãa]o (vale a pena|traz|trouxe)/.test(tl))return "🤝 O resumo de indicações fica na área da loja: Vendas > Resumo de indicações (logo depois do Desempenho de cupons) — lá o dono vê, por período (30/90 dias ou tudo), quantos amigos compraram com link, o desconto dado, os prêmios em crédito já pagos e os aguardando entrega, o faturamento dos pedidos indicados, o custo por cliente novo e quem mais indica, com botão pra agradecer no WhatsApp, leitura rápida e WhatsApp/copiar/CSV. No mesmo cartão o dono define a meta de indicação do mês (quantos clientes novos por indicação quer no mês) e acompanha a barrinha com ritmo e quanto falta — a meta é só do dono, vale todo mês e zera no dia 1º. Só o dono vê, nunca mostrar prêmio, desconto dado nem telefone de quem indicou pro cliente.";
+if(/resumo de indica|quem mais indica|quantos amigos (compraram|indicaram)|meta de indica|pr[êe]mio(s)? de indica|desconto dado.*indica|indica[çc][ãa]o (vale a pena|traz|trouxe)|lembrar.*(indica|link)|link.*sem uso|pegou o link|ainda n[ãa]o trouxe amigo/.test(tl))return "🤝 O resumo de indicações fica na área da loja: Vendas > Resumo de indicações (logo depois do Desempenho de cupons) — lá o dono vê, por período (30/90 dias ou tudo), quantos amigos compraram com link, o desconto dado, os prêmios em crédito já pagos e os aguardando entrega, o faturamento dos pedidos indicados, o custo por cliente novo e quem mais indica, com botão pra agradecer no WhatsApp, leitura rápida e WhatsApp/copiar/CSV. No mesmo cartão fica a lista 🔔 Pra lembrar: quem pegou o link de indicação e ainda não trouxe amigo, com há quanto tempo pegou e botão de WhatsApp com mensagem pronta lembrando do prêmio — nada manda sozinho, o dono toca e confere, e tocar marca já lembrei neste aparelho por 30 dias. No mesmo cartão o dono define a meta de indicação do mês (quantos clientes novos por indicação quer no mês) e acompanha a barrinha com ritmo e quanto falta — a meta é só do dono, vale todo mês e zera no dia 1º. Só o dono vê, nunca mostrar prêmio, desconto dado nem telefone de quem indicou pro cliente.";
 if(/indica|amigo/.test(tl))return indCfg().ativo?"🤝 Indicação de amigo: na aba Conta você pega seu link — seu amigo ganha "+indCfg().amigoPct+"% de desconto (até "+R(indCfg().amigoTeto)+") na primeira compra a partir de "+R(indCfg().minimo)+" de mercadoria, e quando o pedido dele for entregue/retirado, "+R(indCfg().premio)+" de crédito da loja entram no seu WhatsApp. Não vale indicar a si mesmo e é uma vez por amigo. Se você recebeu um link, o desconto entra sozinho no fechamento do pedido. Quando seu prêmio cair, o app te avisa na tela inicial e na aba Conta, e o crédito já fica no seu saldo pra usar no próximo pedido.":"A indicação de amigo está desligada no momento.";
 if(/fidelidade|pontos/.test(tl))return fidCfg().ativo?"🏆 Na fidelidade, cada "+R(fidCfg().ganho)+" em compra vale 1 ponto (entra quando o pedido é entregue). Juntando "+fidCfg().resgate+" pontos, você ganha "+R(fidCfg().valor)+" de desconto no fechamento. Seu saldo fica na aba Conta, pelo seu WhatsApp.":"O programa de fidelidade está desligado no momento.";
 if(/kit|combo/.test(tl)){const ks=kitsCfg().filter(kitValido);return ks.length?"🧰 Temos kit da obra sim! "+ks.map(k=>k.nome+": "+k.itens.map(x=>x.q+"× "+kitProd(x.id).n).join(" + ")+" — de "+R(kitPreco(k))+" por "+R(kitPreco(k)-kitDescUm(k))+(k.pct?" (−"+k.pct+"%)":"")).join("; ")+". Na tela inicial, em Kits da obra, é só tocar em Pôr o kit no carrinho. O desconto vale enquanto o kit estiver completo no carrinho.":"🧰 No momento a loja não tem kit montado. Mas no Pix você ganha 5% de desconto, e dá pra salvar suas listas da obra na aba Conta pra comprar tudo junto em 1 toque."}

@@ -733,6 +733,8 @@ D.avisos=Array.isArray(D.avisos)?D.avisos.filter(x=>x&&+x.id).slice(-30).map(x=>
 D.cli=D.cli||{nome:"",tel:"",end:""};D.cli.ref=D.cli.ref||"";D.cli.instr=String(D.cli.instr||"").slice(0,160);
 D.indicacaoRecebida=(D.indicacaoRecebida&&typeof D.indicacaoRecebida==="object"&&/^[A-Za-z0-9-]{4,20}$/.test(String(D.indicacaoRecebida.codigo||"").trim()))?{codigo:String(D.indicacaoRecebida.codigo).trim().toUpperCase(),em:+D.indicacaoRecebida.em||Date.now()}:null;
 D.indPremioVistos=(D.indPremioVistos&&typeof D.indPremioVistos==="object"&&!Array.isArray(D.indPremioVistos))?Object.fromEntries(Object.entries(D.indPremioVistos).filter(([t,l])=>/^\d{10,13}$/.test(t)&&Array.isArray(l)).slice(-5).map(([t,l])=>[t,[...new Set(l.filter(x=>/^[a-f0-9]{32}$/.test(String(x))))].slice(-50)])):{};
+D.indJaTrouxe=(D.indJaTrouxe&&typeof D.indJaTrouxe==="object"&&!Array.isArray(D.indJaTrouxe))?Object.fromEntries(Object.entries(D.indJaTrouxe).filter(([t,v])=>/^\d{10,13}$/.test(t)&&v).slice(-5).map(([t])=>[t,1])):{};
+D.indConviteOculto=(D.indConviteOculto&&typeof D.indConviteOculto==="object"&&!Array.isArray(D.indConviteOculto))?Object.fromEntries(Object.entries(D.indConviteOculto).filter(([t,v])=>/^\d{10,13}$/.test(t)&&+v>0).slice(-5).map(([t,v])=>[t,+v])):{};
 if(!Array.isArray(D.enderecos))D.enderecos=(D.cli.end||"").trim()?[{id:Date.now(),rot:"Minha obra",end:D.cli.end.trim(),bairro:"",ref:D.cli.ref||"",pri:1}]:[];
 D.enderecos=D.enderecos.filter(x=>x&&typeof x.end==="string"&&x.end.trim()).slice(0,6).map((x,i)=>({id:+x.id||Date.now()+i,rot:String(x.rot||"Endereço "+(i+1)).slice(0,40),end:x.end.trim().slice(0,160),bairro:String(x.bairro||""),ref:String(x.ref||"").slice(0,120),pri:x.pri?1:0}));
 {const _ids=new Set();D.enderecos.forEach(x=>{while(_ids.has(x.id))x.id++;_ids.add(x.id)})}
@@ -2231,13 +2233,13 @@ try{const r=await fetch(SB.url+"/rest/v1/rpc/indicacao_conferir",{method:"POST",
 const j=await r.json();if(r.ok&&j&&typeof j==="object"){IND_CONF={chave,dados:j,buscando:""};
 if(view==="checkout"||view==="home"||view==="cart")render()}}catch(e){}
 IND_CONF.buscando=""}
-async function indBuscarMeu(force){if(!SB.on)return;
-const tel=fidTel(D.cli.tel);if(tel.length<10)return;
+async function indBuscarMeu(force,telArg){if(!SB.on)return;
+const tel=fidTel(telArg||D.cli.tel);if(tel.length<10)return;
 if(!force&&IND_MEU.tel===tel&&IND_MEU.dados)return;
 if(IND_MEU.buscando===tel)return;IND_MEU.buscando=tel;
 try{const r=await fetch(SB.url+"/rest/v1/rpc/indicacao_meu",{method:"POST",headers:{apikey:SB.key,"Content-Type":"application/json"},body:JSON.stringify({p_tel:tel,p_nome:D.cli.nome||""})});
 const j=await r.json();if(r.ok&&j&&typeof j==="object"){IND_MEU={tel,dados:j,buscando:""};
-if(view==="conta"||view==="home")render()}}catch(e){}
+if(view==="conta"||view==="home"||view==="orders"||view==="recibo")render()}}catch(e){}
 IND_MEU.buscando=""}
 // AVISO_PREMIO_INDICACAO_INICIO
 // Aviso quando o premio de indicacao cai: o servidor (indicacao_premios,
@@ -2247,19 +2249,20 @@ IND_MEU.buscando=""}
 // WhatsApp, entao o mesmo premio nao avisa duas vezes (nem some se ele
 // so trocar de aba). Vale mesmo se o programa for desligado depois.
 let IND_PREMIO={tel:"",dados:null,buscando:"",em:0};
-async function indPremioBuscar(force){if(!SB.on)return;
-const tel=fidTel(D.cli.tel);if(tel.length<10)return;
+async function indPremioBuscar(force,telArg){if(!SB.on)return;
+const tel=fidTel(telArg||D.cli.tel);if(tel.length<10)return;
 if(IND_PREMIO.buscando===tel)return;
 if(!force&&IND_PREMIO.tel===tel&&IND_PREMIO.dados&&Date.now()-IND_PREMIO.em<60000)return;
 IND_PREMIO.buscando=tel;
 try{const r=await fetch(SB.url+"/rest/v1/rpc/indicacao_premios",{method:"POST",headers:{apikey:SB.key,"Content-Type":"application/json"},body:JSON.stringify({p_tel:tel})});
 const j=await r.json();
-if(r.ok&&j&&typeof j==="object"&&j.ok){const antes=indPremiosNovos().length;
+if(r.ok&&j&&typeof j==="object"&&j.ok){const antes=indPremiosNovos(tel).length;
 IND_PREMIO={tel,dados:j,buscando:"",em:Date.now()};
-if(indPremiosNovos().length!==antes&&(view==="home"||view==="conta"))render()}
+if((+j.qtd_ganhos||0)>0||(+j.aguardando||0)>0)indMarcarJaTrouxe(tel);
+if((indPremiosNovos(tel).length!==antes||view==="orders"||view==="recibo")&&(view==="home"||view==="conta"||view==="orders"||view==="recibo"))render()}
 else if(IND_PREMIO.tel!==tel)IND_PREMIO={tel,dados:null,buscando:"",em:Date.now()}}catch(e){}
 IND_PREMIO.buscando=""}
-function indPremiosNovos(){const tel=fidTel(D.cli.tel);
+function indPremiosNovos(telArg){const tel=fidTel(telArg||D.cli.tel);
 if(tel.length<10||IND_PREMIO.tel!==tel||!IND_PREMIO.dados)return[];
 const vistos=new Set((D.indPremioVistos&&D.indPremioVistos[tel])||[]);
 return (Array.isArray(IND_PREMIO.dados.premios)?IND_PREMIO.dados.premios:[])
@@ -2328,6 +2331,68 @@ return `<div class="card" style="margin-top:14px;border-color:var(--ok)"><b>🤝
 <a class="cta w" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(indicacaoTxt(d.codigo))}">💬 Mandar no WhatsApp</a>
 <button class="cta s" onclick="copiarIndicacao(this)">📋 Copiar link</button>
 <p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut);margin-top:8px">Amigos que já compraram com seu link: <b>${+d.indicados||0}</b>${+d.aguardando?` · aguardando entrega: <b>${+d.aguardando}</b>`:""} · prêmios já ganhos: <b>${R(+d.premios_ganhos||0)}</b> em crédito</p></div>`}
+// CONVITE_INDICACAO_POS_COMPRA_INICIO
+// Convite de indicacao depois da compra: cartao no pedido entregue/
+// retirado mais recente (Meus pedidos) e no recibo, so com o programa
+// ligado. Abrir o pedido/recibo NAO cria codigo (a conferencia de quem
+// ja trouxe amigo usa indicacao_premios, so leitura, e a marca fica no
+// aparelho por WhatsApp em D.indJaTrouxe -- quem ja trouxe amigo nao ve
+// o convite de novo neste aparelho). O link so e gerado quando o
+// cliente toca em pegar/compartilhar (ai sim indicacao_meu cria o
+// codigo, igual na aba Conta). "Agora nao" esconde por 30 dias neste
+// aparelho (D.indConviteOculto). Dono (admin) e pedido de outro
+// cliente nao veem; Pix ainda nao pago tambem nao convida.
+function indMarcarJaTrouxe(tel){tel=fidTel(tel);if(tel.length<10)return false;
+D.indJaTrouxe=D.indJaTrouxe||{};if(D.indJaTrouxe[tel])return false;
+D.indJaTrouxe[tel]=1;const ks=Object.keys(D.indJaTrouxe);
+if(ks.length>5)ks.slice(0,ks.length-5).forEach(k=>delete D.indJaTrouxe[k]);
+save();return true}
+function indJaTrouxe(tel){tel=fidTel(tel);if(tel.length<10)return false;
+if(D.indJaTrouxe&&D.indJaTrouxe[tel])return true;
+const p=IND_PREMIO.tel===tel?IND_PREMIO.dados:null;
+if(p&&((+p.qtd_ganhos||0)>0||(+p.aguardando||0)>0)){indMarcarJaTrouxe(tel);return true}
+const m=IND_MEU.tel===tel?IND_MEU.dados:null;
+if(m&&(+m.indicados||0)>0){indMarcarJaTrouxe(tel);return true}
+return false}
+const indTelConvite=o=>{const a=fidTel(D.cli.tel);return a.length>=10?a:fidTel(o&&o.tel)};
+let IND_CONVITE_BUSY=false,IND_CONVITE_MSG="";
+function indConviteOcultar(n){const o=D.orders.find(x=>x.n===n),tel=indTelConvite(o);
+if(tel.length>=10){D.indConviteOculto=D.indConviteOculto||{};
+D.indConviteOculto[tel]=Date.now();const ks=Object.keys(D.indConviteOculto);
+if(ks.length>5)ks.slice(0,ks.length-5).forEach(k=>delete D.indConviteOculto[k]);save()}
+IND_CONVITE_MSG="";render()}
+async function indConvitePegar(b,n){const o=D.orders.find(x=>x.n===n),tel=indTelConvite(o);
+if(IND_CONVITE_BUSY||tel.length<10)return;IND_CONVITE_BUSY=true;IND_CONVITE_MSG="";
+if(b){b.disabled=true;b.textContent="Gerando seu link…"}
+await indBuscarMeu(true,tel);
+const d=IND_MEU.tel===tel?IND_MEU.dados:null;
+if(d&&d.codigo&&(+d.indicados||0)>0)indMarcarJaTrouxe(tel);
+else if(d&&d.codigo){IND_CONVITE_MSG="✅ Seu link tá pronto aqui embaixo — manda pra quem tá construindo!";
+await compartilharIndicacao(b)}
+else IND_CONVITE_MSG="Não consegui gerar seu link agora 😅 Confere a internet e toca de novo, ou pega na aba Conta.";
+IND_CONVITE_BUSY=false;render()}
+function indConviteCard(o,origem){const c=indCfg();
+if(admin||!SB.on||!c.ativo||!o||!o.mine||cancelado(o)||o.st<3)return "";
+if(o.pay==="pix"&&!o.pago)return "";
+if(origem==="pedidos"){const ult=D.orders.find(x=>x.mine&&!cancelado(x)&&x.st>=3&&!(x.pay==="pix"&&!x.pago));
+if(!ult||ult.n!==o.n)return ""}
+const tel=indTelConvite(o);
+if(tel.length>=10){indPremioBuscar(false,tel);if(indJaTrouxe(tel))return "";
+const oculto=D.indConviteOculto&&+D.indConviteOculto[tel];
+if(oculto&&Date.now()-oculto<30*864e5)return ""}
+const d=tel.length>=10&&IND_MEU.tel===tel?IND_MEU.dados:null;
+const temLink=!!(d&&d.codigo);
+return `<div class="card" style="margin:10px 0 0;border-color:var(--ok)"><b>🤝 Gostou? Indique um amigo e ganhe ${R(c.premio)}</b>
+<p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut);margin:4px 0 8px">Manda seu link pra quem tá construindo: na <b>primeira compra a partir de ${R(c.minimo)}</b> ele ganha <b>${c.amigoPct}% de desconto (até ${R(c.amigoTeto)})</b>, e quando o pedido dele for entregue/retirado, <b>${R(c.premio)} de crédito da loja</b> entram no seu WhatsApp pra usar no próximo pedido.</p>
+${tel.length<10?`<button class="cta" onclick="go('conta')">🤝 Preencher meu WhatsApp e pegar o link</button>`
+:temLink?`<p style="font-size:calc(13px*var(--fs,1));margin:6px 0">Seu código: <b>${esc(d.codigo)}</b><br><span style="font-size:calc(12px*var(--fs,1));color:var(--mut);word-break:break-all">${esc(linkIndicacao(d.codigo))}</span></p>
+<button class="cta" onclick="compartilharIndicacao(this)">📤 Compartilhar meu link</button>
+<a class="cta w" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(indicacaoTxt(d.codigo))}">💬 Mandar no WhatsApp</a>
+<button class="cta s" onclick="copiarIndicacao(this)">📋 Copiar link</button>`
+:`<button class="cta" ${IND_CONVITE_BUSY?"disabled":""} onclick="indConvitePegar(this,${o.n})">${IND_CONVITE_BUSY?"Gerando seu link…":"🤝 Pegar meu link e compartilhar"}</button>`}
+${IND_CONVITE_MSG?`<p style="font-size:calc(12.5px*var(--fs,1));font-weight:750;margin-top:8px">${esc(IND_CONVITE_MSG)}</p>`:""}
+<button class="back" onclick="indConviteOcultar(${o.n})">Agora não</button></div>`}
+// CONVITE_INDICACAO_POS_COMPRA_FIM
 function indCheckout(){const c=indCfg(),cod=indRecebido();
 if(!c.ativo&&!cod)return "";
 indConferir();
@@ -2717,7 +2782,7 @@ if(modo==="entrega")guardarEndereco(END_ROT,D.cli.end,(D.cfg.bairros[bairro]||{}
 it.forEach(x=>D.prods.find(p=>p.id===x.id).est-=x.q);D.orders.unshift(o);if(o.fidUsados){if(SB.on&&FID.pontos!=null)FID.pontos=Math.max(0,FID.pontos-o.fidUsados);else D.fidPontos=Math.max(0,(D.fidPontos||0)-o.fidUsados)}FID.usar=false;if(o.credUsado&&CRED.saldo!=null)CRED.saldo=Math.max(0,Math.round((CRED.saldo-o.credUsado)*100)/100);CRED.usar=false;CRED.valor="";if(!SB.on&&o.indDesc){D.indicacaoRecebida=null;IND_CONF={chave:"",dados:null,buscando:""}}cart={};FRETE_GEO=null;FRETE_MSG="";save();try{askNotif()}catch(e){}go("orders")}
 function ordersV(){const l=D.orders.filter(o=>o.mine);if(!l.length)return '<div class="empty"><div class="ei">📦</div><p>Você ainda não fez pedidos</p></div>';
 const pl={pix:"Pix pago ✓",card:"Cartão",cash:"Pagar na entrega/retirada"};
-return `<section><h2>Meus pedidos</h2>${LST_MSG?`<div class="card" style="border-color:var(--ok)"><b style="font-size:calc(13.5px*var(--fs,1))">${esc(LST_MSG)}</b><br><button class="back" onclick="go('conta')">Ver minhas listas na aba Conta ›</button></div>`:""}${SOLDEV_MSG?`<div class="card" style="border-color:var(--pri)"><b style="font-size:calc(13.5px*var(--fs,1))">${esc(SOLDEV_MSG)}</b></div>`:""}<div class="safe">📲 Toque em "Enviar pedido para a loja no WhatsApp" para a loja receber seu pedido na hora.</div>${l.map(o=>`<div class="card" ${cancelado(o)?'style="border-color:var(--bad);opacity:.92"':""}><div class="row"><b>Pedido #${o.n}</b><b>${R(o.total)}</b></div><p style="font-size:calc(12px*var(--fs,1));color:var(--mut)">${o.it.map(x=>x.q+"× "+x.n).join(", ")}</p>${cancBox(o,"cliente")}${instrBox(o)}${compBox(o,"cliente")}${devBox(o,"cliente")}${solDevBox(o)}<span class="tag ${cancelado(o)?"bad":""}">${cancelado(o)?"❌ Cancelado":SB.on&&o.pay==="pix"&&!o.pago?"⏳ Aguardando Pix":pl[o.pay]}</span>${o.modo==="entrega"&&o.frete!=null?` <span class="tag">🚚 Frete ${o.frete?R(o.frete):"grátis"}${o.km!=null?" · "+fmtKm(o.km):""}</span>`:""}${cancelado(o)?"":`<div class="tl" style="margin-top:8px">${SEQ[o.modo].map((s,i)=>`<div class="${i<=o.st?"d":""}"><i></i>${s}</div>`).join("")}</div>`}${o.relDesc?` <span class="tag bad">⚡ Relâmpago −${R(o.relDesc)}</span>`:""}${o.kitDesc?` <span class="tag ok">🧰 Kit −${R(o.kitDesc)}</span>`:""}${o.ataDesc?` <span class="tag ok">📦 Atacado −${R(o.ataDesc)}</span>`:""}${o.fidUsados?` <span class="tag ok">🏆 ${cancelado(o)?o.fidUsados+" pontos devolvidos":"Usou "+o.fidUsados+" pontos (−"+R(o.fidDesc||0)+")"}</span>`:""}${o.credUsado?` <span class="tag ok">💳 ${cancelado(o)?"Crédito de "+R(o.credUsado)+" devolvido":"Crédito da loja −"+R(o.credUsado)}</span>`:""}${o.indDesc&&!cancelado(o)?` <span class="tag ok">🤝 Indicação de amigo −${R(o.indDesc)}</span>`:""}${o.fidGanhos&&!cancelado(o)?` <span class="tag">⭐ +${o.fidGanhos} pontos${o.st>=3?" creditados":" quando entregar"}</span>`:""}${o.ag&&!cancelado(o)?`<p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin-top:6px">🗓️ ${o.modo==="entrega"?"Entrega":"Retirada"}: <b>${o.ag}</b></p>`:""}${o.modo==="entrega"&&o.st<3&&!cancelado(o)?`<button class="cta" onclick="TRK=${o.n};go('track')">🗺️ Acompanhar no mapa</button>`:""}${o.st>=3&&!cancelado(o)?(o.aval?`<p style="font-size:calc(13px*var(--fs,1));margin-top:8px">⭐ Você avaliou a entrega com ${o.aval} de 5. Obrigado!</p>`:avalUI(o))+avalProdUI(o):""}${o.fail?'<div class="err">⚠️ Não conseguimos registrar na loja. Toque em Enviar pedido pelo WhatsApp abaixo.</div>':""}<a class="cta w" target="_blank" rel="noopener" href="${cancelado(o)?"https://wa.me/"+ZAP+"?text="+encodeURIComponent("Olá! Sobre meu pedido #"+o.n+" cancelado: "+cancMotivo(o)):wa(o)}">${cancelado(o)?"💬 Falar com a loja no WhatsApp":"📲 Enviar pedido para a loja no WhatsApp"}</a><button class="cta" onclick="abrirRecibo(${o.n},'orders')">🧾 Ver e compartilhar recibo</button><button class="cta s" onclick="abrirRepetir(${o.n})">🔁 Comprar de novo</button><button class="cta" style="background:var(--card);color:var(--tx);border:1.5px solid var(--bd);box-shadow:none" onclick="salvarPedidoLista(${o.n})">📋 Salvar como lista da obra</button>${SB.on&&o.rid?chatUI(o,"cliente"):""}</div>`).join("")}</section>`}
+return `<section><h2>Meus pedidos</h2>${LST_MSG?`<div class="card" style="border-color:var(--ok)"><b style="font-size:calc(13.5px*var(--fs,1))">${esc(LST_MSG)}</b><br><button class="back" onclick="go('conta')">Ver minhas listas na aba Conta ›</button></div>`:""}${SOLDEV_MSG?`<div class="card" style="border-color:var(--pri)"><b style="font-size:calc(13.5px*var(--fs,1))">${esc(SOLDEV_MSG)}</b></div>`:""}<div class="safe">📲 Toque em "Enviar pedido para a loja no WhatsApp" para a loja receber seu pedido na hora.</div>${l.map(o=>`<div class="card" ${cancelado(o)?'style="border-color:var(--bad);opacity:.92"':""}><div class="row"><b>Pedido #${o.n}</b><b>${R(o.total)}</b></div><p style="font-size:calc(12px*var(--fs,1));color:var(--mut)">${o.it.map(x=>x.q+"× "+x.n).join(", ")}</p>${cancBox(o,"cliente")}${instrBox(o)}${compBox(o,"cliente")}${devBox(o,"cliente")}${solDevBox(o)}<span class="tag ${cancelado(o)?"bad":""}">${cancelado(o)?"❌ Cancelado":SB.on&&o.pay==="pix"&&!o.pago?"⏳ Aguardando Pix":pl[o.pay]}</span>${o.modo==="entrega"&&o.frete!=null?` <span class="tag">🚚 Frete ${o.frete?R(o.frete):"grátis"}${o.km!=null?" · "+fmtKm(o.km):""}</span>`:""}${cancelado(o)?"":`<div class="tl" style="margin-top:8px">${SEQ[o.modo].map((s,i)=>`<div class="${i<=o.st?"d":""}"><i></i>${s}</div>`).join("")}</div>`}${o.relDesc?` <span class="tag bad">⚡ Relâmpago −${R(o.relDesc)}</span>`:""}${o.kitDesc?` <span class="tag ok">🧰 Kit −${R(o.kitDesc)}</span>`:""}${o.ataDesc?` <span class="tag ok">📦 Atacado −${R(o.ataDesc)}</span>`:""}${o.fidUsados?` <span class="tag ok">🏆 ${cancelado(o)?o.fidUsados+" pontos devolvidos":"Usou "+o.fidUsados+" pontos (−"+R(o.fidDesc||0)+")"}</span>`:""}${o.credUsado?` <span class="tag ok">💳 ${cancelado(o)?"Crédito de "+R(o.credUsado)+" devolvido":"Crédito da loja −"+R(o.credUsado)}</span>`:""}${o.indDesc&&!cancelado(o)?` <span class="tag ok">🤝 Indicação de amigo −${R(o.indDesc)}</span>`:""}${o.fidGanhos&&!cancelado(o)?` <span class="tag">⭐ +${o.fidGanhos} pontos${o.st>=3?" creditados":" quando entregar"}</span>`:""}${o.ag&&!cancelado(o)?`<p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin-top:6px">🗓️ ${o.modo==="entrega"?"Entrega":"Retirada"}: <b>${o.ag}</b></p>`:""}${o.modo==="entrega"&&o.st<3&&!cancelado(o)?`<button class="cta" onclick="TRK=${o.n};go('track')">🗺️ Acompanhar no mapa</button>`:""}${o.st>=3&&!cancelado(o)?(o.aval?`<p style="font-size:calc(13px*var(--fs,1));margin-top:8px">⭐ Você avaliou a entrega com ${o.aval} de 5. Obrigado!</p>`:avalUI(o))+avalProdUI(o)+indConviteCard(o,"pedidos"):""}${o.fail?'<div class="err">⚠️ Não conseguimos registrar na loja. Toque em Enviar pedido pelo WhatsApp abaixo.</div>':""}<a class="cta w" target="_blank" rel="noopener" href="${cancelado(o)?"https://wa.me/"+ZAP+"?text="+encodeURIComponent("Olá! Sobre meu pedido #"+o.n+" cancelado: "+cancMotivo(o)):wa(o)}">${cancelado(o)?"💬 Falar com a loja no WhatsApp":"📲 Enviar pedido para a loja no WhatsApp"}</a><button class="cta" onclick="abrirRecibo(${o.n},'orders')">🧾 Ver e compartilhar recibo</button><button class="cta s" onclick="abrirRepetir(${o.n})">🔁 Comprar de novo</button><button class="cta" style="background:var(--card);color:var(--tx);border:1.5px solid var(--bd);box-shadow:none" onclick="salvarPedidoLista(${o.n})">📋 Salvar como lista da obra</button>${SB.on&&o.rid?chatUI(o,"cliente"):""}</div>`).join("")}</section>`}
 
 // Avaliacao por produto: cliente avalia com estrelas cada item do
 // pedido entregue/retirado (Meus pedidos). O servidor guarda em
@@ -2916,7 +2981,7 @@ return `<section><button class="back" onclick="go('${REC.voltar}')">← Voltar</
 <hr class="rech"><div class="row"><span>Subtotal</span><b>${R(c.sub)}</b></div>${o.modo==="entrega"?`<div class="row"><span>Frete${o.km!=null?" · "+fmtKm(o.km):""}</span><b>${c.frete?R(c.frete):"Grátis 🎉"}</b></div>`:""}${c.desc?`<div class="row"><span>Desconto${o.cup?" · cupom "+esc(o.cup):o.pay==="pix"?" · Pix":""}${o.fidUsados?" · fidelidade 🏆":""}</span><b style="color:var(--ok)">−${R(c.desc)}</b></div>`:""}
 <div class="row tot"><span>Total</span><span>${R(o.total)}</span></div>${o.relDesc?`<div class="row"><span>⚡ Promoção relâmpago</span><b>−${R(o.relDesc)} <small style="color:var(--mut)">(já nos preços)</small></b></div>`:""}${o.kitDesc?`<div class="row"><span>🧰 Kit da obra${o.kits&&o.kits.length?" ("+o.kits.map(x=>esc(x.nome)+(x.qtd>1?" ×"+x.qtd:"")).join(", ")+")":""}</span><b>−${R(o.kitDesc)} <small style="color:var(--mut)">(já no desconto)</small></b></div>`:""}${o.ataDesc?`<div class="row"><span>📦 Preço de atacado${o.ata&&o.ata.length?" ("+o.ata.map(x=>esc(x.nome)+" "+x.qtd+" un.").join(", ")+")":""}</span><b>−${R(o.ataDesc)} <small style="color:var(--mut)">(já no desconto)</small></b></div>`:""}${o.fidUsados?`<div class="row"><span>🏆 Pontos ${cancelado(o)?"devolvidos":"usados"}</span><b>${o.fidUsados}${cancelado(o)?"":" (−"+R(o.fidDesc||0)+")"}</b></div>`:""}${o.credUsado?`<div class="row"><span>💳 Crédito da loja ${cancelado(o)?"devolvido":"usado"}</span><b>${cancelado(o)?"":"−"}${R(o.credUsado)}</b></div>`:""}${o.fidGanhos&&!cancelado(o)?`<div class="row"><span>⭐ Pontos desta compra</span><b>+${o.fidGanhos}${o.st>=3?" creditados":" na entrega"}</b></div>`:""}<div class="row"><span>Pagamento</span><b>${recPay(o)}</b></div>
 ${devBox(o,admin?"loja":"cliente")}<hr class="rech"><p class="recfoot">${cancelado(o)?"Pedido cancelado — qualquer dúvida, chama a loja no WhatsApp.":"Obrigado pela compra! 🧱"}<br>WhatsApp da loja: +${esc(ZAP)}</p></div>
-<button class="cta" onclick="compartilharRecibo(${o.n},this)">📤 Compartilhar recibo</button>
+${indConviteCard(o,"recibo")}<button class="cta" onclick="compartilharRecibo(${o.n},this)">📤 Compartilhar recibo</button>
 <a class="cta w" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(reciboTxt(o))}">💬 Enviar no WhatsApp</a>
 <button class="cta s" onclick="copiarRecibo(${o.n},this)">📋 Copiar recibo</button>
 <button class="cta" style="background:var(--card);color:var(--tx);border:1.5px solid var(--bd);box-shadow:none" onclick="baixarRecibo(${o.n})">⬇️ Baixar recibo (.txt)</button>
@@ -16580,7 +16645,7 @@ if(/endere[çc]o salvo|meus endere/.test(tl))return "Você pode salvar até 6 en
 if(/modo escuro|tema escuro|modo claro|tema claro|tema do app|apar[êe]ncia/.test(tl))return "Pra mudar a aparência 🌙 vai na aba Conta > Aparência do app e escolhe Claro, Escuro ou Automático (segue o tema do celular). Vale na hora e fica salvo no seu aparelho. Agora está no "+temaAtual().n.toLowerCase()+" ("+temaEfetivo()+").";
 if(/fonte|letra maior|letra grande|acessibilidade|enxergar|vista/.test(tl))return "Pra aumentar a letra 🔠 vai na aba Conta > Tamanho da letra e escolhe Grande ou Muito grande. Vale pro app inteiro (preços, botões e menus também crescem) e fica salvo no seu aparelho. Agora está no tamanho "+fonteAtual().n.toLowerCase()+".";
 if(/resumo de indica|quem mais indica|quantos amigos (compraram|indicaram)|meta de indica|pr[êe]mio(s)? de indica|desconto dado.*indica|indica[çc][ãa]o (vale a pena|traz|trouxe)|lembrar.*(indica|link)|link.*sem uso|pegou o link|ainda n[ãa]o trouxe amigo/.test(tl))return "🤝 O resumo de indicações fica na área da loja: Vendas > Resumo de indicações (logo depois do Desempenho de cupons) — lá o dono vê, por período (30/90 dias ou tudo), quantos amigos compraram com link, o desconto dado, os prêmios em crédito já pagos e os aguardando entrega, o faturamento dos pedidos indicados, o custo por cliente novo e quem mais indica, com botão pra agradecer no WhatsApp, leitura rápida e WhatsApp/copiar/CSV. No mesmo cartão fica a lista 🔔 Pra lembrar: quem pegou o link de indicação e ainda não trouxe amigo, com há quanto tempo pegou e botão de WhatsApp com mensagem pronta lembrando do prêmio — nada manda sozinho, o dono toca e confere, e tocar marca já lembrei neste aparelho por 30 dias. No mesmo cartão o dono define a meta de indicação do mês (quantos clientes novos por indicação quer no mês) e acompanha a barrinha com ritmo e quanto falta — a meta é só do dono, vale todo mês e zera no dia 1º. Só o dono vê, nunca mostrar prêmio, desconto dado nem telefone de quem indicou pro cliente.";
-if(/indica|amigo/.test(tl))return indCfg().ativo?"🤝 Indicação de amigo: na aba Conta você pega seu link — seu amigo ganha "+indCfg().amigoPct+"% de desconto (até "+R(indCfg().amigoTeto)+") na primeira compra a partir de "+R(indCfg().minimo)+" de mercadoria, e quando o pedido dele for entregue/retirado, "+R(indCfg().premio)+" de crédito da loja entram no seu WhatsApp. Não vale indicar a si mesmo e é uma vez por amigo. Se você recebeu um link, o desconto entra sozinho no fechamento do pedido. Quando seu prêmio cair, o app te avisa na tela inicial e na aba Conta, e o crédito já fica no seu saldo pra usar no próximo pedido.":"A indicação de amigo está desligada no momento.";
+if(/indica|amigo/.test(tl))return indCfg().ativo?"🤝 Indicação de amigo: na aba Conta você pega seu link — seu amigo ganha "+indCfg().amigoPct+"% de desconto (até "+R(indCfg().amigoTeto)+") na primeira compra a partir de "+R(indCfg().minimo)+" de mercadoria, e quando o pedido dele for entregue/retirado, "+R(indCfg().premio)+" de crédito da loja entram no seu WhatsApp. Não vale indicar a si mesmo e é uma vez por amigo. Se você recebeu um link, o desconto entra sozinho no fechamento do pedido. Quando seu prêmio cair, o app te avisa na tela inicial e na aba Conta, e o crédito já fica no seu saldo pra usar no próximo pedido. Depois que um pedido seu for entregue/retirado, aparece um convite em Meus pedidos e no recibo pra pegar e compartilhar seu link na hora — se você já trouxe um amigo, o convite não repete; tocando em \"Agora não\" ele some por 30 dias.":"A indicação de amigo está desligada no momento.";
 if(/fidelidade|pontos/.test(tl))return fidCfg().ativo?"🏆 Na fidelidade, cada "+R(fidCfg().ganho)+" em compra vale 1 ponto (entra quando o pedido é entregue). Juntando "+fidCfg().resgate+" pontos, você ganha "+R(fidCfg().valor)+" de desconto no fechamento. Seu saldo fica na aba Conta, pelo seu WhatsApp.":"O programa de fidelidade está desligado no momento.";
 if(/kit|combo/.test(tl)){const ks=kitsCfg().filter(kitValido);return ks.length?"🧰 Temos kit da obra sim! "+ks.map(k=>k.nome+": "+k.itens.map(x=>x.q+"× "+kitProd(x.id).n).join(" + ")+" — de "+R(kitPreco(k))+" por "+R(kitPreco(k)-kitDescUm(k))+(k.pct?" (−"+k.pct+"%)":"")).join("; ")+". Na tela inicial, em Kits da obra, é só tocar em Pôr o kit no carrinho. O desconto vale enquanto o kit estiver completo no carrinho.":"🧰 No momento a loja não tem kit montado. Mas no Pix você ganha 5% de desconto, e dá pra salvar suas listas da obra na aba Conta pra comprar tudo junto em 1 toque."}
 if(/promo|rel[âa]mpago|oferta/.test(tl))return relAtiva()?"⚡ Tem promoção relâmpago rolando: "+promoProd().n+" com "+relCfg().pct+"% de desconto, de "+R(promoProd().p)+" por "+R(preco(promoProd()))+"! Termina em "+fmtCd(relCfg().fim-Date.now())+" — corre pra garantir 🏃":"No momento não tem promoção relâmpago ativa, mas no Pix você sempre ganha 5% de desconto 💠";

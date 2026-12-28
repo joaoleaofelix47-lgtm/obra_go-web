@@ -220,13 +220,17 @@ nav button.on span{filter:none;opacity:1;transform:translateY(-1px)}
 .sepdoc .pay.ok{background:#e6f6ec;color:#14703c}
 .sepdoc .pay.bad{background:#fdeceb;color:#b3261e}
 .sepdoc h3{font-size:11.5px;letter-spacing:.6px;text-transform:uppercase;color:#8a8578;margin:15px 0 4px}
-.sepitem{display:flex;align-items:center;gap:13px;width:100%;text-align:left;background:#fff;color:#1a1a2e;border:1.5px solid #ece7e0;border-radius:15px;padding:13px 14px;margin-top:8px;cursor:pointer;font-family:inherit;transition:.15s}
+.sepitem{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:#fff;color:#1a1a2e;border:1.5px solid #ece7e0;border-radius:15px;padding:13px 14px;margin-top:8px;cursor:pointer;font-family:inherit;transition:.15s}
 .sepitem .box{flex:0 0 auto;width:32px;height:32px;border-radius:10px;border:2.5px solid #c9c2b8;display:grid;place-items:center;font-size:19px;font-weight:900;color:#fff}
 .sepitem.on{border-color:#1f9d55;background:#f2fbf5}
 .sepitem.on .box{background:#1f9d55;border-color:#1f9d55}
-.sepitem .q{flex:0 0 auto;font-size:27px;font-weight:900;color:var(--pri);letter-spacing:-.5px;min-width:64px}
+.sepitem .q{flex:0 0 auto;font-size:26px;font-weight:900;color:var(--pri);letter-spacing:-.5px;min-width:50px}
+.sepitem .thumb,.etqe .thumb{position:relative;flex:0 0 auto;display:grid;place-items:center;overflow:hidden;background:linear-gradient(150deg,#fff7ef,#ffe9d6);border:1px solid #ece7e0}
+.sepitem .thumb{width:56px;height:56px;border-radius:14px;font-size:29px}
+.sepitem .thumb img,.etqe .thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.sepitem.on .thumb img{opacity:.72}
 .sepitem.on .q{color:#1f9d55}
-.sepitem .nm{font-size:16px;font-weight:750;line-height:1.35}
+.sepitem .nm{flex:1;min-width:0;font-size:16px;font-weight:750;line-height:1.35;word-break:break-word}
 .sepitem.on .nm{color:#5c665e}
 .sepitem .nm small{display:block;font-size:12px;color:#8a8578;font-weight:600;margin-top:1px}
 .sepdoc .ft{margin-top:16px;border-top:1.5px dashed #ece7e0;padding-top:12px;font-size:13px;color:#71718a;line-height:2}
@@ -249,6 +253,10 @@ nav button.on span{filter:none;opacity:1;transform:translateY(-1px)}
 .etqe .ag{font-weight:800;margin-top:.25em;color:#5c665e}
 .etqe .its{border-top:1.5px dashed #e3ddd2;border-bottom:1.5px dashed #e3ddd2;padding:.55em 0;margin-top:.6em;font-size:1.05em}
 .etqe .its b{color:var(--pri)}
+.etqe .its .it{display:flex;align-items:center;gap:.55em;padding:.22em 0}
+.etqe .thumb{width:2.35em;height:2.35em;border-radius:.6em;font-size:1em}
+.etqe .its .it .nm{flex:1;min-width:0;word-break:break-word}
+.etqe .its .it .q{flex:0 0 auto}
 .etqe .its .un{color:#8a8578;font-weight:700;font-size:.85em;margin-top:.3em}
 .etqe .pay{margin-top:.65em;border-radius:12px;padding:.65em .8em;font-size:1.15em;font-weight:900;background:#fff3e8;color:#9a4a00}
 .etqe .pay.ok{background:#e6f6ec;color:#14703c}
@@ -3065,8 +3073,18 @@ function sepBtn(o){if(cancelado(o))return "❌ Pedido cancelado";const t=(o.it||
 if(t&&d>=t)return "✅ Separado e conferido ("+d+"/"+t+") — rever a lista";
 return "📋 Separar e conferir"+(d?" ("+d+"/"+t+" marcados)":" ("+t+" itens)")}
 function abrirSep(n,from){SEP={n,msg:"",from:from||"a_ped"};go("a_sep")}
+// Miniatura do produto na separacao e na etiqueta: foto atual do
+// catalogo (pelo id do item; se o produto saiu e voltou com outro id,
+// casa pelo nome). Sem foto - ou se a foto falhar ao carregar - fica o
+// emoji do produto atras da imagem, pra conferir na prateleira.
+const itemNorm=s=>String(s||"").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ");
+function prodDoItem(x){if(!x)return null;const ps=D.prods||[];
+return ps.find(p=>p.id===x.id)||(x.id!=null?ps.find(p=>+p.id===+x.id):null)||(x.n?ps.find(p=>itemNorm(p.n)===itemNorm(x.n)):null)||null}
+function itemEmoji(x){const p=prodDoItem(x);return (p&&p.e)||"📦"}
+function itemThumb(x){const p=prodDoItem(x),img=p?String(p.img||"").trim():"";
+return `<span class="thumb" aria-hidden="true">${esc(itemEmoji(x))}${img?`<img src="${esc(img)}" alt="" loading="lazy" onerror="this.remove()">`:""}</span>`}
 function sepGrupos(o){const g={};
-(o.it||[]).forEach((x,i)=>{const pr=D.prods.find(y=>y.id===x.id),c=(pr&&pr.c)||"Itens";
+(o.it||[]).forEach((x,i)=>{const pr=prodDoItem(x),c=(pr&&pr.c)||"Itens";
 (g[c]=g[c]||[]).push({x,i,e:(pr&&pr.e)||"📦"})});
 return Object.entries(g).sort((a,b)=>a[0].localeCompare(b[0],"pt-BR"))
 .map(([c,l])=>[c,l.sort((a,b)=>String(a.x.n).localeCompare(String(b.x.n),"pt-BR"))])}
@@ -3094,7 +3112,7 @@ if(instrDe(o))L.push("📌 Instrução de entrega: "+instrDe(o));
 if(cancelado(o))L.push("❌ PEDIDO CANCELADO — Motivo: "+(cancMotivo(o)||"não informado"));
 L.push(sepPay(o)[1],"------------------------------");
 sepGrupos(o).forEach(([cat,l])=>{L.push(cat.toUpperCase());
-l.forEach(({x,i})=>L.push((c.has(i)?"☑":"☐")+" "+x.q+"× "+x.n))});
+l.forEach(({x,i})=>L.push((c.has(i)?"☑":"☐")+" "+x.q+"× "+itemEmoji(x)+" "+x.n))});
 L.push("------------------------------",
 "Total: "+(o.it||[]).reduce((a,x)=>a+x.q,0)+" unidade(s) em "+(o.it||[]).length+" item(ns) · marcados "+c.size+"/"+(o.it||[]).length,
 "Separado por: __________  Conferido: __________");
@@ -3109,12 +3127,12 @@ return `<section><button class="back noprint" onclick="go('${SEP.from||"a_ped"}'
 Cliente: <b>${esc(o.cli)}</b>${o.tel?" · "+esc(o.tel):""}<br>
 ${o.modo==="entrega"?"🚚 Entrega: <b>"+esc(o.end||"-")+"</b>":"🏪 Retirada na loja"}${o.ag?"<br>🗓️ Quando: <b>"+esc(o.ag)+"</b>":""}</div>
 <div class="pay ${pay[0]}">${pay[1]}</div>${compBox(o,"loja")}</div>
-${t?sepGrupos(o).map(([cat,l])=>`<h3>${esc(cat)}</h3>${l.map(({x,i,e})=>`<button class="sepitem ${c.has(i)?"on":""}" onclick="sepToggle(${o.n},${i})" aria-pressed="${c.has(i)}"><span class="box">${c.has(i)?"✓":""}</span><span class="q">${x.q}×</span><span class="nm">${e} ${esc(x.n)}<small>${c.has(i)?"separado ✓":"toque quando separar"}</small></span></button>`).join("")}`).join("")
+${t?sepGrupos(o).map(([cat,l])=>`<h3>${esc(cat)}</h3>${l.map(({x,i,e})=>`<button class="sepitem ${c.has(i)?"on":""}" onclick="sepToggle(${o.n},${i})" aria-pressed="${c.has(i)}"><span class="box">${c.has(i)?"✓":""}</span><span class="q">${x.q}×</span>${itemThumb(x)}<span class="nm">${esc(x.n)}<small>${c.has(i)?"separado ✓":"toque quando separar"}</small></span></button>`).join("")}`).join("")
 :'<div class="empty">Pedido sem itens</div>'}
 <div class="ft">Total: <b>${un} unidade(s)</b> em ${t} item(ns) · marcados <b>${c.size}/${t}</b><br>
 Separado por: __________________&nbsp;&nbsp;Conferido: __________________</div></div>
 <div class="noprint"><div class="fbar"><i style="width:${t?Math.round(c.size/t*100):0}%;${tudo?"background:var(--ok)":""}"></i></div>
-<p style="font-size:calc(13px*var(--fs,1));color:var(--mut);margin-bottom:4px">${tudo?"✅ Tudo separado e conferido!":c.size?"Faltam <b>"+(t-c.size)+"</b> item(ns) pra conferir.":"Toque em cada item conforme for separando — a marcação fica salva no servidor e neste aparelho."}</p>
+<p style="font-size:calc(13px*var(--fs,1));color:var(--mut);margin-bottom:4px">${tudo?"✅ Tudo separado e conferido!":c.size?"Faltam <b>"+(t-c.size)+"</b> item(ns) pra conferir.":"Toque em cada item conforme for separando — a foto (ou o emoji, quando não tem foto) ajuda a conferir na prateleira. A marcação fica salva no servidor e neste aparelho."}</p>
 ${SEP.msg?`<div class="err">${esc(SEP.msg)}</div>`:""}
 ${cancelado(o)?cancBox(o,"loja"):o.st<2?`<button class="cta" ${tudo?'style="background:linear-gradient(145deg,#27c261,#1fa855);box-shadow:0 11px 24px rgba(31,168,85,.36)"':""} onclick="sepAvancar(${o.n})">${tudo?"✅ Tudo conferido — marcar \""+prox+"\"":"Avançar pra \""+prox+"\" mesmo assim"}</button>`
 :`<div class="safe">${o.st>=3?"Pedido já concluído — a lista fica só pra conferência.":"Pedido já está em \""+SEQ[o.modo][o.st]+"\" — a lista fica pra conferência final."}</div>`}
@@ -3279,7 +3297,7 @@ ${cancelado(o)?`<div class="cancb">❌ CANCELADO${cancMotivo(o)?" — "+esc(canc
 ${o.tel?`<div class="tel">📞 ${esc(o.tel)}</div>`:""}
 <div class="end">${o.modo==="entrega"?"📍 "+esc(o.end||"endereço não informado — confira com o cliente"):"🏪 Retirada na loja"}</div>
 ${instrDe(o)&&!cancelado(o)?`<div class="obs">📌 ${esc(instrDe(o))}</div>`:""}${o.ag&&!cancelado(o)?`<div class="ag">🗓️ ${esc(o.ag)}</div>`:""}${o.modo==="entrega"&&o.km!=null?`<div class="ag">📏 ${fmtKm(o.km)} da loja</div>`:""}
-<div class="its">${ETQE.itens?((o.it||[]).map(y=>`<div><b>${y.q}×</b> ${esc(y.n)}</div>`).join("")||"<div>Sem itens</div>"):""}<div class="un">${un} unidade(s) em ${(o.it||[]).length} item(ns)</div></div>
+<div class="its">${ETQE.itens?((o.it||[]).map(y=>`<div class="it">${itemThumb(y)}<b class="q">${y.q}×</b><span class="nm">${esc(y.n)}</span></div>`).join("")||"<div>Sem itens</div>"):""}<div class="un">${un} unidade(s) em ${(o.it||[]).length} item(ns)</div></div>
 <div class="pay ${pay[0]}">${ETQE.valores?pay[1]:pay[2]}</div>
 ${obs&&x.paradas<=1?`<div class="obs">⚠️ ${esc(obs)}</div>`:""}
 <div class="ft">WhatsApp da loja: +${esc(ZAP)}<br>Recebido por: ______________________&nbsp;&nbsp;Assinatura: ______________________</div>
@@ -3294,7 +3312,7 @@ if(o.ag&&!cancelado(o))L.push("Quando: "+o.ag);
 if(instrDe(o)&&!cancelado(o))L.push("📌 Instrução de entrega: "+instrDe(o));
 if(o.modo==="entrega"&&o.km!=null)L.push("Distância: "+fmtKm(o.km)+" da loja");
 if(cancelado(o))L.push("❌ CANCELADO — Motivo: "+(cancMotivo(o)||"não informado"));
-if(ETQE.itens){L.push("Itens:");(o.it||[]).forEach(y=>L.push("  "+y.q+"× "+y.n))}
+if(ETQE.itens){L.push("Itens:");(o.it||[]).forEach(y=>L.push("  "+y.q+"× "+itemEmoji(y)+" "+y.n))}
 L.push("Total: "+un+" unidade(s) em "+(o.it||[]).length+" item(ns)",ETQE.valores?pay[1]:pay[2]);
 if(obs&&x.paradas<=1)L.push("⚠️ "+obs);
 L.push("WhatsApp da loja: +"+ZAP,"Recebido por: __________  Assinatura: __________");
@@ -3305,7 +3323,7 @@ const rec=l.filter(o=>!cancelado(o)&&o.pay!=="pix").reduce((a,o)=>a+(+o.total||0
 pixPend=l.filter(o=>!cancelado(o)&&o.pay==="pix"&&SB.on&&!o.pago).length,
 semEnd=l.filter(o=>!cancelado(o)&&o.modo==="entrega"&&!String(o.end||"").trim()).length;
 return `<section><button class="back noprint" onclick="go('${ETQE.from||"a_ped"}')">← Voltar</button><h2 class="noprint">🏷️ Etiqueta${l.length>1?"s da rota":" de "+(l[0].modo==="entrega"?"entrega":"retirada")}</h2>
-<div class="card noprint"><p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut);margin-bottom:8px">Pra colar no volume ou levar na mão do entregador: cliente, telefone e endereço bem grandes, itens e o valor a receber — ou <b>JÁ PAGO</b> quando é Pix pago. Toque em <b>Imprimir</b> (dá pra salvar em PDF na tela de impressão) ou compartilhe.</p>
+<div class="card noprint"><p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut);margin-bottom:8px">Pra colar no volume ou levar na mão do entregador: cliente, telefone e endereço bem grandes, itens com a foto do produto (ou o emoji, quando não tem foto) e o valor a receber — ou <b>JÁ PAGO</b> quando é Pix pago. Toque em <b>Imprimir</b> (dá pra salvar em PDF na tela de impressão) ou compartilhe.</p>
 <div style="display:flex;gap:8px"><label style="flex:1;font-size:calc(11px*var(--fs,1));color:var(--mut)">Tamanho<select onchange="ETQE.tam=this.value;render()" style="margin:4px 0 0">${[["p","Pequena (2 por folha)"],["m","Média"],["g","Grande (1 por folha)"]].map(x=>`<option value="${x[0]}" ${ETQE.tam===x[0]?"selected":""}>${x[1]}</option>`).join("")}</select></label>
 ${um?`<label style="flex:1;font-size:calc(11px*var(--fs,1));color:var(--mut)">Volumes (1 etiqueta pra cada)<select onchange="ETQE.volumes=+this.value;render()" style="margin:4px 0 0">${[1,2,3,4,5,6,8,10,15,20].map(v=>`<option value="${v}" ${ETQE.volumes===v?"selected":""}>${v} volume(s)</option>`).join("")}</select></label>`:""}</div>
 <label style="display:flex;gap:8px;align-items:center;font-size:calc(13.5px*var(--fs,1));margin-top:4px"><input type="checkbox" ${ETQE.itens?"checked":""} onchange="ETQE.itens=this.checked;render()" style="width:auto;margin:0">Mostrar os itens na etiqueta</label>
@@ -3343,6 +3361,8 @@ return "<!DOCTYPE html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title
 +".etqe .cli{font-size:1.55em;font-weight:900;line-height:1.15;margin-top:.45em}.etqe .tel{font-size:1.15em;font-weight:800;margin-top:.15em}"
 +".etqe .end{font-size:1.3em;font-weight:850;line-height:1.3;margin-top:.35em}.etqe .ag{font-weight:800;margin-top:.25em;color:#5c665e}"
 +".etqe .its{border-top:1.5px dashed #e3ddd2;border-bottom:1.5px dashed #e3ddd2;padding:.55em 0;margin-top:.6em}.etqe .its b{color:"+pri+"}"
++".etqe .its .it{display:flex;align-items:center;gap:.55em;padding:.22em 0}.etqe .thumb{position:relative;flex:0 0 auto;width:2.35em;height:2.35em;border-radius:.6em;display:grid;place-items:center;overflow:hidden;background:linear-gradient(150deg,#fff7ef,#ffe9d6);border:1px solid #ece7e0}"
++".etqe .thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}.etqe .its .it .nm{flex:1;min-width:0;word-break:break-word}.etqe .its .it .q{flex:0 0 auto}"
 +".etqe .its .un{color:#8a8578;font-weight:700;font-size:.85em;margin-top:.3em}"
 +".etqe .pay{margin-top:.65em;border-radius:12px;padding:.65em .8em;font-size:1.15em;font-weight:900;background:#fff3e8;color:#9a4a00}"
 +".etqe .pay.ok{background:#e6f6ec;color:#14703c}.etqe .pay.bad{background:#fdeceb;color:#b3261e}"

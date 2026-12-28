@@ -799,7 +799,7 @@ let CART_MSG="",CART_PENDENTE=false,CART_SIG=null,CART_RESTAUROU=0,CART_AVISO_OF
 const cartSig=c=>Object.entries(c||{}).map(([id,q])=>id+"x"+q).sort().join(",");
 function sanitizarCarrinhoSalvo(v){const agg=new Map();
 ((v&&Array.isArray(v.itens))?v.itens:[]).forEach(x=>{const id=x?+x.id:0,q=Math.min(9999,Math.max(0,Math.round(+(x||{}).q||0)));
-if(!Number.isInteger(id)||id<=0||!q)return;const a=agg.get(id)||{id,q:0,n:String(x.n||"Produto").slice(0,80),p:Math.max(0,Math.round((+x.p||0)*100)/100)};
+if(!Number.isInteger(id)||id<=0||!q)return;const a=agg.get(id)||{id,q:0,n:String(x.n||"Produto").slice(0,80),p:Math.max(0,Math.round((+x.p||0)*100)/100),c:String(x.c||"").slice(0,60),e:String(x.e||"").slice(0,8)};
 a.q=Math.min(9999,a.q+q);agg.set(id,a)});
 return{itens:[...agg.values()].slice(0,100),em:Math.max(0,+(v&&v.em)||0)}}
 D.carrinhoSalvo=sanitizarCarrinhoSalvo(D.carrinhoSalvo);
@@ -809,28 +809,28 @@ CART_SIG=cartSig(cart);
 function persistirCarrinho(){const sig=cartSig(cart);if(sig===CART_SIG)return;CART_SIG=sig;
 const antes=new Map((D.carrinhoSalvo.itens||[]).map(x=>[x.id,x]));
 const itens=Object.entries(cart).map(([id,q])=>{const pid=+id,pr=D.prods.find(x=>x.id===pid),a=antes.get(pid);
-return{id:pid,q:Math.round(+q||0),n:pr?pr.n:(a?a.n:"Produto #"+pid),p:pr?Math.round((+pr.p||0)*100)/100:(a?a.p:0)}}).filter(x=>x.q>0);
+return{id:pid,q:Math.round(+q||0),n:pr?pr.n:(a?a.n:"Produto #"+pid),p:pr?Math.round((+pr.p||0)*100)/100:(a?a.p:0),c:pr?pr.c:(a?a.c||"":""),e:pr?pr.e||"":(a?a.e||"":"")}}).filter(x=>x.q>0);
 D.carrinhoSalvo={itens,em:Date.now()};try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}}
 function conferirCarrinhoSalvo(){if(!CART_PENDENTE)return;CART_PENDENTE=false;
 const salvos=new Map((D.carrinhoSalvo.itens||[]).map(x=>[x.id,x])),fora=[],reduzidos=[],precos=[];
 Object.entries(cart).forEach(([id,q])=>{const pid=+id,pr=D.prods.find(x=>x.id===pid),a=salvos.get(pid),nome=pr?pr.n:(a?a.n:"Produto #"+pid);
-if(!pr){delete cart[pid];fora.push(nome+" (saiu do catálogo)");return}
-if(!pr.on){delete cart[pid];fora.push(nome+" (fora de venda agora)");return}
-if(!(pr.est>0)){delete cart[pid];fora.push(nome+" (esgotado agora)");return}
-if(q>pr.est){cart[pid]=pr.est;reduzidos.push(nome+": de "+q+" pra "+pr.est+" un. (estoque de hoje)")}
+if(!pr){delete cart[pid];fora.push(nome+" (saiu do catálogo)");registrarSubstFora({id:pid,n:nome,c:a?a.c||"":"",e:a?a.e||"":"",p:a?a.p:0,q,motivo:"saiu do catálogo"});return}
+if(!pr.on){delete cart[pid];fora.push(nome+" (fora de venda agora)");registrarSubstFora({id:pid,n:pr.n,c:pr.c,e:pr.e,p:preco(pr),q,motivo:"fora de venda agora"});return}
+if(!(pr.est>0)){delete cart[pid];fora.push(nome+" (esgotado agora)");registrarSubstFora({id:pid,n:pr.n,c:pr.c,e:pr.e,p:preco(pr),q,motivo:"esgotado agora"});return}
+if(q>pr.est){cart[pid]=pr.est;reduzidos.push(nome+": de "+q+" pra "+pr.est+" un. (estoque de hoje)");registrarSubstFora({id:pid,n:pr.n,c:pr.c,e:pr.e,p:preco(pr),q:q-pr.est,motivo:"só restaram "+pr.est+" un. no estoque",parcial:1})}
 if(a&&a.p>0&&Math.abs((+pr.p||0)-a.p)>0.004)precos.push(nome+": de "+R(a.p)+" pra "+R(pr.p))});
 const quando=CART_RESTAUROU?new Date(CART_RESTAUROU).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"";
 const partes=[];
 if(Object.keys(cart).length)partes.push("🛒 Seu carrinho ficou salvo neste aparelho"+(quando?" ("+quando+")":"")+" e voltou — preço e estoque conferidos agora.");
 else if(fora.length)partes.push("🛒 Seu carrinho salvo foi conferido agora, mas nenhum item está disponível no momento.");
-if(fora.length)partes.push("Saiu do carrinho: "+fora.join(", ")+".");
+if(fora.length)partes.push("Saiu do carrinho: "+fora.join(", ")+". No carrinho eu mostro um substituto parecido pra trocar em 1 toque, se tiver.");
 if(reduzidos.length)partes.push("Quantidade ajustada: "+reduzidos.join(", ")+".");
 if(precos.length)partes.push("Preço mudou desde que você montou: "+precos.join(", ")+". O total já está com o preço de hoje.");
 CART_MSG=partes.join(" ");CART_SIG=null;persistirCarrinho()}
 function cartMsgBox(){return CART_MSG?`<div class="card" style="border-color:var(--pri)"><b style="font-size:calc(13.5px*var(--fs,1))">${esc(CART_MSG)}</b><br><button class="back" onclick="CART_MSG='';CART_RESTAUROU=0;render()">Entendi ✕</button></div>`:""}
-function limparCarrinho(){if(!Object.keys(cart).length)return;
+function limparCarrinho(){if(!Object.keys(cart).length&&!(D.substFora||[]).length)return;
 if(!confirm("Limpar o carrinho? Todos os itens saem e o carrinho salvo neste aparelho também é apagado."))return;
-cart={};cupom="";CART_RESTAUROU=0;CART_PENDENTE=false;
+cart={};cupom="";CART_RESTAUROU=0;CART_PENDENTE=false;D.substFora=[];substSalvar();
 CART_MSG="🗑️ Carrinho limpo. Monte um novo quando quiser — ele fica salvo neste aparelho até você fechar o pedido ou limpar de novo.";
 render()}
 function carrinhoSalvoHome(){const qtd=Object.values(cart).reduce((t,q)=>t+q,0);
@@ -1186,6 +1186,121 @@ ${s?`<div style="display:flex;gap:8px;align-items:center;margin-top:8px"><span s
 :`<p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin:6px 0 0">Se já tiver mais material da obra pra pedir, juntar agora pode zerar o frete — senão, tudo bem: o frete atual é ${R(i.freteAtual)}.</p>`}
 </div>`}
 // BARRA_FRETE_GRATIS_FIM
+
+// SUBSTITUTO_ESGOTADO_INICIO
+// Substituto pra item do carrinho que esgotou, pausou ou saiu do
+// catalogo: em vez de o cliente so perder o item, o carrinho mostra
+// um produto parecido da mesma categoria, em estoque (descontando o
+// que ja esta no carrinho), com a diferenca de preco por unidade e
+// no total da troca, e botao pra trocar em 1 toque. Vale nos dois
+// caminhos: item que ainda esta no carrinho e ficou indisponivel
+// com o app aberto (nesse caso o fechamento trava ate trocar,
+// reduzir ou tirar) e item do carrinho salvo que saiu ao reabrir
+// (fica guardado neste aparelho em D.substFora ate o cliente trocar
+// ou dispensar; nao vai pro servidor). Se so parte da quantidade
+// cabe no estoque, mantem o que cabe e sugere substituto so pra
+// falta. Parecido de verdade: mesma categoria, nome parecido e
+// preco na mesma faixa (sem palavra em comum, preco mais de 4x
+// maior ou menor nao entra -- rolo de la nao substitui tinta).
+// Sem parecido na categoria, so avisa e oferece tirar o
+// item. A troca confere estoque de novo na hora e nunca passa do
+// disponivel; o preco que vale e o do catalogo de hoje (com
+// promocao relampago, se tiver). Sem mexer no banco.
+const substNorm=v=>String(v||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+function substSanitizar(v){const agg=new Map();
+(Array.isArray(v)?v:[]).forEach(x=>{const id=x?+x.id:0,q=Math.min(9999,Math.max(0,Math.round(+(x||{}).q||0)));
+if(!Number.isInteger(id)||id<=0||!q)return;
+agg.set(id,{id,q,n:String(x.n||"Produto").slice(0,80),c:String(x.c||"").slice(0,60),e:String(x.e||"📦").slice(0,8),p:Math.max(0,Math.round((+x.p||0)*100)/100),motivo:String(x.motivo||"indisponível agora").slice(0,80),parcial:x.parcial?1:0,em:Math.max(0,+(x.em)||0)})});
+return[...agg.values()].slice(0,20)}
+D.substFora=substSanitizar(D.substFora);
+function substSalvar(){try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}}
+function registrarSubstFora(x){const l=substSanitizar(D.substFora).filter(y=>y.id!==x.id);
+l.push({...x,em:Date.now()});D.substFora=l.slice(-20);substSalvar()}
+const substTokens=n=>new Set(substNorm(n).split(/[^a-z0-9]+/).filter(w=>w.length>2&&!/^\d+$/.test(w)));
+function substSugestao(orig){
+const toks=substTokens(orig.n),cat=substNorm(orig.c);let melhor=null;
+(D.prods||[]).forEach(p=>{
+if(!p||!p.on||p.id===orig.id)return;
+const disp=(+p.est||0)-(cart[p.id]||0);if(disp<1)return;
+const mesmaCat=!!cat&&substNorm(p.c)===cat;
+const comuns=[...substTokens(p.n)].filter(w=>toks.has(w)).length;
+if(cat?!mesmaCat:comuns<1)return;
+const pu=Math.round(preco(p)*100)/100;if(!(pu>0))return;
+const qTroca=Math.min(orig.q,disp);
+const difUnit=Math.round((pu-(+orig.p||0))*100)/100;
+const razao=orig.p>0?Math.abs(Math.log(pu/orig.p)):1;
+if(comuns<1&&razao>Math.log(4))return;
+const score=comuns*10+(qTroca>=orig.q?5:0)-razao*4-(cart[p.id]?1:0);
+if(!melhor||score>melhor.score+0.001||(Math.abs(score-melhor.score)<=0.001&&Math.abs(difUnit)<Math.abs(melhor.difUnit)))
+melhor={p,qTroca,disp,precoUnit:pu,difUnit,difTotal:Math.round(difUnit*qTroca*100)/100,score}});
+return melhor}
+function substPendentes(){
+const vivos=items().filter(p=>!p.on||!(p.est>0)||cart[p.id]>p.est).map(p=>{
+const q=cart[p.id],parcial=!!(p.on&&p.est>0&&q>p.est);
+return{id:p.id,n:p.n,c:p.c,e:p.e||"📦",p:preco(p),q:parcial?q-p.est:q,qCart:q,parcial:parcial?1:0,
+motivo:!p.on?"fora de venda agora":!(p.est>0)?"esgotado agora":"só restam "+p.est+" un. no estoque",fora:0}});
+const idsVivos=new Set(vivos.map(x=>x.id));
+const fora=substSanitizar(D.substFora).filter(x=>!idsVivos.has(x.id)&&!cart[x.id]).map(x=>{
+const pr=D.prods.find(p=>p.id===x.id);
+return{...x,fora:1,voltou:!!(pr&&pr.on&&pr.est>0),precoHoje:pr?preco(pr):x.p}});
+return[...vivos,...fora]}
+function substDifTxt(s){
+if(Math.abs(s.difUnit)<=0.004)return"mesmo preço por unidade";
+const sinal=s.difUnit>0?"+":"−";
+return sinal+" "+R(Math.abs(s.difUnit))+" por unidade ("+sinal+" "+R(Math.abs(s.difTotal))+" em "+s.qTroca+" un.)"}
+function substCard(x){
+const s=x.voltou?null:substSugestao(x);
+const titulo=x.parcial?"Faltam "+x.q+" un. de "+esc(x.n):esc(x.n)+" ficou indisponível";
+return `<div class="card" style="border-color:var(--bad)">
+<b>⚠️ ${titulo}</b>
+<p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut);margin:4px 0 8px">${x.e||"📦"} ${x.q}× ${esc(x.n)} (${R(x.p)} cada) — ${esc(x.motivo)}.${x.fora&&!x.parcial?" Ele saiu do carrinho pra não travar seu pedido.":""}${x.fora&&x.parcial?" O que cabia no estoque continua no carrinho.":""}${!x.fora?" Troque, reduza ou tire pra conseguir fechar o pedido.":""}</p>
+${x.voltou?`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="flex:1;font-size:calc(13px*var(--fs,1))">🎉 Ele voltou ao estoque por <b>${R(x.precoHoje)}</b> cada.</span><button class="add" style="width:auto;padding:0 14px;font-size:calc(13px*var(--fs,1));white-space:nowrap" onclick="voltarSubst(${x.id})">+ Pôr de volta</button><button class="chip" onclick="removerSubst(${x.id},1)">Dispensar</button></div>`
+:s?`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:180px;font-size:calc(13px*var(--fs,1))">🔄 Substituto parecido${x.c?" da categoria "+esc(x.c):""}:<br>${s.p.e||"📦"} <b>${s.qTroca}× ${esc(s.p.n)}</b><br><small style="color:var(--mut)">${R(s.precoUnit)} cada · ${substDifTxt(s)}${s.qTroca<x.q?" · só cabem "+s.qTroca+" das "+x.q+" un. no estoque dele":""}${cart[s.p.id]?" · já tem "+cart[s.p.id]+" no carrinho, soma junto":""}</small></span><button class="add" style="width:auto;padding:0 14px;font-size:calc(13px*var(--fs,1));white-space:nowrap" onclick="trocarSubst(${x.id},${s.p.id},${x.fora?1:0})">🔄 Trocar</button></div>
+<div style="margin-top:8px"><button class="chip" onclick="removerSubst(${x.id},${x.fora?1:0})">${x.fora?"Não quero substituto":x.parcial?"Reduzir pra "+(x.qCart-x.q)+" un.":"Tirar do carrinho"}</button></div>`
+:`<p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut);margin:0 0 8px">Não achei um substituto parecido em estoque${x.c?" na categoria "+esc(x.c):""} agora. Você pode esperar voltar, escolher outro produto na loja ou ${x.fora?"dispensar este aviso":"tirar o item do carrinho"}.</p>
+<button class="chip" onclick="removerSubst(${x.id},${x.fora?1:0})">${x.fora?"Entendi, dispensar":x.parcial?"Reduzir pra "+(x.qCart-x.q)+" un.":"Tirar do carrinho"}</button>`}
+</div>`}
+function substBox(soVivos){
+const l=substPendentes().filter(x=>!soVivos||!x.fora);
+return l.map(substCard).join("")}
+function trocarSubst(origId,novoId,fora){
+const pend=substPendentes().find(x=>x.id===origId&&!!x.fora===!!fora);
+const novo=D.prods.find(p=>p.id===novoId);
+if(!pend||!novo||!novo.on||!(novo.est>0)){CART_MSG="⚠️ Esse substituto também ficou indisponível agora. Confira o carrinho de novo.";render();return}
+const disp=(+novo.est||0)-(cart[novoId]||0),q=Math.min(pend.q,disp);
+if(q<1){CART_MSG="⚠️ Não sobrou estoque de "+novo.n+" pra trocar agora.";render();return}
+if(fora)D.substFora=substSanitizar(D.substFora).filter(x=>x.id!==origId);
+else if(pend.parcial)cart[origId]=pend.qCart-pend.q;
+else delete cart[origId];
+cart[novoId]=(cart[novoId]||0)+q;
+substSalvar();
+CART_MSG="🔄 Troquei "+q+"× "+pend.n+" por "+q+"× "+novo.n+" ("+R(preco(novo))+" cada)"+(q<pend.q?". Só couberam "+q+" das "+pend.q+" un. no estoque do substituto":"")+". Confira o total antes de fechar.";
+render()}
+function voltarSubst(id){
+const x=substSanitizar(D.substFora).find(y=>y.id===id),p=D.prods.find(y=>y.id===id);
+if(!x||!p||!p.on||!(p.est>0)){render();return}
+const q=Math.min(x.q,(+p.est||0)-(cart[id]||0));
+D.substFora=substSanitizar(D.substFora).filter(y=>y.id!==id);
+if(q>0)cart[id]=(cart[id]||0)+q;
+substSalvar();
+CART_MSG=q>0?"🛒 "+q+"× "+p.n+" de volta no carrinho, pelo preço de hoje ("+R(preco(p))+" cada).":"⚠️ "+p.n+" já está no limite do estoque no seu carrinho.";
+render()}
+function removerSubst(id,fora){
+if(fora){const x=substSanitizar(D.substFora).find(y=>y.id===id);
+D.substFora=substSanitizar(D.substFora).filter(y=>y.id!==id);substSalvar();
+CART_MSG="👍 Sem substituto pra "+(x?x.n:"esse item")+". O resto do carrinho continua igual."}
+else{const p=D.prods.find(y=>y.id===id),pend=substPendentes().find(x=>x.id===id&&!x.fora);
+if(pend&&pend.parcial)cart[id]=pend.qCart-pend.q;else delete cart[id];
+CART_MSG="🗑️ "+(p?p.n:"Item")+(pend&&pend.parcial?" reduzido pra "+cart[id]+" un., que é o estoque de hoje.":" saiu do carrinho.")}
+render()}
+function substAssistente(){
+const l=substPendentes();
+if(!l.length)return"Se um item do seu carrinho esgotar, pausar ou sair do catálogo, eu mostro no carrinho um substituto parecido da mesma categoria, em estoque, com a diferença de preço e um botão 🔄 Trocar pra resolver em 1 toque 🔄 Se não tiver parecido, eu só aviso e você tira o item ou espera voltar. Agora nenhum item do seu carrinho está indisponível 👍";
+return l.map(x=>{
+if(x.voltou)return"🎉 "+x.n+" voltou ao estoque ("+R(x.precoHoje)+" cada) — no carrinho tem o botão + Pôr de volta.";
+const s=substSugestao(x);
+return"⚠️ "+x.q+"× "+x.n+" — "+x.motivo+"."+(s?" Substituto parecido: "+s.qTroca+"× "+s.p.n+" por "+R(s.precoUnit)+" cada ("+substDifTxt(s)+"). No carrinho, toca em 🔄 Trocar que eu resolvo em 1 toque.":" Não achei substituto parecido em estoque"+(x.c?" na categoria "+x.c:"")+" agora — dá pra tirar o item no carrinho ou esperar voltar.")}).join("\n")}
+// SUBSTITUTO_ESGOTADO_FIM
 
 // Capacidade por janela de agendamento: o dono define em Ajustes quantos
 // pedidos aceita por janela (manha 8h-12h / tarde 13h-18h, hoje e amanha;
@@ -2765,7 +2880,7 @@ ${rel.length?`<h2 style="margin-top:22px">Quem compra também leva</h2><div clas
 </section>`}
 function addProd(id){const p=D.prods.find(x=>x.id===id);if(!p||!p.on||p.est<=0)return;cart[id]=Math.min((cart[id]||0)+QPROD,p.est);go("cart")}
 function itemRow(p){const q=cart[p.id],d=ataDescItem(p,q);
-return `<div class="card f">${ico(p)}<div class="g"><b>${p.n}</b>${emPromo(p)?` <span class="tag bad">⚡ −${relCfg().pct}%</span>`:""}${d?` <span class="tag ok">📦 atacado −${ataPct(p)}%</span>`:""}<div class="pr">${R(preco(p)*q-d)} <small>${d?`<span class="old">${R(preco(p))}</span> ${R(p.ap)} un. (atacado)`:emPromo(p)?`<span class="old">${R(p.p)}</span> ${R(preco(p))} un.`:`${R(preco(p))} un.`}</small></div>${ataOk(p)&&!d?`<p style="font-size:calc(12px*var(--fs,1));color:var(--ok);font-weight:750;margin-top:3px">📦 Faltam ${p.aq-q} un. pro preço de atacado (${R(p.ap)} cada)${p.est>=p.aq?` <button class="back" style="margin:0;color:var(--ok)" onclick="completarAta(${p.id})">completar ›</button>`:""}</p>`:""}</div>${step(p)}</div>`}
+return `<div class="card f">${ico(p)}<div class="g"><b>${p.n}</b>${!p.on?` <span class="tag bad">fora de venda</span>`:!(p.est>0)?` <span class="tag bad">esgotado</span>`:q>p.est?` <span class="tag bad">só restam ${p.est}</span>`:""}${emPromo(p)?` <span class="tag bad">⚡ −${relCfg().pct}%</span>`:""}${d?` <span class="tag ok">📦 atacado −${ataPct(p)}%</span>`:""}<div class="pr">${R(preco(p)*q-d)} <small>${d?`<span class="old">${R(preco(p))}</span> ${R(p.ap)} un. (atacado)`:emPromo(p)?`<span class="old">${R(p.p)}</span> ${R(preco(p))} un.`:`${R(preco(p))} un.`}</small></div>${ataOk(p)&&!d?`<p style="font-size:calc(12px*var(--fs,1));color:var(--ok);font-weight:750;margin-top:3px">📦 Faltam ${p.aq-q} un. pro preço de atacado (${R(p.ap)} cada)${p.est>=p.aq?` <button class="back" style="margin:0;color:var(--ok)" onclick="completarAta(${p.id})">completar ›</button>`:""}</p>`:""}</div>${step(p)}</div>`}
 
 const norm=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
 const saveHist=()=>{try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}};
@@ -2808,8 +2923,8 @@ else l=[...l].sort((a,b)=>seloScore(b)-seloScore(a)||Math.max(b.voltou||0,b.cria
 l=[...l].sort((a,b)=>(a.est<=0)-(b.est<=0));
 return `<section>${linkAvisoHome()}${carrinhoSalvoHome()}${indPremioCard("home")}${indHome()}${avisoFechada()}${avisosHome()}${favQuedasHome()}${cmpBar()}${flashBanner()}${kitsHome()}${ui().showPromo?`<div class="promo">${ui().promo}<small>${ui().promo2||"Frete grátis acima de "+R(GRATIS)+" · ou retire na loja sem pagar frete"}${minimoEntrega()>0?"<br>🚚 Entrega a partir de "+R(minimoEntrega())+" de mercadoria · retirada sem mínimo":""}${D.aval?"<br>⭐ "+D.aval.m.toFixed(1).replace(".",",")+" · "+D.aval.q+(D.aval.q>1?" avaliações de clientes":" avaliação de cliente"):""}</small></div>`:""}
 ${repetirHome()}${listasHome()}${fidCfg().ativo?`<div class="card"><b>🏆 Fidelidade Obra Go</b><p style="font-size:calc(12.5px*var(--fs,1));color:var(--mut);margin-top:4px">Cada ${R(fidCfg().ganho)} em compra = 1 ponto · ${fidCfg().resgate} pontos = ${R(fidCfg().valor)} de desconto. Veja seu saldo na aba Conta.</p></div>`:""}${ui().showIA?`<button class="ia" onclick="go('ia')"><span class="ic">🤖</span><span><b>Assistente de obra</b><small>Pergunte qualquer coisa e monte sua lista de material</small></span><span class="go">›</span></button>`:""}${ui().showCalc?calc():""}<div class="chips">${cs.map(c=>`<button class="chip ${cat===c?"on":""}" onclick="cat='${c}';render()">${c}${c==="❤️ Favoritos"&&D.favQuedas&&D.favQuedas.length?" 📉"+D.favQuedas.length:c==="🔥 Mais vendidos"?" · "+qTop:c==="✨ Novos"?" · "+qNovos:c==="🔄 Voltou"?" · "+qVoltou:""}</button>`).join("")}</div><select onchange="ord=this.value;render()" style="margin-bottom:12px"><option value="dest" ${ord==="dest"?"selected":""}>Ordenar: em destaque</option><option value="menor" ${ord==="menor"?"selected":""}>Menor preço</option><option value="maior" ${ord==="maior"?"selected":""}>Maior preço</option><option value="nome" ${ord==="nome"?"selected":""}>Nome (A-Z)</option></select>${t?"":`<h2>${cat==="Todos"?"Em destaque":cat}</h2>`}${l.length?`<div class="grid">${l.map(item).join("")}</div>`:(cat==="❤️ Favoritos"?'<div class="empty"><div class="ei">🤍</div>Toque no coração de um produto para guardar ele aqui</div>':(cat==="🔥 Mais vendidos"||cat==="✨ Novos"||cat==="🔄 Voltou")?`<div class="empty"><div class="ei">${cat==="🔥 Mais vendidos"?"🔥":cat==="✨ Novos"?"✨":"🔄"}</div>${cat==="🔥 Mais vendidos"?"Nenhum mais vendido nos últimos "+TOP_DIAS+" dias ainda":cat==="✨ Novos"?"Nenhuma novidade nos últimos "+NOVO_DIAS+" dias":"Nada voltou ao estoque nos últimos "+VOLTOU_DIAS+" dias"}${bruto?' para “'+esc(bruto)+'”':""}<br><button class="cta s" style="max-width:260px;margin:14px auto 0" onclick="cat='Todos';render()">Ver todos os produtos</button></div>`:`<div class="empty"><div class="ei">🔍</div>Nenhum produto encontrado${bruto?' para “'+esc(bruto)+'”':""}<br><button class="cta s" style="max-width:260px;margin:14px auto 0" onclick="limparBusca()">Limpar busca</button></div>`)}</section>`}
-function cartV(){const it=items();if(!it.length)return `<section>${cartMsgBox()}<div class="empty"><div class="ei">🛒</div><p>Seu carrinho está vazio</p></div>${listasHome()}<div class="safe">📋 Dica: monte o carrinho e salve como lista da obra (ex.: "Fundação", "Banheiro") pra comprar tudo de novo em 1 toque. Suas listas ficam na aba Conta.</div></section>`;
-return `<section><h2>Seu carrinho</h2>${cartMsgBox()}${REP_MSG?`<div class="card" style="border-color:var(--ok)"><b style="font-size:calc(13.5px*var(--fs,1))">${esc(REP_MSG)}</b><br><button class="back" onclick="REP_MSG='';render()">Entendi ✕</button></div>`:""}${it.map(itemRow).join("")}<div class="card"><div class="row"><span>Subtotal</span><b>${R(sub())}</b></div>${relDescTotal()>0?`<div class="row" style="color:var(--ok)"><span>⚡ Promoção relâmpago (já no subtotal)</span><b>− ${R(relDescTotal())}</b></div><p style="font-size:calc(12px*var(--fs,1));color:var(--mut)">⏳ Termina em <span data-cd>${fmtCd(relCfg().fim-Date.now())}</span> — feche o pedido antes pra garantir o preço.</p>`:""}${kitLinhasCart()}${ataLinhasCart()}${freteGratisBox("cart")}${minimoBox()}</div>${sugg()}<div class="card"><input placeholder="Cupom de desconto (ex.: OBRA10)" value="${cupom}" onchange="cupom=this.value.trim().toUpperCase();render()" style="margin:0">${cupom?(CUP[cupom]?`<p style="font-size:calc(12px*var(--fs,1));color:var(--ok);margin-top:6px">Cupom aplicado: ${CUP[cupom]*100}% de desconto</p>`:`<p style="font-size:calc(12px*var(--fs,1));color:var(--bad);margin-top:6px">Cupom inválido</p>`):""}</div>${listaCartCard()}${linkCarrinhoCard()}<button class="cta" onclick="go('checkout')">Continuar</button><button class="cta s" onclick="abrirOrcamento()">🧾 Orçamento em PDF (pra empresa/condomínio)</button><a class="cta w" target="_blank" rel="noopener" href="${orcWa()}">📤 Compartilhar orçamento no WhatsApp</a><button class="cta" style="background:var(--card);color:var(--bad);border:1.5px solid var(--bad);box-shadow:none" onclick="limparCarrinho()">🗑️ Limpar carrinho</button><p style="font-size:calc(12px*var(--fs,1));color:var(--mut);text-align:center;margin-top:2px">💾 O carrinho fica salvo neste aparelho: pode fechar e voltar depois que os itens continuam aqui, com preço e estoque conferidos ao reabrir.</p></section>`}
+function cartV(){const it=items();if(!it.length)return `<section>${cartMsgBox()}${substBox()}<div class="empty"><div class="ei">🛒</div><p>Seu carrinho está vazio</p></div>${listasHome()}<div class="safe">📋 Dica: monte o carrinho e salve como lista da obra (ex.: "Fundação", "Banheiro") pra comprar tudo de novo em 1 toque. Suas listas ficam na aba Conta.</div></section>`;
+return `<section><h2>Seu carrinho</h2>${cartMsgBox()}${substBox()}${REP_MSG?`<div class="card" style="border-color:var(--ok)"><b style="font-size:calc(13.5px*var(--fs,1))">${esc(REP_MSG)}</b><br><button class="back" onclick="REP_MSG='';render()">Entendi ✕</button></div>`:""}${it.map(itemRow).join("")}<div class="card"><div class="row"><span>Subtotal</span><b>${R(sub())}</b></div>${relDescTotal()>0?`<div class="row" style="color:var(--ok)"><span>⚡ Promoção relâmpago (já no subtotal)</span><b>− ${R(relDescTotal())}</b></div><p style="font-size:calc(12px*var(--fs,1));color:var(--mut)">⏳ Termina em <span data-cd>${fmtCd(relCfg().fim-Date.now())}</span> — feche o pedido antes pra garantir o preço.</p>`:""}${kitLinhasCart()}${ataLinhasCart()}${freteGratisBox("cart")}${minimoBox()}</div>${sugg()}<div class="card"><input placeholder="Cupom de desconto (ex.: OBRA10)" value="${cupom}" onchange="cupom=this.value.trim().toUpperCase();render()" style="margin:0">${cupom?(CUP[cupom]?`<p style="font-size:calc(12px*var(--fs,1));color:var(--ok);margin-top:6px">Cupom aplicado: ${CUP[cupom]*100}% de desconto</p>`:`<p style="font-size:calc(12px*var(--fs,1));color:var(--bad);margin-top:6px">Cupom inválido</p>`):""}</div>${listaCartCard()}${linkCarrinhoCard()}<button class="cta" onclick="go('checkout')">Continuar</button><button class="cta s" onclick="abrirOrcamento()">🧾 Orçamento em PDF (pra empresa/condomínio)</button><a class="cta w" target="_blank" rel="noopener" href="${orcWa()}">📤 Compartilhar orçamento no WhatsApp</a><button class="cta" style="background:var(--card);color:var(--bad);border:1.5px solid var(--bad);box-shadow:none" onclick="limparCarrinho()">🗑️ Limpar carrinho</button><p style="font-size:calc(12px*var(--fs,1));color:var(--mut);text-align:center;margin-top:2px">💾 O carrinho fica salvo neste aparelho: pode fechar e voltar depois que os itens continuam aqui, com preço e estoque conferidos ao reabrir.</p></section>`}
 function opt(k,ic,t,s,cur,fn){return `<button class="opt ${cur===k?"on":""}" onclick="${fn}('${k}')"><span style="font-size:calc(22px*var(--fs,1))">${ic}</span><span><b>${t}</b><small>${s}</small></span></button>`}
 const setM=k=>{modo=k;render()},setP=k=>{pay=k;render()};
 // Instrucao de entrega no pedido: no fechamento (so entrega) o cliente
@@ -2829,7 +2944,7 @@ function instrBox(o){const t=instrDe(o);if(!t)return "";
 return `<div style="border:1.5px solid var(--pri);border-radius:12px;padding:8px 10px;margin-top:8px;font-size:calc(13px*var(--fs,1))">📌 <b>Instrução de entrega:</b> ${esc(t)}</div>`}
 
 function checkout(){const c=D.cli,e=modo==="entrega";if(capJanelaAtiva())loadJanelas(false);
-return `<section><button class="back" onclick="go('cart')">← Voltar</button><h2>Finalizar pedido</h2>${avisoFechada()}
+return `<section><button class="back" onclick="go('cart')">← Voltar</button><h2>Finalizar pedido</h2>${avisoFechada()}${substBox(true)}
 <div class="chips">${[["entrega","🚚 Entrega"],["retirada","🏪 Retirar na loja"]].map(x=>`<button class="chip ${modo===x[0]?"on":""}" onclick="setM('${x[0]}')">${x[1]}</button>`).join("")}</div>
 ${e&&minimoEntrega()>0?(faltaMinimo()>0.004?`<div class="err">🚚 Pra entregar, o pedido precisa ter pelo menos <b>${R(minimoEntrega())}</b> de mercadoria (sem o frete). O seu está em <b>${R(valorMercadoria())}</b> — faltam <b>${R(faltaMinimo())}</b>.<button class="cta s" onclick="go('home')">🛒 Adicionar mais material</button><button class="cta" style="background:var(--card);color:var(--tx);border:1.5px solid var(--bd);box-shadow:none" onclick="setM('retirada')">🏪 Retirar na loja (sem mínimo)</button></div>`:`<div class="safe">✅ Mínimo pra entrega atingido: ${R(valorMercadoria())} de mercadoria (mínimo ${R(minimoEntrega())}).</div>`):""}
 <input placeholder="Seu nome" value="${c.nome}" oninput="D.cli.nome=this.value"><input placeholder="WhatsApp (92) 99999-0000" inputmode="tel" value="${c.tel}" oninput="D.cli.tel=this.value" onchange="fidBuscar(true);credBuscar(true);indConferir(true)">
@@ -2839,7 +2954,7 @@ ${e?`${enderecosCheckout()}<select onchange="bairro=+this.value;render()">${D.cf
 ${pay==="card"&&!SB.on?`<input placeholder="Número do cartão" inputmode="numeric"><div style="display:flex;gap:8px"><input placeholder="Validade"><input placeholder="CVV"></div>`:""}
 ${fidCard()}${credCard()}${indCheckout()}${freteGratisBox("checkout")}<div class="card" style="margin-top:8px"><div class="row"><span>Subtotal</span><span>${R(sub())}</span></div>${relDescTotal()>0?`<div class="row" style="color:var(--ok)"><span>⚡ Promoção relâmpago (já no subtotal)</span><span>− ${R(relDescTotal())}</span></div>`:""}${kitLinhasCart()}${ataLinhasCart()}<div class="row"><span>${e?"Entrega"+(freteGeoOk()?" ("+fmtKm(FRETE_GEO.km)+")":""):"Retirada"}</span><span>${frete()?R(frete()):"Grátis"}</span></div>${disc()-kitDescTotal()-ataDescTotal()>0.004?`<div class="row" style="color:var(--ok)"><span>Descontos${pay==="pix"?" (Pix":""}${cupom&&CUP[cupom]?(pay==="pix"?" + ":" (")+"cupom":""}${fidDesc()?(pay==="pix"||(cupom&&CUP[cupom])?" + ":" (")+"fidelidade 🏆":""}${indDesc()?(pay==="pix"||(cupom&&CUP[cupom])||fidDesc()?" + ":" (")+"indicação 🤝":""}${pay==="pix"||(cupom&&CUP[cupom])||fidDesc()||indDesc()?")":""}</span><span>− ${R(disc()-kitDescTotal()-ataDescTotal())}</span></div>`:""}${credDesc()?`<div class="row" style="color:var(--ok)"><span>💳 Crédito da loja</span><span>− ${R(credDesc())}</span></div>`:""}<div class="row tot"><span>Total</span><span>${R(total())}</span></div></div>
 ${err?`<div class="err">${err}</div>`:""}${janBloqueada(agenda)?`<button class="cta" style="background:var(--mut);box-shadow:none" onclick="valid();render()">🚫 ${agenda} está indisponível — escolhe outra janela</button>`:janEncerrada(agenda)?`<button class="cta" style="background:var(--mut);box-shadow:none" onclick="valid();render()">⏰ ${agenda} encerrou às ${corteTxt(janCorte(agenda))} — escolhe outra janela</button>`:janCheia(agenda)?`<button class="cta" style="background:var(--mut);box-shadow:none" onclick="valid();render()">${janCheiaMotivo(agenda)==="total"?"🗓️ "+agenda+" está cheia — escolhe outra janela":capModoIcone(modo)+" Sem vaga pra "+modo+" em "+agenda+(janOutroModoLivre(agenda)?" — outra janela ou "+(modo==="entrega"?"retirar na loja 🏪":"entrega 🚚"):" — escolhe outra janela")}</button>`:e&&faltaMinimo()>0.004?`<button class="cta" style="background:var(--mut);box-shadow:none" onclick="valid();render()">🚚 Faltam ${R(faltaMinimo())} pro mínimo de entrega</button>`:`<button class="cta" onclick="${total()<=0?"place()":pay==="pix"?"toPix()":"place()"}">${total()<=0?"Confirmar pedido pago com crédito 🎉 · ":pay==="pix"?"Gerar Pix · ":"Confirmar pedido · "}${R(total())}</button>`}</section>`}
-function valid(){const c=D.cli;const _bloq=janBloqueio(agenda);if(_bloq){err="🚫 A janela "+agenda+" está indisponível"+(_bloq.motivo?" — "+_bloq.motivo:"")+". Escolhe outra janela pra fechar o pedido.";return false}if(janEncerrada(agenda)){err="⏰ A janela "+agenda+" já encerrou — pedidos pra ela eram só até "+corteTxt(janCorte(agenda))+" (horário de Manaus). Escolhe outra janela pra fechar o pedido.";return false}if(janCheia(agenda)){const _mot=janCheiaMotivo(agenda);err=_mot==="total"?"🗓️ A janela "+agenda+" já está cheia ("+janOcup(agenda)+" de "+capLimite(agenda)+" pedidos"+capJanNota(agenda)+"). Escolhe outra janela pra fechar o pedido.":capModoIcone(modo)+" As vagas de "+modo+" de "+agenda+" já encheram ("+janOcup(agenda,modo)+" de "+capModoLimite(agenda,modo)+" "+(modo==="entrega"?"entregas":"retiradas")+"). "+(janOutroModoLivre(agenda)?"Nessa mesma janela ainda dá pra "+(modo==="entrega"?"retirar na loja 🏪":"pedir entrega 🚚")+", ou escolhe outra janela pra "+modo+".":"Escolhe outra janela pra fechar o pedido.");return false}if(modo==="entrega"&&faltaMinimo()>0.004){err="🚚 Pra entregar, faltam "+R(faltaMinimo())+" pra atingir o mínimo de "+R(minimoEntrega())+" de mercadoria (sem o frete). Adicione mais material ou escolha retirar na loja, que não tem mínimo.";return false}if(!c.nome.trim()||!c.tel.trim()||(modo==="entrega"&&!c.end.trim())){err="Preencha nome, WhatsApp"+(modo==="entrega"?" e endereço":"")+".";return false}err="";return true}
+function valid(){const _subst=substPendentes().filter(x=>!x.fora);if(_subst.length){err="⚠️ "+_subst.map(x=>x.n+" ("+x.motivo+")").join(", ")+". Volta no carrinho pra trocar pelo substituto, reduzir ou tirar antes de fechar.";return false}const c=D.cli;const _bloq=janBloqueio(agenda);if(_bloq){err="🚫 A janela "+agenda+" está indisponível"+(_bloq.motivo?" — "+_bloq.motivo:"")+". Escolhe outra janela pra fechar o pedido.";return false}if(janEncerrada(agenda)){err="⏰ A janela "+agenda+" já encerrou — pedidos pra ela eram só até "+corteTxt(janCorte(agenda))+" (horário de Manaus). Escolhe outra janela pra fechar o pedido.";return false}if(janCheia(agenda)){const _mot=janCheiaMotivo(agenda);err=_mot==="total"?"🗓️ A janela "+agenda+" já está cheia ("+janOcup(agenda)+" de "+capLimite(agenda)+" pedidos"+capJanNota(agenda)+"). Escolhe outra janela pra fechar o pedido.":capModoIcone(modo)+" As vagas de "+modo+" de "+agenda+" já encheram ("+janOcup(agenda,modo)+" de "+capModoLimite(agenda,modo)+" "+(modo==="entrega"?"entregas":"retiradas")+"). "+(janOutroModoLivre(agenda)?"Nessa mesma janela ainda dá pra "+(modo==="entrega"?"retirar na loja 🏪":"pedir entrega 🚚")+", ou escolhe outra janela pra "+modo+".":"Escolhe outra janela pra fechar o pedido.");return false}if(modo==="entrega"&&faltaMinimo()>0.004){err="🚚 Pra entregar, faltam "+R(faltaMinimo())+" pra atingir o mínimo de "+R(minimoEntrega())+" de mercadoria (sem o frete). Adicione mais material ou escolha retirar na loja, que não tem mínimo.";return false}if(!c.nome.trim()||!c.tel.trim()||(modo==="entrega"&&!c.end.trim())){err="Preencha nome, WhatsApp"+(modo==="entrega"?" e endereço":"")+".";return false}err="";return true}
 function toPix(){if(!valid()){render();return}go("pix")}
 function qr(){let s=7,c="";for(let y=0;y<21;y++)for(let x=0;x<21;x++){s=(s*1103515245+12345)&0x7fffffff;const f=(x<7&&y<7)||(x>13&&y<7)||(x<7&&y>13);if(f?(x%6==0||y%6==0||(x>1&&x<5&&y>1&&y<5)||(x>15&&x<19&&y>1&&y<5)||(y>15&&y<19&&x>1&&x<5)):(s>>16)%2)c+=`<rect x="${x}" y="${y}" width="1" height="1"/>`}
 return `<svg viewBox="-1 -1 23 23" width="190" style="background:#fff;border-radius:10px;padding:6px"><g fill="#111">${c}</g></svg>`}
@@ -2848,7 +2963,7 @@ function place(){if(!valid()){go("checkout");return}
 const it=items().map(p=>({id:p.id,n:p.n,q:cart[p.id],p:preco(p)}));
 const o={n:D.next++,ag:agenda,cup:CUP[cupom]?cupom:"",cli:D.cli.nome,tel:D.cli.tel,end:modo==="entrega"?D.cli.end.trim()+((D.cli.ref||"").trim()?" · "+D.cli.ref.trim():"")+" ("+D.cfg.bairros[bairro].n+(freteGeoOk()?" · "+fmtKm(FRETE_GEO.km):"")+")":"",instr:modo==="entrega"?instrNorm(D.cli.instr):"",it,modo,pay,frete:frete(),km:freteGeoOk()?+FRETE_GEO.km.toFixed(1):null,total:total(),fidUsados:fidDesc()?fidCfg().resgate:0,fidDesc:fidDesc(),credUsado:credDesc(),fidGanhos:fidGanha(total()),relDesc:Math.round(relDescTotal()*100)/100,relPct:relDescTotal()>0?relCfg().pct:0,kitDesc:kitDescTotal(),kits:kitAnalise().aplicados,ataDesc:ataDescTotal(),ata:ataAnalise().aplicados,indCodigo:indDesc()>0?indRecebido():"",indDesc:indDesc(),st:0,canc:0,cancMotivo:"",mine:1,stT:Date.now(),t:Date.now(),d:new Date().toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})};
 if(modo==="entrega")guardarEndereco(END_ROT,D.cli.end,(D.cfg.bairros[bairro]||{}).n||"",D.cli.ref,false);END_ROT="";END_MSG="";
-it.forEach(x=>D.prods.find(p=>p.id===x.id).est-=x.q);D.orders.unshift(o);if(o.fidUsados){if(SB.on&&FID.pontos!=null)FID.pontos=Math.max(0,FID.pontos-o.fidUsados);else D.fidPontos=Math.max(0,(D.fidPontos||0)-o.fidUsados)}FID.usar=false;if(o.credUsado&&CRED.saldo!=null)CRED.saldo=Math.max(0,Math.round((CRED.saldo-o.credUsado)*100)/100);CRED.usar=false;CRED.valor="";if(!SB.on&&o.indDesc){D.indicacaoRecebida=null;IND_CONF={chave:"",dados:null,buscando:""}}cart={};FRETE_GEO=null;FRETE_MSG="";save();try{askNotif()}catch(e){}go("orders")}
+it.forEach(x=>D.prods.find(p=>p.id===x.id).est-=x.q);D.orders.unshift(o);if(o.fidUsados){if(SB.on&&FID.pontos!=null)FID.pontos=Math.max(0,FID.pontos-o.fidUsados);else D.fidPontos=Math.max(0,(D.fidPontos||0)-o.fidUsados)}FID.usar=false;if(o.credUsado&&CRED.saldo!=null)CRED.saldo=Math.max(0,Math.round((CRED.saldo-o.credUsado)*100)/100);CRED.usar=false;CRED.valor="";D.substFora=[];if(!SB.on&&o.indDesc){D.indicacaoRecebida=null;IND_CONF={chave:"",dados:null,buscando:""}}cart={};FRETE_GEO=null;FRETE_MSG="";save();try{askNotif()}catch(e){}go("orders")}
 function ordersV(){const l=D.orders.filter(o=>o.mine);if(!l.length)return '<div class="empty"><div class="ei">📦</div><p>Você ainda não fez pedidos</p></div>';
 const pl={pix:"Pix pago ✓",card:"Cartão",cash:"Pagar na entrega/retirada"};
 return `<section><h2>Meus pedidos</h2>${LST_MSG?`<div class="card" style="border-color:var(--ok)"><b style="font-size:calc(13.5px*var(--fs,1))">${esc(LST_MSG)}</b><br><button class="back" onclick="go('conta')">Ver minhas listas na aba Conta ›</button></div>`:""}${SOLDEV_MSG?`<div class="card" style="border-color:var(--pri)"><b style="font-size:calc(13.5px*var(--fs,1))">${esc(SOLDEV_MSG)}</b></div>`:""}<div class="safe">📲 Toque em "Enviar pedido para a loja no WhatsApp" para a loja receber seu pedido na hora.</div>${l.map(o=>`<div class="card" ${cancelado(o)?'style="border-color:var(--bad);opacity:.92"':""}><div class="row"><b>Pedido #${o.n}</b><b>${R(o.total)}</b></div><p style="font-size:calc(12px*var(--fs,1));color:var(--mut)">${o.it.map(x=>x.q+"× "+x.n).join(", ")}</p>${cancBox(o,"cliente")}${instrBox(o)}${compBox(o,"cliente")}${devBox(o,"cliente")}${solDevBox(o)}<span class="tag ${cancelado(o)?"bad":""}">${cancelado(o)?"❌ Cancelado":SB.on&&o.pay==="pix"&&!o.pago?"⏳ Aguardando Pix":pl[o.pay]}</span>${o.modo==="entrega"&&o.frete!=null?` <span class="tag">🚚 Frete ${o.frete?R(o.frete):"grátis"}${o.km!=null?" · "+fmtKm(o.km):""}</span>`:""}${cancelado(o)?"":`<div class="tl" style="margin-top:8px">${SEQ[o.modo].map((s,i)=>`<div class="${i<=o.st?"d":""}"><i></i>${s}</div>`).join("")}</div>`}${o.relDesc?` <span class="tag bad">⚡ Relâmpago −${R(o.relDesc)}</span>`:""}${o.kitDesc?` <span class="tag ok">🧰 Kit −${R(o.kitDesc)}</span>`:""}${o.ataDesc?` <span class="tag ok">📦 Atacado −${R(o.ataDesc)}</span>`:""}${o.fidUsados?` <span class="tag ok">🏆 ${cancelado(o)?o.fidUsados+" pontos devolvidos":"Usou "+o.fidUsados+" pontos (−"+R(o.fidDesc||0)+")"}</span>`:""}${o.credUsado?` <span class="tag ok">💳 ${cancelado(o)?"Crédito de "+R(o.credUsado)+" devolvido":"Crédito da loja −"+R(o.credUsado)}</span>`:""}${o.indDesc&&!cancelado(o)?` <span class="tag ok">🤝 Indicação de amigo −${R(o.indDesc)}</span>`:""}${o.fidGanhos&&!cancelado(o)?` <span class="tag">⭐ +${o.fidGanhos} pontos${o.st>=3?" creditados":" quando entregar"}</span>`:""}${o.ag&&!cancelado(o)?`<p style="font-size:calc(12px*var(--fs,1));color:var(--mut);margin-top:6px">🗓️ ${o.modo==="entrega"?"Entrega":"Retirada"}: <b>${o.ag}</b></p>`:""}${o.modo==="entrega"&&o.st<3&&!cancelado(o)?`<button class="cta" onclick="TRK=${o.n};go('track')">🗺️ Acompanhar no mapa</button>`:""}${o.st>=3&&!cancelado(o)?(o.aval?`<p style="font-size:calc(13px*var(--fs,1));margin-top:8px">⭐ Você avaliou a entrega com ${o.aval} de 5. Obrigado!</p>`:avalUI(o))+avalProdUI(o)+indConviteCard(o,"pedidos"):""}${o.fail?'<div class="err">⚠️ Não conseguimos registrar na loja. Toque em Enviar pedido pelo WhatsApp abaixo.</div>':""}<a class="cta w" target="_blank" rel="noopener" href="${cancelado(o)?"https://wa.me/"+ZAP+"?text="+encodeURIComponent("Olá! Sobre meu pedido #"+o.n+" cancelado: "+cancMotivo(o)):wa(o)}">${cancelado(o)?"💬 Falar com a loja no WhatsApp":"📲 Enviar pedido para a loja no WhatsApp"}</a><button class="cta" onclick="abrirRecibo(${o.n},'orders')">🧾 Ver e compartilhar recibo</button><button class="cta s" onclick="abrirRepetir(${o.n})">🔁 Comprar de novo</button><button class="cta" style="background:var(--card);color:var(--tx);border:1.5px solid var(--bd);box-shadow:none" onclick="salvarPedidoLista(${o.n})">📋 Salvar como lista da obra</button>${SB.on&&o.rid?chatUI(o,"cliente"):""}</div>`).join("")}</section>`}
@@ -16721,6 +16836,7 @@ if(/qualidade do cat[áa]logo|cat[áa]logo incompleto|produto sem foto|sem foto|
 if(/hist[óo]rico de pre[çc]o|pre[çc]o parado|quando (mudou|mexeu) o pre[çc]o|pre[çc]o (subiu|desceu|caiu) quando/.test(tl))return "O histórico de preço fica na área da loja 🕐 Em Produtos, cada produto mostra de quanto pra quanto o preço mudou e quando (o servidor registra sozinho, inclusive o preço de atacado), e o cartão no topo lista as mudanças dos últimos 30 dias e avisa o preço parado há 90 dias ou mais sem mexer, pra conferir custo e concorrente. Só o dono vê.";
 if(/instru[çc][aã]o.*entrega|deixar na portaria|ligar ao chegar|entregar (só|so) pra mim|pra quem entregar|para quem entregar/.test(tl)){const ult=D.orders.filter(o=>o.mine&&o.modo==="entrega"&&!cancelado(o))[0];return "📌 Dá pra deixar uma instrução de entrega no fechamento do pedido: toca numa opção pronta (deixar na portaria, ligar ao chegar, entregar só pra mim, não buzinar) ou escreve do seu jeito, tipo \"entregar pro Sr. José, portão azul\". Ela vai gravada no pedido e aparece pro entregador na etiqueta e na rota. Fica salva neste aparelho pra próxima compra — dá pra trocar ou tirar no fechamento."+(ult&&instrDe(ult)?" No seu pedido #"+ult.n+" a instrução é: "+instrDe(ult)+".":"")}
 if(/etiqueta (de|da|do|pra|para) (entrega|retirada|pedido)|imprimir.*(etiqueta|endere[çc]o do pedido)/.test(tl))return "A etiqueta de entrega fica na área da loja 🏷️ Em Pedidos, no cartão do pedido, toca em Etiqueta de entrega; na Rota dá pra imprimir as etiquetas de todas as paradas de uma vez, na ordem. Sai com cliente, telefone, endereço bem grande, itens e o valor a receber — ou JÁ PAGO quando é Pix pago. Dá pra escolher o tamanho, quantos volumes, esconder itens/valor e escrever um aviso tipo \"deixar na portaria\". Imprimir/salvar em PDF, compartilhar, WhatsApp, copiar ou baixar .html.";
+if(/substituto|esgotou.*carrinho|carrinho.*esgot|trocar.*(esgotado|indispon)|item.*indispon/.test(tl))return substAssistente();
 if(/frete gr[aá]tis|barra (do|de) frete|quanto falta.*frete/.test(tl)){const i=freteGratisInfo();
 if(!(GRATIS>0))return "Hoje a loja não tem valor de frete grátis configurado 🚚 O frete aparece no fechamento, por bairro ou distância, e retirar na loja é sem frete.";
 if(modo!=="entrega")return "Na retirada não tem frete 🏪 Pra entrega, o frete sai grátis a partir de "+R(GRATIS)+" de subtotal — no carrinho e no fechamento tem uma barrinha mostrando quanto falta.";
